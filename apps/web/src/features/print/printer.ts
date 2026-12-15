@@ -38,9 +38,16 @@ export function preparePrint(): boolean {
   const style = document.createElement('style');
   style.textContent = `@page{${src.page ? `size:${src.page};` : ''}margin:0}`;
   document.head.appendChild(style);
+  // paper is always the light look: in dark mode the page behind the document would print as a black strip
+  const html = document.documentElement;
+  const theme = html.dataset.theme;
+  html.dataset.theme = 'light';
   const title = document.title;
   document.title = src.title;
-  undo = () => { copy.remove(); style.remove(); document.body.classList.remove(cls); document.title = title; };
+  undo = () => { copy.remove(); style.remove(); document.body.classList.remove(cls); document.title = title;
+    if (theme) html.dataset.theme = theme;
+    else delete html.dataset.theme;
+  };
   return true;
 }
 

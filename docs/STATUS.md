@@ -73,6 +73,12 @@ The app is not only for electrical shops. In the web, Windows and phone apps:
 - **Not changed yet, waiting for the owner:** the starting item categories and their commission rules (Wires & cables, Lighting, Switches & MCBs, Fans …) and the Quotation's "Switches & accessories / Plates" sections. Test data and the hidden phone design-check screen keep their sample names.
 - **Pictures:** 38 web and Windows pictures with the new words, made on GitHub, approved by the owner (22 Nov 2026).
 
+## Dark and light mode (owner, 15 Dec 2026)
+- A moon / sun button in the top bar switches the web app between light and dark. The choice is kept on that computer; until it is pressed the app follows the computer's own setting.
+- Only the theme's existing dark colours are used. The chosen sub-item in the side menu got dark writing in dark mode, because it could not be read.
+- Paper always prints in the light look.
+- The Windows app's title bar follows the choice from the next Windows release (not yet tested in the real Windows app).
+
 ## On hold (waiting for a later phase or an owner decision)
 | Item | Waiting for |
 |---|---|

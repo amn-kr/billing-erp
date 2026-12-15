@@ -18,6 +18,8 @@ export interface Desktop {
   useCloud?(moved: { code: string; email: string }): Promise<void>;
   /** the printers Windows knows, and the one chosen on this PC (null: open the print window) */
   printers(): Promise<{ printers: DesktopPrinter[]; chosen: string | null }>;
+  /** light or dark window (title bar) like the app's pages; null: follow Windows. Missing in older versions. */
+  setTheme?(theme: 'light' | 'dark' | null): Promise<void>;
   choosePrinter(name: string | null): Promise<{ chosen: string | null }>;
   /** print the page as it is now, straight to the chosen printer; page e.g. "A4 portrait" */
   print(page?: string): Promise<DesktopPrintResult>;

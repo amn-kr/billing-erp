@@ -270,6 +270,11 @@ if (!app.requestSingleInstanceLock()) {
 
     // the page's address, for the printing link (preload.ts): only the app's own pages get printing
     ipcMain.on('billing:origin', (e) => { e.returnValue = { origin: ORIGIN, local: LOCAL }; });
+    // the sun / moon button: title bar and window buttons in the same look (null: like Windows)
+    ipcMain.handle('theme:set', (e, t: unknown) => {
+      if (!main || e.sender !== main.page || !ownPage(e.sender.getURL())) throw new Error('Not allowed');
+      nativeTheme.themeSource = t === 'light' || t === 'dark' ? t : 'system';
+    });
     startBackupLinks(() => main, () => local, () => {
       // from now on: the online app, as if "Connect to cloud" had been chosen
       local = null;
