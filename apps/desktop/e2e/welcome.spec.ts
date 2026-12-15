@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { find, isWelcome, launch, openApp } from './launch';
+import { closeApp, find, isWelcome, launch, openApp } from './launch';
 
 const { ensurePostgres } = createRequire(import.meta.url)('../scripts/ensure-postgres.cjs') as { ensurePostgres(): string };
 // a new computer: no mode chosen (launch.ts skips the choice for the other tests)
@@ -31,7 +31,7 @@ test('a new computer is asked once: "Connect to cloud" opens the live app, and i
     await page.waitForURL(/\/static\/offline\.html/);
     expect(kept(profile)).toBe('online');
   } finally {
-    await app.close();
+    await closeApp(app);
   }
   // not asked again
   const again = await launch(NOWHERE, NEW_PC, profile);
@@ -39,7 +39,7 @@ test('a new computer is asked once: "Connect to cloud" opens the live app, and i
     await again.win.waitForSelector('#offline');
     expect(again.app.windows().some(isWelcome)).toBe(false);
   } finally {
-    await again.app.close();
+    await closeApp(again.app);
   }
 });
 
@@ -58,14 +58,14 @@ test('"This PC only" opens the books on this computer, and is kept', async () =>
     await expect(page.locator('#aGo')).toBeVisible();
     await expect(page.locator('text=Open the demo shop')).toHaveCount(0);
   } finally {
-    await app.close();
+    await closeApp(app);
   }
   const again = await launch(NOWHERE, NEW_PC, profile);
   try {
     expect(new URL(again.win.url()).origin).toBe(origin);
     expect(again.app.windows().some(isWelcome)).toBe(false);
   } finally {
-    await again.app.close();
+    await closeApp(again.app);
   }
 });
 
@@ -81,6 +81,6 @@ test('only the first-start page can choose, and only the two choices', async () 
     // still asking
     await expect(page.locator('#pickLocal')).toBeEnabled();
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });
