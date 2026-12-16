@@ -101,7 +101,7 @@ The app is not only for electrical shops. In the web, Windows and phone apps:
 | **Staff roles / limited staff access** (screens and rules for what each staff member may do). The server's existing role check from Phase 1 stays as it is; nothing more is added | owner: do not build yet |
 | **The ~30 placeholder reports** — only the 9 reports that already work in the prototype are rebuilt | owner: do not build yet |
 | **Sale orders and loans** | owner: do not build yet |
-| **Item/stock reports and GSTR-3B** | owner: do not build yet (GSTR-1 was asked for and built in Dec 2026, see below) |
+| **Item/stock reports** | owner: do not build yet (GSTR-1 and GSTR-3B were asked for and built in Dec 2026, see below) |
 
 ## Live app — "Phase 5-lite", free plans (set up by the owner by hand, 5 Oct 2026)
 The app is live and the owner has created an account and signed in. Details (no secrets): `docs/DEPLOY.md`.
@@ -256,7 +256,7 @@ What GSTR-1 and GSTR-3B need from the books. A shop that changes no setting gets
 | Reverse charge | A tick on purchase bills and expenses (shown when the setting is on). The supplier is owed the value without GST; the GST is a liability (`rcm_payable`) and an input credit. A debit note follows its bill. |
 | Filed months | GST › GST Check: the owner marks a month as filed. Invoices, credit notes, purchase bills, debit notes and expenses with GST dated in it can't be added, changed, cancelled or deleted until the owner reopens it. Importing an old backup is not blocked. |
 
-**Not done yet:** GSTR-3B, the Composition returns (CMP-08, GSTR-4), SEZ with or without payment of tax (LUT), blocked input credit, and the phone app's screens: its preview does not know GST on charges, SEZ or reverse charge, while the server's saved total is right.
+**Not done yet:** the Composition returns (CMP-08, GSTR-4), SEZ with or without payment of tax (LUT), blocked input credit, and the phone app's screens: its preview does not know GST on charges, SEZ or reverse charge, while the server's saved total is right.
 
 ### GSTR-1 (Dec 2026)
 GST › GSTR-1, `GET /gst/gstr1?month=`, worked out by `gstr1()` in `packages/shared/src/gstr1.ts`.
@@ -269,6 +269,18 @@ GST › GSTR-1, `GET /gst/gstr1?month=`, worked out by `gstr1()` in `packages/sh
 | Excel | Sheets and headings like the GST portal's offline tool. **Not yet tried in the tool or on the portal.** The portal's JSON file is not made. |
 | Not included | Corrections to filed periods, GST on advances, sales through marketplaces, shipping bill details, cess, and the optional monthly invoice upload (IFF) for quarterly filers. |
 | Composition shops | They don't file GSTR-1; the page says so. |
+
+### GSTR-3B (Dec 2026)
+GST › GSTR-3B, `GET /gst/gstr3b?month=`, worked out by `gstr3b()` and `gstOffset()` in `packages/shared/src/gstr3b.ts`.
+
+| Part | How it works |
+|---|---|
+| Sales (3.1, 3.2) | Taken from the GSTR-1 tables, so the two returns always agree. |
+| Input credit (4) | Purchase bills less debit notes, and expenses. **GST on a bill or expense with no supplier's GSTIN is not claimed**; it has its own line. The books still show it as input credit until the GSTIN is added. |
+| Reverse charge | In 3.1(d) and as credit in 4(A)(3); always paid in cash. |
+| Overseas suppliers | Their tax goes to import of goods, or import of services when under reverse charge. |
+| Payment | An estimate, in the law's order: IGST credit first, then CGST and SGST; CGST never pays SGST. Credit already on the portal is typed on the page and is not saved. |
+| Not included | Credit to be given up (4B, such as section 17(5)), matching with GSTR-2B, interest, late fee, and tax paid in the first two months of a quarter. |
 
 ## How the GitHub check (CI) works
 **Since 16 Dec 2026** the picture tests are off, so a full check is shorter than the times below.
