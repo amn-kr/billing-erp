@@ -126,6 +126,6 @@ export class ItemsController {
   @RequirePermission('masters.manage')
   @Post('catalogue/units')
   addUnit(@Ctx() ctx: RequestContext, @Body(new ZodPipe(unitSchema)) body: z.infer<typeof unitSchema>) {
-    return this.items.addUnit(ctx, body.code, body.name);
+    return this.items.addUnit(ctx, body.code, body.name, body.uqc);
   }
 }

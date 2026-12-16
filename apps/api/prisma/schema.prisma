@@ -374,6 +374,7 @@ model OwnerAuditLog {
 model BusinessSettings {
   businessId String   @id @map("business_id") @db.Uuid
   gstEnabled Boolean  @default(false) @map("gst_enabled")
+  gstFiledTill DateTime? @map("gst_filed_till") @db.Date
   /// Everything else from the prototype's Settings screens, filled in by later phases.
   data       Json     @default("{}")
   /// Settings › Items: kept apart from data, so the settings save (open to managers) can't change it.
@@ -644,6 +645,7 @@ model Unit {
   code       String
   /// full name, e.g. "Coil" (empty for units made before names existed)
   name       String    @default("")
+  uqc        String    @default("")
   archivedAt DateTime? @map("archived_at") @db.Timestamptz(6)
   createdBy  String    @map("created_by") @db.Uuid
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -769,6 +771,7 @@ model Item {
   /// size / variant within the group, e.g. "1.5 sq mm"
   series          String    @default("")
   gstRate         Decimal   @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  taxClass        String    @default("") @map("tax_class")
   salePrice       Decimal   @default(0) @map("sale_price") @db.Decimal(14, 2)
   purchasePrice   Decimal   @default(0) @map("purchase_price") @db.Decimal(14, 2)
   mrp             Decimal   @default(0) @db.Decimal(14, 2)
@@ -1141,6 +1144,9 @@ model SalesDocument {
   taxMode       String    @map("tax_mode")
   pricesInclTax Boolean   @default(true) @map("prices_incl_tax")
   placeOfSupply String    @default("") @map("place_of_supply")
+  partyGstin    String?   @map("party_gstin")
+  partyGstType  String?   @map("party_gst_type")
+  chargeGst     Boolean   @default(false) @map("charge_gst")
   roundOff      Boolean   @default(true) @map("round_off")
   billDiscPct   Decimal?  @map("bill_disc_pct") @db.Decimal(7, 3)
   billDiscAmt   Decimal?  @map("bill_disc_amt") @db.Decimal(14, 2)
@@ -1209,6 +1215,7 @@ model SalesDocumentLine {
   price        Decimal  @db.Decimal(14, 2)
   discPct      Decimal  @default(0) @map("disc_pct") @db.Decimal(24, 8)
   gstRate      Decimal  @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  taxClass     String?  @map("tax_class")
   taxable      Decimal  @default(0) @db.Decimal(14, 2)
   tax          Decimal  @default(0) @db.Decimal(14, 2)
   amount       Decimal  @default(0) @db.Decimal(14, 2)
@@ -1241,6 +1248,7 @@ model PurchaseDocument {
   number        String
   /// the supplier's own bill number
   supplierRef   String    @default("") @map("supplier_ref")
+  supplierDate  DateTime? @map("supplier_date") @db.Date
   date          DateTime  @db.Date
   /// bill: due date; order: expected delivery
   dueDate       DateTime? @map("due_date") @db.Date
@@ -1248,6 +1256,10 @@ model PurchaseDocument {
   taxMode       String    @map("tax_mode")
   pricesInclTax Boolean   @default(false) @map("prices_incl_tax")
   interState    Boolean   @default(false) @map("inter_state")
+  partyGstin    String?   @map("party_gstin")
+  partyGstType  String?   @map("party_gst_type")
+  chargeGst     Boolean   @default(false) @map("charge_gst")
+  reverseCharge Boolean   @default(false) @map("reverse_charge")
   roundOff      Boolean   @default(true) @map("round_off")
   billDiscPct   Decimal?  @map("bill_disc_pct") @db.Decimal(7, 3)
   billDiscAmt   Decimal?  @map("bill_disc_amt") @db.Decimal(14, 2)
@@ -1305,6 +1317,7 @@ model PurchaseDocumentLine {
   rate       Decimal @db.Decimal(14, 2)
   discPct    Decimal @default(0) @map("disc_pct") @db.Decimal(9, 6)
   gstRate    Decimal @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  taxClass   String? @map("tax_class")
   taxable    Decimal @default(0) @db.Decimal(14, 2)
   tax        Decimal @default(0) @db.Decimal(14, 2)
   amount     Decimal @default(0) @db.Decimal(14, 2)
@@ -1486,6 +1499,9 @@ model Expense {
   /// who was paid (optional party)
   partyId     String?   @map("party_id") @db.Uuid
   payee       String    @default("")
+  supplierGstin String  @default("") @map("supplier_gstin")
+  interState  Boolean   @default(false) @map("inter_state")
+  reverseCharge Boolean @default(false) @map("reverse_charge")
   mode        String    @default("Cash")
   accountId   String?   @map("account_id") @db.Uuid
   reference   String    @default("")

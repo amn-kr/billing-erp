@@ -38,7 +38,7 @@ const SALE_HEAD: Field[] = [
   { key: 'cashName', label: 'Customer name' }, { key: 'cashPhone', label: 'Customer phone' }, { key: 'billName', label: 'Billing name' },
   { key: 'placeOfSupply', label: 'Place of supply', fmt: 'state' }, { key: 'pricesInclTax', label: 'Prices include GST', fmt: 'bool' }, { key: 'roundOff', label: 'Round off', fmt: 'bool' },
   { key: 'billDiscPct', label: 'Bill discount', fmt: 'pct' }, { key: 'billDiscAmt', label: 'Bill discount amount', fmt: 'money' },
-  { key: 'transport', label: 'Transport charges', fmt: 'money' }, { key: 'labour', label: 'Labour charges', fmt: 'money' }, { key: 'bankCharge', label: 'Bank charges', fmt: 'money' },
+  { key: 'transport', label: 'Transport charges', fmt: 'money' }, { key: 'labour', label: 'Labour charges', fmt: 'money' }, { key: 'chargeGst', label: 'GST on transport and labour', fmt: 'bool' }, { key: 'bankCharge', label: 'Bank charges', fmt: 'money' },
   { key: 'total', label: 'Total', fmt: 'money' }, { key: 'notes', label: 'Notes' }, { key: 'referrerId', label: 'Referred by', fmt: { ref: 'referrer' } },
 ];
 const SALE_EXTRA: Field[] = [
@@ -59,10 +59,10 @@ const BRAND_QUOTE_HEAD: Field[] = [
   { key: 'total', label: 'Total', fmt: 'money' }, { key: 'referrerId', label: 'Referred by', fmt: { ref: 'referrer' } },
 ];
 const PURCHASE_HEAD: Field[] = [
-  { key: 'supplierRef', label: 'Supplier bill no.' }, { key: 'date', label: 'Date', fmt: 'date' }, { key: 'dueDate', label: 'Due date', fmt: 'date' },
+  { key: 'supplierRef', label: 'Supplier bill no.' }, { key: 'supplierDate', label: 'Supplier bill date', fmt: 'date' }, { key: 'reverseCharge', label: 'Reverse charge', fmt: 'bool' }, { key: 'date', label: 'Date', fmt: 'date' }, { key: 'dueDate', label: 'Due date', fmt: 'date' },
   { key: 'partyId', label: 'Supplier', fmt: { ref: 'party' } }, { key: 'pricesInclTax', label: 'Prices include GST', fmt: 'bool' }, { key: 'roundOff', label: 'Round off', fmt: 'bool' },
   { key: 'billDiscPct', label: 'Bill discount', fmt: 'pct' }, { key: 'billDiscAmt', label: 'Bill discount amount', fmt: 'money' },
-  { key: 'transport', label: 'Transport charges', fmt: 'money' }, { key: 'labour', label: 'Labour charges', fmt: 'money' },
+  { key: 'transport', label: 'Transport charges', fmt: 'money' }, { key: 'labour', label: 'Labour charges', fmt: 'money' }, { key: 'chargeGst', label: 'GST on transport and labour', fmt: 'bool' },
   { key: 'total', label: 'Total', fmt: 'money' }, { key: 'notes', label: 'Notes' }, { key: 'reason', label: 'Reason' },
 ];
 const PAYMENT_HEAD: Field[] = [
@@ -74,7 +74,7 @@ const PAYMENT_HEAD: Field[] = [
 const CHANGE_FIELDS: Record<string, Record<string, Omit<Field, 'key'>>> = {
   expense: {
     date: { label: 'Date', fmt: 'date' }, category: { label: 'Category' }, payee: { label: 'Paid to' }, mode: { label: 'Paid by' },
-    accountId: { label: 'Paid from', fmt: { ref: 'account' } }, reference: { label: 'Reference' }, notes: { label: 'Notes' },
+    accountId: { label: 'Paid from', fmt: { ref: 'account' } }, reference: { label: 'Reference' }, notes: { label: 'Notes' }, supplierGstin: { label: 'Supplier GSTIN' }, reverseCharge: { label: 'Reverse charge', fmt: 'bool' },
     total: { label: 'Total', fmt: 'money' }, tax: { label: 'GST', fmt: 'money' },
   },
   bank_entry: {

@@ -17,7 +17,7 @@ const include = { unit: true, secondaryUnit: true, packUnit: true, category: tru
 type Row = Prisma.ItemGetPayload<{ include: typeof include }>;
 const q3 = (v: Prisma.Decimal | string | number) => money(v.toString()).toDecimalPlaces(3).toFixed(3);
 /** the fields of an item whose old and new values an edit's audit entry keeps */
-const ITEM_AUDIT_FIELDS = ['name', 'kind', 'code', 'hsn', 'unit', 'secondaryUnit', 'unitRate', 'packUnit', 'packSize', 'category', 'brand', 'group', 'series', 'gstRate', 'sale', 'purchase', 'mrp', 'listPrice', 'wholesale', 'wholesaleMinQty', 'minStock', 'location', 'description', 'trackBatch'];
+const ITEM_AUDIT_FIELDS = ['name', 'kind', 'code', 'hsn', 'unit', 'secondaryUnit', 'unitRate', 'packUnit', 'packSize', 'category', 'brand', 'group', 'series', 'gstRate', 'taxClass', 'sale', 'purchase', 'mrp', 'listPrice', 'wholesale', 'wholesaleMinQty', 'minStock', 'location', 'description', 'trackBatch'];
 
 export function itemView(i: Row, stock: Prisma.Decimal | string | null) {
   const st = i.kind === 'service' ? null : q3(stock ?? '0');
@@ -26,7 +26,7 @@ export function itemView(i: Row, stock: Prisma.Decimal | string | null) {
     id: i.id, kind: i.kind, name: i.name, code: i.code, hsn: i.hsn, unit: i.unit?.code ?? '', category: i.category?.name ?? '',
     secondaryUnit: i.secondaryUnit?.code ?? '', unitRate: i.unitRate ? q3(i.unitRate) : null,
     packUnit: i.packUnit?.code ?? '', packSize: i.packSize ? q3(i.packSize) : null,
-    brand: i.brand?.name ?? '', group: i.itemGroup?.name ?? '', series: i.series, gstRate: money(i.gstRate.toString()).toFixed(2),
+    brand: i.brand?.name ?? '', group: i.itemGroup?.name ?? '', series: i.series, gstRate: money(i.gstRate.toString()).toFixed(2), taxClass: i.taxClass,
     sale: toDb(i.salePrice.toString()), purchase: toDb(i.purchasePrice.toString()), mrp: toDb(i.mrp.toString()), listPrice: toDb(i.listPrice.toString()),
     wholesale: toDb(i.wholesalePrice.toString()), wholesaleMinQty: q3(i.wholesaleMinQty), minStock: q3(i.minStock), location: i.location, description: i.description,
     stock: st,
@@ -159,6 +159,7 @@ export class ItemsService {
       ...(input.code !== undefined && { code: input.code }),
       ...(input.hsn !== undefined && { hsn: input.hsn }),
       ...(input.series !== undefined && { series: input.series }),
+      ...(input.taxClass !== undefined && { taxClass: input.taxClass }),
       ...(input.gstRate !== undefined && { gstRate: money(input.gstRate).toFixed(2) }),
       ...(input.sale !== undefined && { salePrice: m(input.sale) }),
       ...(input.purchase !== undefined && { purchasePrice: m(input.purchase) }),
@@ -461,7 +462,7 @@ export class ItemsService {
         return [`${r.unit}|${r.secondaryUnit}|${r.rate}`, r] as const;
       })).values()];
       return {
-        units: units.map((u) => ({ id: u.id, code: u.code, name: u.name, items: u._count.items })),
+        units: units.map((u) => ({ id: u.id, code: u.code, name: u.name, uqc: u.uqc, items: u._count.items })),
         rates,
         categories: categories.map((c) => ({ id: c.id, name: c.name, items: c._count.items })),
         brands: brands.map((b) => ({ id: b.id, name: b.name, items: b._count.items })),
@@ -478,11 +479,12 @@ export class ItemsService {
     });
   }
 
-  addUnit(ctx: RequestContext, code: string, name = '') {
+  addUnit(ctx: RequestContext, code: string, name = '', uqc = '') {
     return this.db.scoped(this.scope(ctx), async (tx) => {
       const id = await unitIdFor(tx, ctx.businessId!, ctx.userId, code, name);
-      await this.audit.log(tx, { businessId: ctx.businessId!, userId: ctx.userId, action: 'create', entity: 'unit', entityId: id, after: { code, name }, ip: ctx.ip });
-      return { id, code, name };
+      if (uqc && id) await tx.unit.update({ where: { id }, data: { uqc } });
+      await this.audit.log(tx, { businessId: ctx.businessId!, userId: ctx.userId, action: 'create', entity: 'unit', entityId: id, after: { code, name, uqc }, ip: ctx.ip });
+      return { id, code, name, uqc };
     });
   }
 }

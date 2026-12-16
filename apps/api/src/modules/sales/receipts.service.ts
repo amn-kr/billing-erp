@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { money, stockQtyOf, toDb, todayIst, type BatchAlloc, type CreditNoteInput, type ChallanInput, type Money, type ReceiptInput } from '@billing/shared';
+import { isInterState, money, stockQtyOf, taxClassOf, toDb, todayIst, type BatchAlloc, type CreditNoteInput, type ChallanInput, type Money, type ReceiptInput } from '@billing/shared';
 import { Prisma } from '@prisma/client';
 import { DbService, type Tx } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
@@ -11,7 +11,8 @@ import { invoiceBalances, openDues, unusedAmounts } from './dues';
 import { accountFor, cashBankFor, cancelPayment, cancelPendingCheques, moneyInLines } from './money-in';
 import { reverseStock } from './stock-back';
 import { allocsOf, batchesOn, refuseIfBatchShort } from '../stock/batches';
-import { linePackSize, linkedToInvoice } from './sales.service';
+import { refuseIfFiled } from '../../common/gst-lock';
+import { linePackSize, linkedToInvoice, partyState } from './sales.service';
 import { ALREADY_DELETED, deleteMark } from '../../common/deleting';
 import { reconciledIn, reconciledMessage } from '../../common/editing';
 import { booksOf } from './sales.service';
@@ -268,6 +269,7 @@ export class ReceiptsService {
     const items = new Map((await tx.item.findMany({ where: { id: { in: L.map((l) => l.itemId) } }, include: { unit: true } })).map((i) => [i.id, i]));
     if (items.size !== new Set(L.map((l) => l.itemId)).size) throw new BadRequestException({ message: 'One of those items was not found.' });
     const books = await booksOf(tx, businessId);
+    await refuseIfFiled(tx, businessId, [input.date, before?.date]);
 
     /* amounts: qty × final rate, GST included (prototype cnCalc) */
     const rows = L.map((l) => {
@@ -279,14 +281,16 @@ export class ReceiptsService {
     const total = rows.reduce((a, r) => a.plus(r.amt), money(0));
     const taxable = rows.reduce((a, r) => a.plus(r.tv), money(0));
     const tax = total.minus(taxable);
-    const pos = invs[0]?.placeOfSupply || books.state;
-    const inter = books.mode === 'gst' && pos !== books.state;
+    const pos = invs[0]?.placeOfSupply || (party ? partyState(party, books.state) : books.state);
+    // the same tax (IGST or CGST + SGST) as the invoice it reverses
+    const gstType = invs[0]?.partyGstType ?? party?.gstType ?? '';
+    const inter = books.mode === 'gst' && isInterState(books.state, pos, gstType);
     const cgst = inter ? money(0) : tax.div(2).toDecimalPlaces(2);
     const sgst = inter ? money(0) : tax.minus(cgst);
     const number = before?.number ?? (await this.numbers.next(tx, businessId, ctx.userId, 'credit_note', input.date));
     const head = {
       date: day(input.date), mode: party ? 'credit' : 'cash', partyId: party?.id ?? null,
-      cashName: party ? '' : (invs[0]?.cashName || 'Counter sale'), taxMode: books.mode, placeOfSupply: pos, roundOff: false,
+      cashName: party ? '' : (invs[0]?.cashName || 'Counter sale'), taxMode: books.mode, placeOfSupply: pos, partyGstin: invs[0]?.partyGstin ?? party?.gstin ?? '', partyGstType: gstType, roundOff: false,
       itemsTotal: total.toFixed(2), taxable: taxable.toFixed(2), tax: tax.toFixed(2), cgst: cgst.toFixed(2), sgst: sgst.toFixed(2), igst: (inter ? tax : money(0)).toFixed(2), total: total.toFixed(2),
       status: input.settle, reason: input.reason, extra: { refundMode: input.settle === 'refund' ? input.refundMode : '', invoices: invs.map((i) => i.number) },
       sourceId: invs[0]?.id ?? null,
@@ -351,7 +355,7 @@ export class ReceiptsService {
         const it = items.get(r.l.itemId)!;
         return {
           businessId, documentId: cn.id, position: k, itemId: it.id, name: it.name, hsn: it.hsn, qty: money(r.l.qty).toFixed(3), unit: it.unit?.code ?? '',
-          price: toDb(r.l.price), gstRate: r.g.toFixed(2), taxable: r.tv.toFixed(2), tax: r.tx.toFixed(2), amount: r.amt.toFixed(2), againstId: r.l.invoiceId ?? null,
+          price: toDb(r.l.price), gstRate: r.g.toFixed(2), taxClass: books.mode === 'gst' ? taxClassOf(r.g, it.taxClass) : null, taxable: r.tv.toFixed(2), tax: r.tx.toFixed(2), amount: r.amt.toFixed(2), againstId: r.l.invoiceId ?? null,
           batchAlloc: cnAllocs[k] ? (cnAllocs[k] as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
         };
       }),
