@@ -4,11 +4,23 @@
 **The look comes from the app's own theme. How things work comes from the prototype.**
 - **Look:** the app's own theme is the design: the stylesheets in `apps/web/src/styles/`, the Inter font, and the existing buttons, tables, forms, cards and dialogs with their class names and DOM structure. The theme was copied unchanged from `reference/design/app.html`, so today the app looks exactly like the prototype.
 - **New screens and dialogs** are built only from that theme. A new colour, font, size or kind of control needs the owner's OK first.
-- Do not redesign, restyle or "modernise" anything unless the owner asks. Every look change the owner asks for gets one picture per changed screen, approved by the owner.
+- Do not redesign, restyle or "modernise" anything unless the owner asks. For every look change, show the owner one picture of the changed place.
 - **How it works stays with the prototype:** calculations, formulas, rounding, taxes, stock, document numbers, reports, flows, backup and import still follow `reference/design/app.html` (plus the differences on purpose listed in `docs/STATUS.md`). A look change never touches them, and its pull request lists the changed files to show it.
 - **Font (owner, 19 Nov 2026):** the web and Windows apps use **Inter**, the same English font as the phone app. `reference/design/app.html` and `owner-panel.html` were changed to Inter too.
-- **Checks:** one approved picture per screen at 1366 px; automatic fit checks at 1280, 1366, 1440, 1536, 1600 and 1920 px (nothing outside the screen, no overlaps, no cut text or amounts, buttons not too small); and a test that fails on any colour or font outside the theme (the list is `apps/web/src/styles/theme-list.ts`; adding to it needs the owner's OK). Pictures live in `apps/web/e2e/approved/`; fit checks in `apps/web/e2e/fit.ts`. A new or changed picture is copied in only after the owner says OK.
+- **Colours and fonts:** a test fails on any colour or font outside the theme (the list is `apps/web/src/styles/theme-list.ts`; adding to it needs the owner's OK).
 - The web app and the Windows/Mac app follow this rule. **Exception (owner, 10 Nov 2026):** the Android/iPhone app has its own mobile screens. They are checked against the approved mobile design (`reference/design/mobile.html`) instead. See "Desktop and mobile apps" in `docs/ARCHITECTURE.md`.
+
+## Checking a change (owner, 16 Dec 2026; web and Windows apps)
+- **Check only the place that was changed**, here on this computer: it is in the right place, touches or overlaps nothing, nothing is cut, and it works when used.
+- **Also check the places the change affects**, and only those (example: dark mode affects print). Do not go through every screen.
+- **Show the owner a picture** of the changed place.
+- **Do not compare screens with old pictures**, and do not make or upload new approved pictures. The picture tests (`*.visual.spec.ts`) are off; `PICTURES=1` runs them by hand, only if the owner asks. `apps/web/e2e/approved/` is kept but no longer updated.
+- GitHub still runs the tests for maths, GST, bills, payments, stock, the API and the Windows app.
+
+## Windows app builds (owner, 16 Dec 2026)
+- **No Windows installer for each pull request.** Small changes are checked in the web browser.
+- Make one Windows release for 10 to 15 merges together, or at once for a big change. Ask the owner before each release.
+- When about 10 merges have collected since the last Windows release, remind the owner.
 
 ## Phone app rules (owner, 15 Nov 2026; full plan in `docs/MOBILE-PLAN.md`)
 - **Colours:** only the 20 colours in `docs/MOBILE-PLAN.md` section 2, kept in one shared file. A test fails on any other colour. Every money amount also shows an arrow or a word, never colour alone. Shadows and shine use only these colours made see-through (owner, 16 Nov 2026: the phone app is not flat).

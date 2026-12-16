@@ -2,17 +2,12 @@
 # What does this run test? Writes to $GITHUB_OUTPUT:
 #   tree=<git file tree of the checked-out commit>
 #   docs_only=true       only when every changed file is under docs/ or ends in .md (never reference/)
-#   visual_needed=false  only when every changed file is one that cannot change a picture: docs/, .md
-#                        (never reference/), the API's own tests (apps/api/test/, vitest.config.ts) and
-#                        the two API command-line tools the picture tests never run. All other API files
-#                        stay out: the pictures show real data from the API and its seed scripts.
-#   approved_changed=true|false  whether an approved picture (apps/web/e2e/approved/) changed
-#   web_unchanged=true   nothing the browser and picture tests use changed: only the Windows app
+#   web_unchanged=true   nothing the browser tests use changed: only the Windows app
 #                        (apps/desktop/, its workflow desktop.yml), docs/ or .md — compared with the
 #                        target branch, or, on a pull request pushed again, with its last green CI run
 #                        (when the target branch has not moved since). Those tests already passed.
-# On any doubt (no base commit, empty or unreadable list) none of the last three is written and every
-# test runs, at every picture width.
+# On any doubt (no base commit, empty or unreadable list) neither of the last two is written and every
+# test runs.
 # Base: on a pull request the checkout is GitHub's merge commit, whose first parent is the target
 # branch (needs fetch-depth: 2); on a push it is the commit before the push ($BEFORE).
 set -u
@@ -33,20 +28,14 @@ fi
 files=$(git diff --no-renames --name-only "$base" HEAD) || { echo "Could not list changed files: every test runs."; exit 0; }
 [ -n "$files" ] || { echo "No changed files found: every test runs."; exit 0; }
 echo "Changed files:"; echo "$files"
-docs_only=true; visual_needed=false; approved_changed=false
+docs_only=true
 while IFS= read -r f; do
   case "$f" in
-    apps/web/e2e/approved/*) approved_changed=true ;;
-  esac
-  case "$f" in
-    reference/*) docs_only=false; visual_needed=true; echo "Prototype changed ($f): every test runs." ;;
+    reference/*) docs_only=false; echo "Prototype changed ($f): every test runs." ;;
     docs/*|*.md) ;;
-    apps/api/test/*|apps/api/vitest.config.ts|apps/api/scripts/support-reset.ts|apps/api/scripts/import-backup.ts)
-      docs_only=false ;;
-    *) docs_only=false; visual_needed=true; echo "Code changed ($f): every test runs." ;;
+    *) docs_only=false; echo "Code changed ($f): every test runs." ;;
   esac
 done <<<"$files"
-echo "approved_changed=$approved_changed" >> "$out"
 
 # Files only the Windows app uses: the web app, the API and the prototype never read them.
 web_free() {
@@ -88,8 +77,4 @@ echo "web_unchanged=$web_unchanged" >> "$out"
 if [ "$docs_only" = true ]; then
   echo "docs_only=true" >> "$out"
   echo "Only docs/ or .md files changed."
-fi
-if [ "$visual_needed" = false ]; then
-  echo "visual_needed=false" >> "$out"
-  echo "No changed file can change a picture: picture tests are skipped."
 fi

@@ -107,7 +107,8 @@ test('shows “Not connected” when the app cannot be reached, and tries again'
   }
 });
 
-for (const width of WIDTHS) {
+// picture tests are off (owner, 16 Dec 2026; see CLAUDE.md): PICTURES=1 runs them by hand
+for (const width of process.env.PICTURES ? WIDTHS : []) {
   test(`${width}px: sign-in page and app frame look exactly like the prototype`, async () => {
     const { app, win } = await launch();
     try {

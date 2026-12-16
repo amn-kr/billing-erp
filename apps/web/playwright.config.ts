@@ -2,18 +2,16 @@ import { defineConfig } from '@playwright/test';
 
 /**
  * End-to-end tests: the rebuilt app (web + API + Postgres) side by side with
- * the prototype. Screenshot tests compare both at 1280, 1366 and 1920 px
- * (PICTURE_WIDTHS can limit that, see e2e/setup.ts).
+ * the prototype. The picture tests run only by hand (PICTURES=1).
  */
 // every picture test file: name.visual.spec.ts, and the first one, visual.spec.ts
 const PICTURE_FILES = '**/*visual.spec.ts';
 
 export default defineConfig({
   testDir: './e2e',
-  // SKIP_VISUAL=1: no picture tests (only files that cannot change a picture changed, see ci.yml)
-  ...(process.env.SKIP_VISUAL ? { testIgnore: PICTURE_FILES } : {}),
-  // PICTURES_ONLY=1: only the picture tests (after a merge whose flow tests already passed on the PR)
-  ...(process.env.PICTURES_ONLY ? { testMatch: PICTURE_FILES } : {}),
+  // the picture tests are off (owner, 16 Dec 2026: check only the place that was changed, see CLAUDE.md);
+  // PICTURES=1 runs them by hand. Their approved pictures are no longer kept up to date.
+  ...(process.env.PICTURES ? {} : { testIgnore: PICTURE_FILES }),
   fullyParallel: false,
   workers: 1,
   timeout: 60_000,
