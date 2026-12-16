@@ -29,7 +29,7 @@ import { ui } from '../../styles/uiSize';
 
 export interface ExpenseRow {
   key: string; id: string; src: 'ex' | 'bt'; number: string; date: string; category: string; categoryId: string | null; payee: string; mode: string;
-  accountId: string | null; reference: string; notes: string; total: string; gst: string; lines: { name: string; qty: string; rate: string; gst: number; amt: string }[];
+  accountId: string | null; reference: string; notes: string; supplierGstin: string; reverseCharge: boolean; total: string; gst: string; lines: { name: string; qty: string; rate: string; gst: number; amt: string }[];
   /** why it can't be changed now ('' when it can) */
   locked: string;
 }
@@ -167,6 +167,9 @@ function ExpenseDialog({ open, all, cats, accounts, gst, onClose, onNewCat, onAg
   const [payee, setPayee] = useState('');
   const [refNo, setRefNo] = useState('');
   const [note, setNote] = useState('');
+  const [supGstin, setSupGstin] = useState('');
+  const [rcm, setRcm] = useState(false);
+  const rcmOn = !!useSettings().data?.data.rcm;
   const [mode, setMode] = useState('Cash');
   const [acct, setAcct] = useState('');
   const [lines, setLines] = useState<XL[]>([blank()]);
@@ -188,7 +191,7 @@ function ExpenseDialog({ open, all, cats, accounts, gst, onClose, onNewCat, onAg
   const defBank = (accounts.filter((a) => a.kind === 'bank').find((a) => a.isDefault) ?? accounts.find((a) => a.kind === 'bank') ?? accounts[0])?.id ?? '';
   useEffect(() => {
     if (!open) return;
-    setCat(x ? x.category : open.cat ?? ''); setDate(x ? x.date : today()); setPayee(x?.payee ?? ''); setRefNo(x?.reference ?? ''); setNote(x?.notes ?? '');
+    setCat(x ? x.category : open.cat ?? ''); setDate(x ? x.date : today()); setPayee(x?.payee ?? ''); setRefNo(x?.reference ?? ''); setNote(x?.notes ?? ''); setSupGstin(x?.supplierGstin ?? ''); setRcm(x?.reverseCharge ?? false);
     setMode(x ? x.mode : 'Cash'); setAcct(x ? x.accountId ?? cashId : cashId);
     setLines(x ? x.lines.map((l) => ({ name: l.name, qty: l.qty, rate: String(Number(l.rate)), gst: String(l.gst), amt: String(Number(l.amt)) })) : [blank()]); setErr(x?.locked ?? '');
     setTimeout(() => ((x || open.cat ? document.querySelector('#xpLines input') : document.getElementById('xpCat')) as HTMLElement | null)?.focus(), 30);
@@ -197,7 +200,7 @@ function ExpenseDialog({ open, all, cats, accounts, gst, onClose, onNewCat, onAg
   const exps = all.filter((e) => e.src === 'ex');
   const payees = [...new Set([...exps.map((e) => e.payee).filter(Boolean), ...(parties.data ?? []).filter((p) => p.kind === 'supplier').map((p) => p.name)])];
   const items = [...new Set(exps.filter((e) => !cat || e.category === cat).flatMap((e) => e.lines.map((l) => l.name)).filter(Boolean))].slice(0, 60);
-  const t = expenseTotals(lines.map((l) => ({ amt: Number(l.amt) || 0, gst: Number(l.gst) || 0 })));
+  const t = expenseTotals(lines.map((l) => ({ amt: Number(l.amt) || 0, gst: Number(l.gst) || 0 })), gst && rcm);
   const setLine = (i: number, f: keyof XL, v: string) => setLines((L) => L.map((l, k) => {
     if (k !== i) return l;
     const n = { ...l, [f]: v };
@@ -214,7 +217,7 @@ function ExpenseDialog({ open, all, cats, accounts, gst, onClose, onNewCat, onAg
     if (!date) return fail('Pick the date.');
     setBusy(true);
     try {
-      const call = (h?: Record<string, string>) => api<{ number: string; total: string; account: string | null }>(x ? `/expenses/${x.id}` : '/expenses', { method: x ? 'PUT' : 'POST', body: { categoryId: c.id, date, payee: payee.trim(), reference: refNo.trim(), notes: note.trim(), mode, accountId: acct || null, lines, ...(x && { number: x.number }) }, headers: h });
+      const call = (h?: Record<string, string>) => api<{ number: string; total: string; account: string | null }>(x ? `/expenses/${x.id}` : '/expenses', { method: x ? 'PUT' : 'POST', body: { categoryId: c.id, date, payee: payee.trim(), reference: refNo.trim(), notes: note.trim(), ...(gst && { supplierGstin: supGstin, reverseCharge: rcm }), mode, accountId: acct || null, lines, ...(x && { number: x.number }) }, headers: h });
       const res = x ? await withPasscode(qc, editAsk(x.number), call) : { value: await call() };
       if (!res) return;
       await Promise.all(EX_KEYS.map((k) => qc.invalidateQueries({ queryKey: [k] })));
@@ -229,8 +232,10 @@ function ExpenseDialog({ open, all, cats, accounts, gst, onClose, onNewCat, onAg
         <div className="dh"><div><h3 id="xpT" style={{ margin: 0, fontSize: ui.fs(18) }}>{x ? 'Edit expense' : 'Add expense'}</h3><small className="mu mono" id="xpNo">{x ? x.number : no.data?.number ?? ''}</small></div><button className="ib" type="button" id="xpClose" aria-label="Close" onClick={close}><Icon name="x" /></button></div>
         <div className="two" style={{ marginTop: ui.sp(14) }}><label className="fl" htmlFor="xpCat">Category<select className="fi" id="xpCat" value={cat} onChange={(e) => { if (e.target.value === '__new') return onNewCat(); setCat(e.target.value); setTimeout(() => { const n = document.querySelector<HTMLInputElement>('#xpLines [data-f="name"]'); if (n && !n.value) n.focus(); }, 0); }}><option value="">Choose category</option>{cats.map((c) => <option key={c.id}>{c.name}</option>)}<option value="__new">+ New category…</option></select></label>
           <label className="fl" htmlFor="xpDate">Date<input className="fi" type="date" id="xpDate" value={date} onChange={(e) => setDate(e.target.value)} /></label></div>
-        <div className="two"><label className="fl" htmlFor="xpPayee">Paid to <span className="mu">(optional)</span><input className="fi" id="xpPayee" list="xpPayL" placeholder="Shop, person or supplier" autoComplete="off" value={payee} onChange={(e) => setPayee(e.target.value)} /><datalist id="xpPayL">{payees.map((p) => <option value={p} key={p} />)}</datalist></label>
+        <div className="two"><label className="fl" htmlFor="xpPayee">Paid to <span className="mu">(optional)</span><input className="fi" id="xpPayee" list="xpPayL" placeholder="Shop, person or supplier" autoComplete="off" value={payee} onChange={(e) => { const v = e.target.value; setPayee(v); const g = (parties.data ?? []).find((p) => p.kind === 'supplier' && p.name.toLowerCase() === v.trim().toLowerCase())?.gstin; if (g) setSupGstin(g); }} /><datalist id="xpPayL">{payees.map((p) => <option value={p} key={p} />)}</datalist></label>
           <label className="fl" htmlFor="xpRef">Bill / reference no.<input className="fi" id="xpRef" placeholder="Bill no., UTR, cheque no." autoComplete="off" value={refNo} onChange={(e) => setRefNo(e.target.value)} /></label></div>
+        {gst ? <div className="two needs-gst"><label className="fl" htmlFor="xpGstin">Supplier GSTIN <span className="mu">(to claim the GST)</span><input className="fi mono" id="xpGstin" maxLength={15} autoComplete="off" spellCheck={false} value={supGstin} onChange={(e) => setSupGstin(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ''))} /></label>
+          {rcmOn || rcm ? <label className="cb2"><input type="checkbox" id="xpRcm" checked={rcm} onChange={(e) => setRcm(e.target.checked)} /> Reverse charge (you pay the GST)</label> : null}</div> : null}
         <div className="tw" style={{ margin: ui.sp('2px 0 0') }}><table className="exlt"><thead><tr><th>Item / description</th><th className="n" style={{ width: 80 }}>Qty</th><th className="n" style={{ width: 110 }}>Rate</th><th className="n needs-gst" style={{ width: 90 }}>GST</th><th className="n" style={{ width: 130 }}>Amount</th><th></th></tr></thead>
           <tbody id="xpLines">{lines.map((l, i) => (
             <tr data-xl={i} key={i}><td><input className="fi" data-f="name" value={l.name} list="xpItemL" placeholder={i ? '' : 'e.g. Shop rent, diesel, salary'} autoComplete="off" aria-label={`Item ${i + 1}`} onChange={(e) => setLine(i, 'name', e.target.value)} /></td>
@@ -244,7 +249,7 @@ function ExpenseDialog({ open, all, cats, accounts, gst, onClose, onNewCat, onAg
         <div className="exacc" style={{ marginTop: ui.sp(12) }}><label className="fl" htmlFor="xpMode">Paid by<select className="fi" id="xpMode" value={mode} onChange={(e) => { const m = e.target.value; setMode(m); if (m === 'Cash') setAcct(cashId); else if (acct === cashId) setAcct(defBank); }}>{XP_MODES.map((m) => <option key={m}>{m}</option>)}</select></label>
           <label className="fl" htmlFor="xpAcct">Paid from<select className="fi" id="xpAcct" value={acct} onChange={(e) => { const v = e.target.value; setAcct(v); if (v === cashId) setMode('Cash'); else if (mode === 'Cash') setMode('UPI'); }}>{accounts.map((a) => <option value={a.id} key={a.id}>{a.name}</option>)}</select></label></div>
         <label className="fl" htmlFor="xpNote">Note<input className="fi" id="xpNote" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} /></label>
-        <div className="extot" id="xpTot"><span className="mu">Total</span><b>{inr2f(t.total.toFixed(2))}</b>{t.gst.gt(0) && gst ? <small className="mu needs-gst">includes GST {inr2f(t.gst.toFixed(2))} · claim as input credit</small> : null}</div><div className="msg bad" id="xpErr" role="alert">{err}</div>
+        <div className="extot" id="xpTot"><span className="mu">Total</span><b>{inr2f(t.total.toFixed(2))}</b>{t.gst.gt(0) && gst ? <small className="mu needs-gst">{rcm ? 'plus' : 'includes'} GST {inr2f(t.gst.toFixed(2))} · {rcm ? 'you pay it to the government, then claim it' : 'claim as input credit'}</small> : null}</div><div className="msg bad" id="xpErr" role="alert">{err}</div>
         <div style={{ display: 'flex', gap: ui.sp(10), marginTop: ui.sp(12) }}>{/* deliberate difference: expenses are cancelled, never deleted */}<button className="btn dz" type="button" id="xpDel" hidden={!x} style={x ? undefined : { display: 'none' }} onClick={() => x && onCancel(x)}>Cancel expense</button><span style={{ flex: 1 }}></span><button className="btn" type="button" id="xpCancel" onClick={close}>Cancel</button><button className="btn" type="button" id="xpSaveNew" style={x ? { display: 'none' } : undefined} disabled={busy} onClick={() => void save(true)}>Save &amp; new</button><button className="btn p" type="button" id="xpSave" disabled={busy} onClick={() => void save(false)}>Save expense</button></div>
       </div>
     </div>

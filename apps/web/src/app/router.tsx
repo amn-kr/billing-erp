@@ -26,6 +26,8 @@ import { ExpensesPage } from '../features/expenses/ExpensesPage';
 import { BankAccountsPage, CashPage } from '../features/banking/BankingPages';
 import { PurchaseEditor } from '../features/purchases/PurchaseEditor';
 import { DebitNotesPage, PaymentsMadePage, PurchaseBillsPage, PurchaseOrdersPage } from '../features/purchases/PurchaseLists';
+import { GstCheckPage } from '../features/gst/GstCheckPage';
+import { Gstr1Page } from '../features/gst/Gstr1Page';
 import { ReportsPage } from '../features/reports/ReportsPage';
 
 export const router = createBrowserRouter([
@@ -65,6 +67,8 @@ export const router = createBrowserRouter([
       { path: 'cheques', element: <ChequesPage /> },
       { path: 'reconciliation', element: <ReconciliationPage /> },
       { path: 'commission', element: <CommissionPage /> },
+      { path: 'gst-check', element: <GstCheckPage /> },
+      { path: 'gstr-1', element: <Gstr1Page /> },
       { path: 'reports', element: <ReportsPage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],

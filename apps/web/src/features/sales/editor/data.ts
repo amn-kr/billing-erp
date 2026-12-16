@@ -30,7 +30,7 @@ export function useEditorData() {
   const packOn = useFeature('pack_loose');
   const batches = useQuery({ queryKey: ['items', 'batches'], queryFn: () => api<Record<string, BatchRow[]>>('/batches'), enabled: batchOn });
   if (!items.data || !parties.data || !lists.data || !prices.data || !settings.data || !biz.data || !rules.data || !refs.data || (batchOn && !batches.data)) return null;
-  const data = settings.data.data as { reg?: string; tcs?: boolean; tcsRate?: string };
+  const data = settings.data.data as { reg?: string; tcs?: boolean; tcsRate?: string; chGst?: boolean; rcm?: boolean };
   const mode = taxModeOf(settings.data.gstEnabled, data.reg);
   const tcs = mode === 'gst' && data.tcs && data.tcsRate ? settings.data.taxes.find((t) => t.id === data.tcsRate) : undefined;
   const active = lists.data.filter((l) => l.active);
@@ -38,7 +38,7 @@ export function useEditorData() {
   const listForGroup: Record<string, string> = {};
   for (const l of active) if (!l.isDefault) for (const g of l.groups) listForGroup[g] ??= l.id;
   const ctx: Ctx = {
-    mode, state: biz.data.stateCode || '09', tcsRate: tcs ? Number(tcs.rate) : null,
+    mode, state: biz.data.stateCode || '09', tcsRate: tcs ? Number(tcs.rate) : null, chGst: !!data.chGst,
     defaultList: def?.id ?? null, listForGroup, listName: Object.fromEntries(lists.data.map((l) => [l.id, l.name])),
     rules: Object.fromEntries(rules.data.map((r) => [r.category, { t: KIND[r.kind] ?? 'n', v: Number(r.value) }])),
     txn: txnOpts(settings.data.data),
@@ -52,9 +52,9 @@ export function useEditorData() {
   }));
   const PT: EParty[] = parties.data.map((p) => ({
     id: p.id, name: p.name, phone: p.phone, gstin: p.gstin, city: p.billing?.city ?? '', state: p.state, group: p.group, days: p.creditDays ?? 0,
-    limit: Number(p.creditLimit ?? 0), supplier: p.kind === 'supplier', balance: Number(p.balance), billingName: p.billingName ?? '',
+    limit: Number(p.creditLimit ?? 0), supplier: p.kind === 'supplier', balance: Number(p.balance), billingName: p.billingName ?? '', gstType: p.gstType,
   }));
   const gstRates = settings.data.taxes.filter((t) => t.kind === 'GST').map((t) => Number(t.rate));
-  return { ctx, IT, PT, gstRates, refs: refs.data, gstOn: settings.data.gstEnabled, batches: batchOn ? batches.data : undefined, mrpOn, packOn };
+  return { ctx, IT, PT, gstRates, refs: refs.data, gstOn: settings.data.gstEnabled, batches: batchOn ? batches.data : undefined, mrpOn, packOn, rcmOn: mode === 'gst' && !!data.rcm };
 }
 export type EditorData = NonNullable<ReturnType<typeof useEditorData>>;

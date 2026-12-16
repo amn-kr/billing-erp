@@ -219,6 +219,7 @@ function fillFrom(d: EditorData, s: SI, v: SaleDoc, how: 'edit' | 'copy' | 'chal
   s.desc = x.description ?? ''; s.showDesc = !!x.description; s.attach = [...((x.attachments as unknown as string[]) ?? [])];
   s.qrefs = ((x.quoteRefs as unknown as SI['qrefs']) ?? []).map((q) => ({ ...q }));
   s.bdisc = Number(v.billDiscount) || 0; s.bdiscP = ''; s.chTr = Number(v.transport) || 0; s.chLab = Number(v.labour) || 0; s.chBank = Number(v.bankCharge) || 0;
+  s.chGst = v.chargeGst;
   s.crOv = (x.commByCategory as unknown as SI['crOv']) ?? null;
   s.editId = v.id; s.editOf = v.number; s.editBal = Number(v.balance) || 0;
   if (s.doc === 'quote') s.valid = v.dueDate ?? s.valid;
@@ -542,7 +543,7 @@ function Editor({ d, ops }: { d: EditorData; ops: TabOps }) {
         setAddParty(null);
         const L = await qc.fetchQuery({ queryKey: ['parties'], queryFn: () => api<Party[]>('/parties'), staleTime: 0 });
         const np = L.find((x) => x.id === id);
-        if (np) { pickParty({ id: np.id, name: np.name, phone: np.phone, gstin: np.gstin, city: np.billing?.city ?? '', state: np.state, group: np.group, days: np.creditDays ?? 0, limit: Number(np.creditLimit ?? 0), supplier: np.kind === 'supplier', balance: Number(np.balance) }); full(); }
+        if (np) { pickParty({ id: np.id, name: np.name, phone: np.phone, gstin: np.gstin, city: np.billing?.city ?? '', state: np.state, group: np.group, days: np.creditDays ?? 0, limit: Number(np.creditLimit ?? 0), supplier: np.kind === 'supplier', balance: Number(np.balance), gstType: np.gstType }); full(); }
       }} />
       <AddItemDialog open={!!addItem} onClose={() => setAddItem(null)} onSaved={async (id) => {
         const then = addItem?.then; setAddItem(null);

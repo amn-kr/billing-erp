@@ -7,7 +7,7 @@ import { useSettings, type ShopSettings } from '../../lib/settings';
 
 export type Tax = ShopSettings['taxes'][number] & { used: number };
 /** prototype DEF: what a shop starts with */
-const DEF = { reg: 'regular', hsn: true, pos: true, rcm: false, cess: false, tcs: false, tds: false, tdsBill: true, tdsExp: true, upi: '', upiName: '', payQr: false, waLink: false, acct: false, showCurrency: false, mrp: false, itemPrefix: ITEM_PREFIX_DEFAULT };
+const DEF = { reg: 'regular', gstTurnover: 'upto5', gstPeriod: 'month', hsn: true, pos: true, rcm: false, chGst: false, cess: false, tcs: false, tds: false, tdsBill: true, tdsExp: true, upi: '', upiName: '', payQr: false, waLink: false, acct: false, showCurrency: false, mrp: false, itemPrefix: ITEM_PREFIX_DEFAULT };
 export type S = typeof DEF & { tcsRate?: string; tdsRate?: string; cashOpen?: string };
 
 export function useS() {

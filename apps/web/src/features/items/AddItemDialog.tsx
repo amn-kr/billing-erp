@@ -17,6 +17,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { UQC, uqcOf } from '@billing/shared';
 import { api, ApiError } from '../../lib/api';
 import { inr2f } from '../../lib/format';
 import { useCur, useSettings } from '../../lib/settings';
@@ -53,12 +54,12 @@ const shown = (v: string | null | undefined) => (v && Number(v) ? String(Number(
 /** The item Edit item opens with (GET /items/:id), and its opening stock if it has one. */
 export interface EditItem {
   id: string; kind: 'goods' | 'service'; name: string; code: string; hsn: string; unit: string; secondaryUnit: string; unitRate: string | null; packUnit?: string; packSize?: string | null; /** it has stock movements, so its pack can't change */ hasStockHistory?: boolean;
-  category: string; brand: string; group: string; series: string; gstRate: string; sale: string; mrp: string; wholesale: string; wholesaleMinQty: string;
+  category: string; brand: string; group: string; series: string; gstRate: string; taxClass?: '' | 'exempt' | 'nongst'; sale: string; mrp: string; wholesale: string; wholesaleMinQty: string;
   minStock: string; location: string; opening: { qty: string; rate: string; date: string } | null; trackBatch?: boolean;
 }
 const formOf = (i: EditItem): Partial<Form> => ({
   name: i.name, group: i.group, hsn: i.hsn, unit: i.unit || 'PCS', sec: i.secondaryUnit, rate: i.secondaryUnit && i.unitRate ? qty(i.unitRate) : '', pu: i.packUnit ?? '', ps: i.packSize ? qty(i.packSize) : '', cat: i.category, code: i.code,
-  brand: i.brand, series: i.series, sale: shown(i.sale), mrp: shown(i.mrp), gst: String(Number(i.gstRate)), whole: shown(i.wholesale), wholeQty: shown(i.wholesaleMinQty),
+  brand: i.brand, series: i.series, sale: shown(i.sale), mrp: shown(i.mrp), gst: Number(i.gstRate) ? String(Number(i.gstRate)) : `0${i.taxClass ? ':' + i.taxClass : ''}`, whole: shown(i.wholesale), wholeQty: shown(i.wholesaleMinQty),
   oq: shown(i.opening?.qty), op: shown(i.opening?.rate), od: i.opening?.date ?? '', min: shown(i.minStock), loc: i.location, track: !!i.trackBatch,
 });
 
@@ -150,6 +151,7 @@ export function AddItemDialog({ open, onClose, onSaved, onOpenItem, edit, onDele
   const gstSel = (
     <label className="apf needs-gst">GST rate<select className="fi" data-f="gst" value={f.gst} onChange={set('gst')}>
       {gstList.map((t) => <option key={t.id} value={String(Number(t.rate))}>{t.name}{t.isOld ? ' (older rate)' : ''}</option>)}
+      <option value="0:exempt">Exempt</option><option value="0:nongst">Non-GST</option>
     </select></label>
   );
 
@@ -188,7 +190,7 @@ export function AddItemDialog({ open, onClose, onSaved, onOpenItem, edit, onDele
     const body = {
       name, kind: svc ? 'service' : 'goods', code, hsn: f.hsn, unit: f.unit, secondaryUnit: f.sec, unitRate: f.sec ? f.rate : null, category: f.cat,
       brand: svc ? '' : f.brand, series: vary ? series : '', ...(vary ? { group: f.group } : {}),
-      gstRate: Number(f.gst) || 0, sale: f.sale || null, mrp: f.mrp || null, wholesale: svc ? null : f.whole || null,
+      gstRate: Number(f.gst.split(':')[0]) || 0, taxClass: (f.gst.split(':')[1] ?? '') as '' | 'exempt' | 'nongst', sale: f.sale || null, mrp: f.mrp || null, wholesale: svc ? null : f.whole || null,
       wholesaleMinQty: svc ? null : f.wholeQty || null, minStock: svc ? null : f.min || null, location: svc ? '' : f.loc,
       ...(!edit && !svc && f.oq && num(f.oq) ? { openingQty: f.oq, openingRate: f.op || null, openingDate: f.od || today() } : {}),
       ...(batchOn && !svc ? { trackBatch: f.track } : {}),
@@ -221,7 +223,7 @@ export function AddItemDialog({ open, onClose, onSaved, onOpenItem, edit, onDele
   }
 
   /** Create in a popup: brand / category / unit / series are saved at once; a new parent item is saved with its first variant. */
-  async function create(kind: Exclude<Pop, null>, name: string, short = ''): Promise<string | void> {
+  async function create(kind: Exclude<Pop, null>, name: string, short = '', uqc = ''): Promise<string | void> {
     if (kind === 'group') {
       const n = name.replace(/\s+/g, ' ');
       const hit = groups.find((g) => same(g, n));
@@ -248,7 +250,7 @@ export function AddItemDialog({ open, onClose, onSaved, onOpenItem, edit, onDele
         return;
       }
       if (kind === 'unit') {
-        const u = await api<Unit>('/catalogue/units', { body: { code: short, name } });
+        const u = await api<Unit>('/catalogue/units', { body: { code: short, name, uqc } });
         setExtraUnits((x) => [...x, u]);
         setUw((w) => (w ? { ...w, [w.addFor]: u.code, ...(w.addFor === 'base' && w.sec === u.code ? { sec: '' } : {}), pick: 'new', err: '' } : w));
         showToast(`Unit “${u.code}” added`);
@@ -455,16 +457,18 @@ export function AddItemDialog({ open, onClose, onSaved, onOpenItem, edit, onDele
 /** Small "add new" popup in the middle of the screen: title, a name (and a short name for units), × and Create. Starts with what was typed in the drop-down. */
 function AddPopup({ kind, open, initial = '', title, label, ph, onClose, onCreate }: {
   kind: Exclude<Pop, null>; open: boolean; initial?: string; title: string; label: string; ph: string; onClose: () => void;
-  onCreate: (kind: Exclude<Pop, null>, name: string, short?: string) => Promise<string | void>;
+  onCreate: (kind: Exclude<Pop, null>, name: string, short?: string, uqc?: string) => Promise<string | void>;
 }) {
   const [name, setName] = useState('');
   const [short, setShort] = useState('');
+  /** the GST portal's unit; follows the short name until picked */
+  const [uqc, setUqc] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!open) return;
-    setName(initial); setShort(''); setErr('');
+    setName(initial); setShort(''); setUqc(null); setErr('');
     setTimeout(() => ref.current?.focus(), 0);
   }, [open]);
   const id = `aiAdd_${kind}`;
@@ -473,7 +477,7 @@ function AddPopup({ kind, open, initial = '', title, label, ph, onClose, onCreat
     if (!n) { setErr(`Enter the ${label.toLowerCase()}.`); return ref.current?.focus(); }
     if (kind === 'unit' && !/^[A-Z0-9]{1,20}$/.test(c)) return setErr('Enter a short name: letters or numbers only, e.g. DZN.');
     setBusy(true);
-    const m = await onCreate(kind, n, c);
+    const m = await onCreate(kind, n, c, kind === 'unit' ? uqc ?? '' : undefined);
     setBusy(false);
     if (m) setErr(m);
   }
@@ -484,6 +488,7 @@ function AddPopup({ kind, open, initial = '', title, label, ph, onClose, onCreat
         <div className="dh" style={{ marginBottom: ui.sp(14) }}><h3 id={id + 'T'} style={{ margin: 0, fontSize: ui.fs(18) }}>{title}</h3><button className="ib" type="button" aria-label="Close" onClick={onClose}><RawIcon d={X} /></button></div>
         <label className="fl" htmlFor={id + 'N'}>{label}<input className="fi" id={id + 'N'} ref={ref} value={name} placeholder={ph} autoComplete="off" onChange={(e) => { setName(e.target.value); setErr(''); }} onKeyDown={enter} /></label>
         {kind === 'unit' && <label className="fl" htmlFor={id + 'S'}>Short name<input className="fi mono" id={id + 'S'} value={short} placeholder="e.g., DZN" maxLength={20} autoComplete="off" onChange={(e) => { setShort(e.target.value.toUpperCase()); setErr(''); }} onKeyDown={enter} /></label>}
+        {kind === 'unit' && <label className="fl needs-gst" htmlFor={id + 'U'}>GST unit<select className="fi" id={id + 'U'} value={uqc ?? uqcOf(short)} onChange={(e) => setUqc(e.target.value)}><option value="">Choose</option>{UQC.map(([c, n]) => <option value={c} key={c}>{c} · {n}</option>)}</select></label>}
         <div className="msg bad" role="alert">{err}</div>
         <div style={{ display: 'flex', gap: ui.sp(10), justifyContent: 'flex-end' }}><button className="btn p" type="button" id={id + 'Go'} disabled={busy} onClick={() => void go()}>Create</button></div>
       </div>

@@ -8,13 +8,13 @@ export type PKind = 'bill' | 'order' | 'debit_note';
 export interface PurchaseRow {
   id: string; kind: PKind; number: string; supplierRef: string; date: string; dueDate: string | null;
   party: { id: string; name: string; gstin: string }; partyName: string; total: string; paid: string; balance: string;
-  items: number; qty: string; status: 'open' | 'received' | 'cancelled'; cancelled: boolean; reason: string; against: string; fromOrder: string; bill: string; legacy: boolean;
+  items: number; qty: string; status: 'open' | 'received' | 'cancelled'; cancelled: boolean; reason: string; against: string; fromOrder: string; bill: string; reverseCharge: boolean; legacy: boolean;
 }
 export interface PurchaseLine { /** Settings › Items › MRP and Pack */ packSize?: string | null; batchMrp?: string | null; batchId?: string | null; batchNo?: string; mfg?: string | null; expiry?: string | null; id: string; itemId: string; name: string; hsn: string; qty: string; unit: string; rate: string; discPct: string; gstRate: string; taxable: string; tax: string; amount: string }
 export interface PurchaseDoc {
-  id: string; kind: PKind; number: string; supplierRef: string; date: string; dueDate: string | null;
-  party: { id: string; name: string; gstin: string; phone: string }; taxMode: string; pricesInclTax: boolean; interState: boolean; roundOff: boolean;
-  billDiscPct: string | null; billDiscAmt: string | null; transport: string; labour: string;
+  id: string; kind: PKind; number: string; supplierRef: string; supplierDate: string | null; date: string; dueDate: string | null;
+  party: { id: string; name: string; gstin: string; gstType: string; phone: string }; taxMode: string; pricesInclTax: boolean; interState: boolean; roundOff: boolean;
+  billDiscPct: string | null; billDiscAmt: string | null; transport: string; labour: string; chargeGst: boolean; reverseCharge: boolean;
   itemsTotal: string; billDiscount: string; taxable: string; tax: string; cgst: string; sgst: string; igst: string; roundAmount: string; total: string;
   balance: string; status: string; notes: string; reason: string; cancelled: boolean; source: string; sourceId: string | null;
   /** why it can't be edited ('' when it can); what payments made and debit notes already settle on a bill */
