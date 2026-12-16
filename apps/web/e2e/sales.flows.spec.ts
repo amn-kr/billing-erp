@@ -1,6 +1,6 @@
 /** Phase 3 sales flows against the real API, in a shop of their own (the sales fixture imported). */
 import { expect, test } from '@playwright/test';
-import { APP, freshShop, newPage, signInAs } from './setup';
+import { addBillLine, APP, freshShop, newPage, pickBillParty, signInAs } from './setup';
 import { quoteBrands } from './quotes.data';
 
 test('a credit sale made in the invoice editor is saved, previewed, and opens again from its row', async ({ browser, request }) => {
@@ -10,16 +10,11 @@ test('a credit sale made in the invoice editor is saved, previewed, and opens ag
   await page.waitForSelector('#slRows tr[data-sno]');
   await page.click('#vSales .pthd .btn.p');
   await expect(page).toHaveURL(/\/sales\/new/);
+  await expect(page.locator('#siNo')).toHaveValue(/^INV-/); // the number comes from the server
   const no = await page.locator('#siNo').inputValue();
 
-  await page.fill('#siParty', 'Mehta');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await page.locator('#qeItem').fill('LED bulb');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await page.locator('#qeQty').fill('10');
-  await page.locator('#qeQty').press('Control+Enter');
+  await pickBillParty(page, 'Mehta');
+  await addBillLine(page, 'LED bulb', '10');
   await expect(page.locator('#siRows tr[data-ln="0"] [data-f="name"]')).toHaveValue(/LED bulb/);
 
   // a part payment by UPI
@@ -63,14 +58,8 @@ async function openEditor(page: P, request: import('@playwright/test').APIReques
   await expect(page.locator('#vNewInv #siRows tr[data-ln]')).toHaveCount(1);
 }
 async function fill(page: P, party: string, item: string, qty: string) {
-  await page.fill('#siParty', party);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await page.locator('#qeItem').fill(item);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await page.locator('#qeQty').fill(qty);
-  await page.locator('#qeQty').press('Control+Enter');
+  await pickBillParty(page, party);
+  await addBillLine(page, item, qty);
   await expect(page.locator('#siRows tr[data-ln="0"] [data-f="name"]')).toHaveValue(new RegExp(item));
 }
 async function newTab(page: P, n: number) {
@@ -186,14 +175,18 @@ test('Quick sale (Alt+N): a walk-in cash sale is saved as an invoice, and its nu
   await page.waitForSelector('#slRows tr[data-sno]');
   await page.keyboard.press('Alt+n');
   await expect(page.locator('#qsNo')).toHaveText('INV-0107');
+  // the window puts the cursor in the party box a moment after it opens; typing before that loses the item (setup.ts)
+  await expect(page.locator('#qsParty')).toBeFocused();
   // closing without saving uses nothing up
   await page.click('#qsClose');
   // (the top bar's Quick sale button moved to Settings › General › Shortcuts; Alt+N opens it anywhere)
   await page.keyboard.press('Alt+n');
   await expect(page.locator('#qsNo')).toHaveText('INV-0107');
+  await expect(page.locator('#qsParty')).toBeFocused();
   await page.fill('#qsParty', 'Sunil');
   await page.locator('#qsRows .qs-item').first().fill('LED');
   await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#qsRows .cbo.on')).toContainText('LED');
   await page.keyboard.press('Enter');
   await page.locator('#qsRows .qsq').first().fill('2');
   await page.click('#qsPay [data-qspay="UPI"]');
@@ -239,6 +232,7 @@ test('brand-wise quotation: no sample brands; the shop’s own brands and series
   await expect(page.locator('#siMid .qref')).toContainText('Q-0101');
   await expect(page.locator('#siMid .qref em')).toHaveText('Anchor Roma');
   await expect(page.locator('#siRows tr[data-ln]')).toHaveCount(3); // two items and the empty row
+  await expect(page.locator('#siNo')).toHaveValue(/^INV-/); // the number comes from the server
   const inv = await page.locator('#siNo').inputValue();
   await page.click('#siSave');
   if (await page.locator('#siChgPop:not([hidden])').count()) await page.click('#siChgDone');
