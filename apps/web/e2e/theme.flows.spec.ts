@@ -27,10 +27,11 @@ test('Dark / light button: switches at once, kept after reload, on the sign-in p
   await page.reload();
   await page.waitForSelector('#themeBtn');
   expect(await bg(page)).toBe(DARK);
-  await page.goto(APP + '/login');
+  // someone already signed in is sent on from the sign-in page to the app: wait for that, as opening '/' by hand
+  // at the same moment makes one of the two cancel the other (net::ERR_ABORTED)
+  await page.goto(APP + '/login', { waitUntil: 'commit' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-
-  await page.goto(APP + '/');
+  await page.waitForURL(APP + '/');
   await btn.click();
   expect(await bg(page)).toBe(LIGHT);
 });

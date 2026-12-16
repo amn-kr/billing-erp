@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { request as playwrightRequest, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 // Same frozen clock, timezone and local fonts as the Phase 0 baseline.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const common = createRequire(import.meta.url)('../../../tools/design-baseline/common.cjs') as {
@@ -205,6 +205,36 @@ export async function signInAs(page: Page, who: { email: string; password: strin
 export async function openPrototypeView(page: Page, view: string) {
   await page.evaluate((v) => (window as unknown as { go: (v: string) => void }).go(v), view);
   await page.waitForTimeout(400);
+}
+
+/*
+ * Typing into a bill. The app puts the cursor in the party box a moment (40-60 ms) after a bill or the
+ * Quick sale window opens. A person cannot be faster than that, but a test can: the cursor then jumps back
+ * to the party box in the middle of the item, and the item is never chosen. So wait for the app's own
+ * cursor, and for the list to show the wanted row, before pressing keys.
+ */
+
+/** Chooses a party in the sale editor that has just opened; the app then moves on to the rapid-entry box. */
+export async function pickBillParty(page: Page, party: string): Promise<void> {
+  await expect(page.locator('#siParty')).toBeFocused();
+  await page.fill('#siParty', party);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#siPartyList .cbo.on')).toContainText(party);
+  await page.keyboard.press('Enter');
+}
+
+/** Adds an item through the rapid-entry row, once the app has put the cursor there (after the party or the last item). */
+export async function addBillLine(page: Page, item: string, qty: string): Promise<void> {
+  const box = page.locator('#qeItem');
+  await expect(box).toBeFocused();
+  // the list opens just after the cursor arrives; opening later it would go back to its first row, "Add new item"
+  await expect(page.locator('#qeRow .cbl')).toBeVisible();
+  await box.fill(item);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#qeRow .cbo.on')).toContainText(item);
+  await page.keyboard.press('Enter');
+  await page.locator('#qeQty').fill(qty);
+  await page.locator('#qeQty').press('Control+Enter');
 }
 
 let shops = 0;

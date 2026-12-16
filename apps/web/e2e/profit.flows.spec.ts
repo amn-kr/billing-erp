@@ -3,7 +3,7 @@
  * loss · this bill" pop-up (a row per lot), Party wise Profit & Loss and the item card's latest/avg Purchase Price.
  */
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { APP, freshShop, newPage, signInAs } from './setup';
+import { addBillLine, APP, freshShop, newPage, pickBillParty, signInAs } from './setup';
 
 type It = { id: string; name: string };
 
@@ -35,13 +35,6 @@ async function practice(request: APIRequestContext, who: { email: string; passwo
 }
 
 const cells = (page: Page, row: number) => page.locator(`#siPop .plt tbody tr:nth-child(${row}) td`);
-async function addLine(page: Page, item: string, qty: string) {
-  await page.locator('#qeItem').fill(item);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await page.locator('#qeQty').fill(qty);
-  await page.locator('#qeQty').press('Control+Enter');
-}
 
 test('Profit & loss on a bill: one row per lot it uses up, oldest first; Party wise P&L shows the same totals', async ({ browser, request }) => {
   test.setTimeout(120_000);
@@ -52,15 +45,13 @@ test('Profit & loss on a bill: one row per lot it uses up, oldest first; Party w
   const newBill = async () => {
     await page.goto(APP + '/sales/new');
     await expect(page.locator('#vNewInv #siRows tr[data-ln]')).toHaveCount(1);
-    await page.fill('#siParty', 'Mehta');
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
+    await pickBillParty(page, 'Mehta');
   };
   const text = async (row: number) => (await cells(page, row).allTextContents()).map((t) => t.trim());
 
   // the owner's example: BIKE PULSAR, 150 at 100, from the lots 100 × 35 and 50 × 30
   await newBill();
-  await addLine(page, 'BIKE PULSAR', '150');
+  await addBillLine(page, 'BIKE PULSAR', '150');
   await expect(page.locator('#siRows tr[data-ln="0"] [data-f="name"]')).toHaveValue(/BIKE PULSAR/);
   await page.click('#siTools [data-dgt="si:pl"]');
   await expect(page.locator('#siPop .plt tbody tr')).toHaveCount(2);
@@ -86,8 +77,8 @@ test('Profit & loss on a bill: one row per lot it uses up, oldest first; Party w
 
   // a fan never bought (opening stock without a rate) and selling beyond stock: rows of their own at 0, with the warnings
   await newBill();
-  await addLine(page, 'Never bought fan', '4');
-  await addLine(page, 'BIKE PULSAR', '170');
+  await addBillLine(page, 'Never bought fan', '4');
+  await addBillLine(page, 'BIKE PULSAR', '170');
   await page.click('#siTools [data-dgt="si:pl"]');
   // 150 of the 30.00 lot are left after the saved bill: 150 × 30, then 20 short
   await expect(page.locator('#siPop .plt tbody tr')).toHaveCount(3);
@@ -101,10 +92,8 @@ test('Profit & loss on a bill: one row per lot it uses up, oldest first; Party w
 
   // a long table scrolls; the pop-up's heading, the column names, the totals and Done stay in view
   await page.click('#siTabNew');
-  await page.fill('#siParty', 'Mehta');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await addLine(page, 'Many-lot switch', '80');
+  await pickBillParty(page, 'Mehta');
+  await addBillLine(page, 'Many-lot switch', '80');
   await page.click('#siTools [data-dgt="si:pl"]');
   await expect(page.locator('#siPop .plt tbody tr')).toHaveCount(16);
   const box = await page.evaluate(() => {
