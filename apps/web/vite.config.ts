@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { BRAND, OLD_APP, type Brand } from '../../packages/shared/src/brand';
@@ -19,6 +20,9 @@ const loginRoute = (): Plugin => ({
   },
 });
 
+/** The app's version: the Windows / Mac app's, which every release changes. */
+const VERSION = (JSON.parse(readFileSync(new URL('../desktop/package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
 const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /**
@@ -27,7 +31,7 @@ const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
  */
 export const brand = (b: Brand): Plugin => ({
   name: 'brand',
-  config: () => ({ define: { __APP_NAME__: JSON.stringify(b.name) } }),
+  config: () => ({ define: { __APP_NAME__: JSON.stringify(b.name), __APP_VERSION__: JSON.stringify(VERSION) } }),
   transformIndexHtml(page) {
     const fill: Record<string, string> = { APP_NAME: b.name, APP_LETTER: b.name.charAt(0).toUpperCase(), BACKUP_FOLDER: b.backupFolder };
     return page.replace(/\{\{(\w+)\}\}/g, (m, k: string) => {

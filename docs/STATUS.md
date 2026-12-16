@@ -84,6 +84,14 @@ The app is not only for electrical shops. In the web, Windows and phone apps:
 - Paper always prints in the light look.
 - The Windows app's title bar follows the choice from the next Windows release (not yet tested in the real Windows app).
 
+## Light sidebar (owner, 16 Dec 2026)
+- The web, Windows and Mac apps' side menu is light, in the page's own colours (no new colour or font), and follows dark mode. The open screen's row is a white card.
+- Under the logo: the version (the Windows / Mac release number, from `apps/desktop/package.json`) and the shop's card, which opens the shop menu. The menu is grouped: Overview, Sell, Catalog, Finance, Apps. Settings, the backup box and the person's name (account menu, Sign out) stay at the bottom.
+- The open / close button sits on the sidebar's edge and shows while the mouse is on the sidebar (always, on a touch screen).
+- The shop's name and the round letter left the top bar; both menus are the same as before, only opened from the sidebar.
+- The backup box shows the real state: on, off or not working, and when the last backup went. A click opens Backup & restore.
+- Nothing else changed: every menu row opens the same screen as before.
+
 ## On hold (waiting for a later phase or an owner decision)
 | Item | Waiting for |
 |---|---|

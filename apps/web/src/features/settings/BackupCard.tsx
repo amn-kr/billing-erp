@@ -42,6 +42,7 @@ interface TestResult {
 const DRIVE = '<path d="M8.5 3h7l6 10.5-3.5 6H5.5L2 13.5z"/><path d="M8.5 3l6.5 10.5H2M15.5 3L9 13.5M18.5 19.5L15 13.5"/>';
 const PC = '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>';
 const COPY = '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>';
+const DISK = '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 12h16M8 8h2M8 16h2"/>';
 const DB = '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>';
 const T = (c: string) => ({ background: `color-mix(in srgb,${c} 14%,transparent)`, color: c });
 const TI = (c: string) => ({ width: 36, height: 36, display: 'grid', placeItems: 'center', borderRadius: 10, flex: 'none', ...T(c) }) as const;
@@ -131,6 +132,29 @@ export function BackupBanner() {
         </div>
       )}
     </>
+  );
+}
+
+/** The sidebar's backup box (owner, 16 Dec 2026): on, off or not working, and when the last one went. A click opens its settings. */
+export function BackupSide() {
+  const q = useBackup();
+  const navigate = useNavigate();
+  useTick();
+  const s = q.data;
+  if (!s) return null;
+  const now = nowOf(s, q.dataUpdatedAt);
+  const lines = (['drive', 'local'] as const).filter((p) => on(s, p)).map((p) => s[p]).filter((l): l is Line => !!l);
+  const last = lines.map((l) => l.lastOkAt).filter((x): x is string => !!x).sort((a, b) => +new Date(b) - +new Date(a))[0];
+  const bad = s.keySet && lines.some((l) => failMin(l, now) >= s.failMinutes || l.reconnect);
+  const working = s.keySet && lines.some((l) => l.connected || l.lastOkAt);
+  const open = () => { useShell.getState().setSideOpen(false); useSetTab.getState().set('gen'); navigate('/settings'); setTimeout(() => showCard('smooth'), 120); };
+  const title = bad ? 'Backup not working' : working ? 'Auto-backup on' : 'Auto-backup off';
+  const sub = last ? `Last backup ${ago(last, now)}` : working ? 'No backup yet' : 'Open backup settings';
+  return (
+    <button type="button" id="bkpSide" className={bad ? 'sbkp bad' : 'sbkp'} title={`${title}. ${sub}`} onClick={open}>
+      <RawIcon d={DISK} />
+      <span className="sbt2"><b>{title}</b><small>{sub}</small></span>
+    </button>
   );
 }
 

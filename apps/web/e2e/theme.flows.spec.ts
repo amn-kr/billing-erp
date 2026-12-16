@@ -20,9 +20,9 @@ test('Dark / light button: switches at once, kept after reload, on the sign-in p
   expect(await bg(page)).toBe(DARK);
   await expect(btn).toHaveAttribute('aria-label', 'Switch to light mode');
 
-  // the chosen sub-item in the side menu stays readable: dark writing on the bright accent
+  // the chosen sub-item in the side menu stays readable: light writing on the dark card
   await page.goto(APP + '/sales');
-  await expect(page.locator('.subs .ni.on')).toHaveCSS('color', 'rgb(11, 16, 32)');
+  await expect(page.locator('.subs .ni.on')).toHaveCSS('color', 'rgb(233, 235, 244)');
 
   await page.reload();
   await page.waitForSelector('#themeBtn');

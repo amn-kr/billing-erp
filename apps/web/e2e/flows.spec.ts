@@ -120,6 +120,11 @@ test('sidebar groups, collapse and colours are remembered', async ({ browser }) 
   await expect(items).toHaveClass(/open/);
   await expect(sales).not.toHaveClass(/open/);
   await expect(items.locator('> .ni')).toHaveAttribute('aria-expanded', 'true');
+  // the open / close button shows only while the mouse is on the sidebar
+  await page.mouse.move(700, 400);
+  await expect(page.locator('#miniBtn')).toHaveCSS('opacity', '0');
+  await page.mouse.move(120, 400);
+  await expect(page.locator('#miniBtn')).toHaveCSS('opacity', '1');
   await page.click('#miniBtn');
   await expect(page.locator('#app')).toHaveClass(/mini/);
   await expect(page.locator('#miniBtn')).toHaveAttribute('aria-label', 'Expand menu');
@@ -161,4 +166,25 @@ test('notifications show the trial and GST due dates', async ({ browser }) => {
   await expect(page.locator('#bellPop')).toContainText('GSTR-1 due on 11 Nov');
   await page.keyboard.press('Escape');
   await expect(page.locator('#bellPop')).toBeHidden();
+});
+
+test('sidebar: version, shop menu, backup box, Settings at the bottom and the account menu', async ({ browser }) => {
+  const page = await newPage(browser, 1366);
+  await signIn(page);
+  await expect(page.locator('.sbh .sver')).toHaveText(/^v\d+\.\d+\.\d+$/);
+  // the shop and the person are in the sidebar only, no longer in the top bar
+  await expect(page.locator('header.top #orgBtn, header.top #avBtn')).toHaveCount(0);
+  await page.click('#side #orgBtn');
+  await expect(page.locator('#orgPop')).toContainText('Your businesses');
+  // a menu closes on a click elsewhere, and opening the other one closes it too
+  await page.click('#side #avBtn');
+  await expect(page.locator('#orgPop')).toBeHidden();
+  await expect(page.locator('#miOut')).toBeInViewport();
+  await page.mouse.click(700, 400);
+  await expect(page.locator('#avPop')).toBeHidden();
+  await expect(page.locator('#nav .nl')).toHaveText(['Overview', 'Sell', 'Catalog', 'Finance', 'Apps']);
+  await page.click('#bkpSide');
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.locator('#bkpCard')).toBeInViewport();
+  await expect(page.locator('#side .sfoot .ni')).toHaveClass(/\bon\b/);
 });
