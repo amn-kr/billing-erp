@@ -101,7 +101,7 @@ The app is not only for electrical shops. In the web, Windows and phone apps:
 | **Staff roles / limited staff access** (screens and rules for what each staff member may do). The server's existing role check from Phase 1 stays as it is; nothing more is added | owner: do not build yet |
 | **The ~30 placeholder reports** — only the 9 reports that already work in the prototype are rebuilt | owner: do not build yet |
 | **Sale orders and loans** | owner: do not build yet |
-| **Item/stock reports and GST reports (GSTR-1, GSTR-3B)** | owner: do not build yet |
+| **Item/stock reports and GSTR-3B** | owner: do not build yet (GSTR-1 was asked for and built in Dec 2026, see below) |
 
 ## Live app — "Phase 5-lite", free plans (set up by the owner by hand, 5 Oct 2026)
 The app is live and the owner has created an account and signed in. Details (no secrets): `docs/DEPLOY.md`.
@@ -240,6 +240,35 @@ Scope set by the owner: only the 9 reports that already work in the prototype, p
 - **Recent invoices on Home show how a bill was actually paid.** For a bill paid later, the prototype shows the payment choice left in the bill editor (e.g. "UPI" for a bill settled by a commission adjustment); the rebuild shows the real way it was paid ("Commission adjust", or "Cash" when it was settled by extra cash taken on another bill).
 
 - **Profit uses the purchase-rate lots, not one purchase price (owner's rule, Oct 2026).** A sale's cost is what the lots it used up cost, oldest first — the same lot calculation as the stock value (`costOfGoods` in `packages/shared/src/stock.ts`, read through `goodsCosts` / `draftSaleCosts` in `apps/api/src/modules/stock/stock-value.ts`). A sale return gives back the cost of the lots its invoice used; an edit or cancel works the cost out again; a late bill can change older sales' profit. Stock that came in without a purchase rate costs 0 for profit (no fallback), and stock sold beyond what was in costs 0 until the purchase that fills it is entered. Today this is the sale editor's "Profit & loss · this bill" pop-up (one row per lot rate each line used) and Party wise Profit & Loss. **Any profit report built later must take its cost from this same calculation** — `apps/api/test/one-stock-value.test.ts` fails if a file multiplies a quantity by the purchase price on its own.
+
+## GST data for the returns (Dec 2026)
+What GSTR-1 and GSTR-3B need from the books. A shop that changes no setting gets the same totals as before; saved documents are not rewritten.
+
+| Part | How it works |
+|---|---|
+| Bill discount by line | Worked out when needed (`netLines` in `packages/shared/src/gst.ts`), not stored. The printed "GST rate" table uses it, so it adds up to the bill's own tax. |
+| GST on transport and labour | Off by default. Sales follow Settings › Taxes & GST; a saved bill keeps the choice it was made with. Purchases have a tick on each bill. The bank commission is not taxed. |
+| HSN and units | A missing HSN does not stop a save; GST › GST Check lists it. Each unit has a GST portal unit (UQC). |
+| Nil, exempt, non-GST | Chosen in the item's GST rate list and saved on every line (`tax_class`). |
+| SEZ and overseas | Always IGST, in any state. Credit notes use the same tax as their invoice. |
+| Supplier details | Purchase bills have the supplier's bill date; expenses have the supplier's GSTIN (another state = input IGST). |
+| Party's GSTIN | Kept on the document as it was when saved. Older documents use the party's own. |
+| Reverse charge | A tick on purchase bills and expenses (shown when the setting is on). The supplier is owed the value without GST; the GST is a liability (`rcm_payable`) and an input credit. A debit note follows its bill. |
+| Filed months | GST › GST Check: the owner marks a month as filed. Invoices, credit notes, purchase bills, debit notes and expenses with GST dated in it can't be added, changed, cancelled or deleted until the owner reopens it. Importing an old backup is not blocked. |
+
+**Not done yet:** GSTR-3B, the Composition returns (CMP-08, GSTR-4), SEZ with or without payment of tax (LUT), blocked input credit, and the phone app's screens: its preview does not know GST on charges, SEZ or reverse charge, while the server's saved total is right.
+
+### GSTR-1 (Dec 2026)
+GST › GSTR-1, `GET /gst/gstr1?month=`, worked out by `gstr1()` in `packages/shared/src/gstr1.ts`.
+
+| Part | How it works |
+|---|---|
+| Settings › Taxes & GST | Turnover last year (up to or above ₹5 crore) and GST returns (every month or quarter). Defaults: up to ₹5 crore, every month. Above ₹5 crore it is always monthly and HSN needs 6 digits instead of 4. |
+| Month or quarter | GSTR-1, GST Check, Mark as filed, and the due dates on Home and the bell all follow the setting. |
+| Tables | 4 and 6B (GSTIN and SEZ), 5 (large, above ₹1 lakh), 6A (exports), 7 (others), 8 (nil, exempt, non-GST), 9B (credit notes), 12 (HSN, with and without GSTIN), 13 (numbers used; cancelled and deleted ones count as cancelled). |
+| Excel | Sheets and headings like the GST portal's offline tool. **Not yet tried in the tool or on the portal.** The portal's JSON file is not made. |
+| Not included | Corrections to filed periods, GST on advances, sales through marketplaces, shipping bill details, cess, and the optional monthly invoice upload (IFF) for quarterly filers. |
+| Composition shops | They don't file GSTR-1; the page says so. |
 
 ## How the GitHub check (CI) works
 **Since 16 Dec 2026** the picture tests are off, so a full check is shorter than the times below.
