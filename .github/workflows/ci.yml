@@ -15,13 +15,14 @@ permissions:
   contents: read
   actions: read # to look up the PR run that already tested the same files
 
-# The check runs on seven machines at once: quick checks on one, the browser and picture tests split
+# The picture tests are off (owner, 16 Dec 2026; see CLAUDE.md): only the flow tests run in the browser.
+# The check runs on seven machines at once: quick checks on one, the browser tests split
 # into 4 parts on four more, the Windows app's tests on one, and the `test` job (the required check) collects the results.
 # Every job stays on Ubuntu 24.04: "ubuntu-latest" moved to 26.04 (Oct 2026), where Playwright 1.56 can't
-# install its browser, and the approved pictures were all taken on 24.04.
+# install its browser.
 jobs:
   # After a merge: did a green PR run already test exactly these files? A clear yes runs nothing again
-  # (the PR already ran every check, with pictures at 1366 px, the only width since 22 Nov 2026);
+  # (the PR already ran every check);
   # anything missing or unclear runs the full check (see .github/scripts/already-tested.sh).
   already-tested:
     name: Same files already tested on the PR?
@@ -50,13 +51,13 @@ jobs:
         env:
           URL: ${{ needs.already-tested.outputs.url }}
         run: |
-          echo "These exact files passed the quick checks, the flow tests and the 1366 px pictures on the PR: $URL"
+          echo "These exact files passed the quick checks and the flow tests on the PR: $URL"
           echo "Quick checks and flow tests skipped: these exact files already passed on the PR: $URL" >> "$GITHUB_STEP_SUMMARY"
 
-  # Runs on every pull request and every push: decides which tests run and at which picture widths
+  # Runs on every pull request and every push: decides which tests run
   # (one plain sentence about it on the run's summary page).
   changes:
-    name: What changed (decides which tests and picture widths run)
+    name: What changed (decides which tests run)
     needs: already-tested
     # !cancelled() because GitHub would otherwise skip this job whenever already-tested was skipped (every PR)
     if: ${{ !cancelled() }}
@@ -66,9 +67,6 @@ jobs:
       tree: ${{ steps.changes.outputs.tree }}
       run_e2e: ${{ steps.plan.outputs.run_e2e }}
       quick_checks: ${{ steps.plan.outputs.quick_checks }}
-      widths: ${{ steps.plan.outputs.widths }}
-      pictures_only: ${{ steps.plan.outputs.pictures_only }}
-      skip_visual: ${{ steps.plan.outputs.skip_visual }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,9 +88,7 @@ jobs:
           ALREADY_TESTED_RUN: ${{ needs.already-tested.outputs.run }}
           DOCS_ONLY: ${{ steps.changes.outputs.docs_only }}
           WEB_UNCHANGED: ${{ steps.changes.outputs.web_unchanged }}
-          VISUAL_NEEDED: ${{ steps.changes.outputs.visual_needed }}
-          APPROVED_CHANGED: ${{ steps.changes.outputs.approved_changed }}
-        run: bash .github/scripts/picture-plan.sh
+        run: bash .github/scripts/test-plan.sh
 
   quick-checks:
     name: Quick checks (brand, typecheck, unit and API tests, build)
@@ -144,10 +140,10 @@ jobs:
       - name: Build
         run: pnpm build
 
-  # The browser and picture tests, split into 4 parts by test file (Playwright --shard). Each part
+  # The browser tests (business flows), split into 4 parts by test file (Playwright --shard). Each part
   # has its own machine and its own fresh database. One part failing does not stop the others.
   e2e:
-    name: Browser and picture tests (part ${{ matrix.part }} of 4)
+    name: Browser tests (part ${{ matrix.part }} of 4)
     needs: changes
     # run only after What changed ran; !cancelled() because GitHub would otherwise skip this job whenever
     # an earlier job in the chain was skipped (already-tested is skipped on every pull request)
@@ -193,43 +189,25 @@ jobs:
         run: pnpm --filter @billing/web exec playwright install --with-deps chromium
       - name: Build
         run: pnpm build
-      # Which tests: see the What changed job (pictures are at 1366 px only since 22 Nov 2026).
-      # --pass-with-no-tests: a part left with no test (e.g. pictures skipped) is not a failure.
-      - name: End-to-end and screenshot tests, part ${{ matrix.part }} of 4 (pictures at 1366 px, fit checks at six widths)
+      # --pass-with-no-tests: a part left with no test is not a failure.
+      - name: Browser tests, part ${{ matrix.part }} of 4
         if: needs.changes.outputs.run_e2e == 'true'
-        env:
-          PICTURE_WIDTHS: ${{ needs.changes.outputs.widths }}
-          PICTURES_ONLY: ${{ needs.changes.outputs.pictures_only }}
-          SKIP_VISUAL: ${{ needs.changes.outputs.skip_visual }}
-          # after a merge a failed picture is reported in plain words with its width (e2e/summary-reporter.ts)
-          AFTER_MERGE: ${{ github.event_name == 'push' && '1' || '' }}
         run: pnpm --filter @billing/web e2e --shard=${{ matrix.part }}/4 --pass-with-no-tests
-      - name: Browser and picture tests skipped (the reason is on the What changed job)
+      - name: Browser tests skipped (the reason is on the What changed job)
         if: needs.changes.outputs.run_e2e != 'true'
-        run: echo "Browser and picture tests skipped - see What changed for the reason"
-      # pictures of screens that have no approved picture yet (or whose look changed): only these, so they
-      # are small to download; a person copies them into e2e/approved/ after the owner says OK
-      - name: Upload new pictures waiting for approval (this part)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: new-pictures-part-${{ matrix.part }}
-          path: apps/web/test-results/visual/*-actual.png
-          if-no-files-found: ignore
-          retention-days: 7
-          overwrite: true
-      # each part saves its own pictures; the test job also puts all parts together in visual-diffs
-      - name: Upload screenshot differences (this part)
+        run: echo "Browser tests skipped - see What changed for the reason"
+      # each part saves its own traces; the test job also puts all parts together in browser-failures
+      - name: Upload what failed (this part)
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: visual-diffs-part-${{ matrix.part }}
+          name: browser-failures-part-${{ matrix.part }}
           path: apps/web/test-results/
           retention-days: 7
           overwrite: true
 
-  # The Windows app (apps/desktop): opened in Electron on a test copy of the app, its screens compared
-  # with the prototype drawn in the same Electron, plus its link and "Not connected" checks.
+  # The Windows app (apps/desktop): opened in Electron on a test copy of the app: its window, links,
+  # printing, backups and single-PC mode. The installer itself is not made here (see desktop.yml).
   desktop:
     name: Windows app tests
     needs: changes
@@ -282,32 +260,32 @@ jobs:
           sudo chmod 4755 "$helper"
       - name: Windows app tests (Electron, on a virtual screen)
         run: xvfb-run --auto-servernum pnpm --filter @billing/desktop e2e
-      - name: Upload screenshot differences
+      - name: Upload what failed
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-visual-diffs
+          name: desktop-failures
           path: apps/desktop/test-results/
           retention-days: 7
           overwrite: true
 
   # The required check (the `protect main` ruleset needs a check named exactly `test`). It always runs
   # and is green only when every job above passed; after a merge whose files already passed on the
-  # PR, the quick checks are skipped on purpose and only the pictures must pass (see .github/scripts/gate.sh).
+  # PR, the quick checks are skipped on purpose (see .github/scripts/gate.sh).
   test:
     needs: [already-tested, changes, quick-checks, e2e, desktop]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      # one download with every failed part's pictures, in folders visual-diffs-part-1 … 4
-      - name: Put the screenshot differences of all parts together
+      # one download with every failed part's traces, in folders browser-failures-part-1 … 4
+      - name: Put the failures of all parts together
         if: needs.e2e.result == 'failure'
         continue-on-error: true
         uses: actions/upload-artifact/merge@v4
         with:
-          name: visual-diffs
-          pattern: visual-diffs-part-*
+          name: browser-failures
+          pattern: browser-failures-part-*
           separate-directories: true
           retention-days: 7
       - uses: actions/checkout@v4

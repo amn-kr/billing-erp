@@ -2,16 +2,13 @@ name: Windows app
 
 # Makes the Windows installer (Setup.exe) on GitHub's Windows machine, installs it there and opens the
 # installed app to check it starts.
-#   pull request touching the app: the installer is kept for 14 days under the run's Artifacts, to try it
+# Not on pull requests (owner, 16 Dec 2026): small changes are checked in the web browser, and one
+# installer is made for 10 to 15 merges together, or at once for a big change.
+#   started by hand (Actions > Windows app > Run workflow): the installer is kept for 14 days under the
+#   run's Artifacts, to try it
 #   tag v<version> (= apps/desktop/package.json version): also put on GitHub Releases, where the
 #   installed apps find it and update themselves
 on:
-  pull_request:
-    paths:
-      - 'apps/desktop/**'
-      - 'packages/shared/**'
-      - 'pnpm-lock.yaml'
-      - '.github/workflows/desktop.yml'
   push:
     tags: ['v*']
   workflow_dispatch:
@@ -21,7 +18,7 @@ permissions:
 
 concurrency:
   group: desktop-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   installer:

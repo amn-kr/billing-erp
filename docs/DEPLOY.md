@@ -142,7 +142,7 @@ it must lift it on `change_log` too, or the trigger's insert is refused. A new s
 - **Files on the server are not kept** (Render wipes them when it sleeps) — the app stores everything in the database, so this does not lose data.
 
 ## Windows app (Phase 6)
-- **Try a build:** every pull request that touches `apps/desktop` runs the workflow *Windows app*. Its run page › *Artifacts* › `windows-installer` is a zip with `<App name>-Setup-<version>.exe` (kept 14 days).
+- **Try a build:** start the workflow *Windows app* by hand (*Actions* › *Windows app* › *Run workflow*); it does not run on pull requests. Its run page › *Artifacts* › `windows-installer` is a zip with `<App name>-Setup-<version>.exe` (kept 14 days).
 - **Release a new version** (owner's go-ahead first — a release is public and every installed app updates to it):
   1. Raise `version` in `apps/desktop/package.json` (e.g. 0.1.0 → 0.1.1) in a pull request and merge it.
   2. Tag that commit on `main`: `git tag v0.1.1 && git push origin v0.1.1`.

@@ -10,7 +10,7 @@ The full plan, with diagrams, is in the Claude doc "Billing ERP — Architecture
 - **Auth:** argon2 passwords, JWT access + refresh tokens, MSG91 phone OTP (optional).
 - **Payments:** Razorpay subscriptions and payment links.
 - **Hosting:** AWS Mumbai (ECS Fargate, RDS, ElastiCache). The web app goes on Cloudflare Pages.
-- **Quality:** Vitest, Supertest, Playwright (flows + owner-approved pictures and fit checks; see `CLAUDE.md`), GitHub Actions. Errors go to Sentry.
+- **Quality:** Vitest, Supertest, Playwright (flows; see `CLAUDE.md`), GitHub Actions. Errors go to Sentry.
 - **Repo:** pnpm workspaces + Turborepo.
 
 ## Structure

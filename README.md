@@ -40,11 +40,11 @@ Web · Windows (works offline) · Android and iPhone (coming)
 
 ## Latest
 
-_Last updated: 23 Nov 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
+_Last updated: 16 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 
 | | |
 |---|---|
-| **Where we are** | Phases 0 to 4 are done. The Windows app (Phase 6) is built. Real-PC checks are under way: install (Windows 10 and 11), This PC only, printing, restore and update passed (18 Nov 2026). Left: backups, cloud move, connect to cloud and uninstall, then a two-week trial in the owner's shop, after the phone app is launched. Web and Windows now use the **Inter** font, like the phone app (owner, 19 Nov 2026); installed Windows apps get it with the next release. The look rule changed (owner, 22 Nov 2026): the look now comes from the app's own theme, and how things work still follows the prototype; all 3 parts are merged (PRs #155, #156, #157): a test fails on any colour or font outside the theme, and every screen has one approved picture at 1366 px (354 in all) plus fit checks at six widths. Nothing runs again after a merge. |
+| **Where we are** | Phases 0 to 4 are done. The Windows app (Phase 6) is built. Real-PC checks are under way: install (Windows 10 and 11), This PC only, printing, restore and update passed (18 Nov 2026). Left: backups, cloud move, connect to cloud and uninstall, then a two-week trial in the owner's shop, after the phone app is launched. Web and Windows now use the **Inter** font, like the phone app (owner, 19 Nov 2026); installed Windows apps get it with the next release. The look rule changed (owner, 22 Nov 2026): the look now comes from the app's own theme, and how things work still follows the prototype; all 3 parts are merged (PRs #155, #156, #157): a test fails on any colour or font outside the theme, and nothing runs again after a merge. Since 16 Dec 2026 screens are no longer compared with approved pictures, and the Windows installer is made once for 10 to 15 merges. |
 | **Latest Windows release** | **v0.1.1** (13 Nov 2026): adds *Bring online books to this PC*. Installers are on the [releases page](https://github.com/amn-kr/billing-erp-releases/releases). |
 | **Live web app** | https://billing-erp-ynqf.onrender.com (free plans; the first open after 15 idle minutes can take about a minute). |
 | **Needs attention** | Nightly database backups have not run since 9 Nov 2026. The fix is merged (PR #105) and in the backup repository, but GitHub's Actions budget stops every run. On hold until 1 Dec 2026, when the free minutes return; a reminder will run one backup and check the restore test that day. |
@@ -312,16 +312,16 @@ All API routes live under `/api`. The first open of the free live server after 1
 | Unit tests | Money, GST, dates, roles, form rules, copied CSS, app-name rename | `packages/shared`, `apps/web`, `apps/desktop` (Vitest) | `pnpm test` |
 | API tests | Every endpoint with a real PostgreSQL: rules, row-level security, numbering, backups, importers | `apps/api/test/*.test.ts` (Vitest) | `pnpm test` |
 | Browser flow tests | Business flows end to end; ports of the prototype's own checks (`reference/tests/flows.js`) | `apps/web/e2e/*.flows.spec.ts` (Playwright) | `pnpm --filter @billing/web e2e` |
-| Picture tests | Each screen against its owner-approved picture at 1366 px, then fit checks at 1280, 1366, 1440, 1536, 1600 and 1920 px (nothing outside the window, no overlaps, no cut text, no tiny buttons) | `apps/web/e2e/*.visual.spec.ts`, approved pictures in `e2e/approved` | same |
+| Picture tests (off) | Each screen against its approved picture at 1366 px, plus fit checks. Off since 16 Dec 2026: only the changed place is checked (see `CLAUDE.md`) | `apps/web/e2e/*.visual.spec.ts` | `PICTURES=1 pnpm --filter @billing/web e2e` |
 | Windows app tests | Electron app with real PostgreSQL, printing, backups, move to cloud and back | `apps/desktop` (Playwright) | `pnpm --filter @billing/desktop e2e` |
 | Prototype tests | The old app's own checks | `reference/tests` | see its scripts |
 | Type check | TypeScript strict across the repo | everywhere | `pnpm typecheck` |
 
-- **Own sandbox:** the browser tests start their own API (port 3100, database `billing_erp_e2e`, reset on every run) and web server (port 5174). Failed comparisons leave expected, actual and diff pictures in `apps/web/test-results/visual/`.
-- **How pictures are compared:** sizes must match exactly. Only tiny letter-edge differences are forgiven (at most 0.5% of the picture and 1,500 pixels); any colour change on a flat area fails. Approved pictures are made only on GitHub's Linux machine.
+- **Own sandbox:** the browser tests start their own API (port 3100, database `billing_erp_e2e`, reset on every run) and web server (port 5174).
+- **Checking a change:** only the changed place, and the places it affects, are checked on the computer where the work is done (owner, 16 Dec 2026).
 - **Copied CSS is protected:** a test fails if anyone edits the copied stylesheets.
-- **GitHub checks (CI):** `.github/workflows/ci.yml` runs on every pull request and every push to `main`: a change detector, quick checks (brand check, typecheck, unit and API tests, build, about 4 minutes), then the browser and picture tests in 4 parallel parts. The final gate named `test` is green only when everything passed. A full check takes about 17 to 19 minutes; a docs-only change about 5. Failed pictures are under the run's *Artifacts* as `visual-diffs`.
-- **Windows build:** `.github/workflows/desktop.yml` builds the installer on Windows, installs it, opens it and checks it before a release goes public.
+- **GitHub checks (CI):** `.github/workflows/ci.yml` runs on every pull request and every push to `main`: a change detector, quick checks (brand check, typecheck, unit and API tests, build), the browser flow tests in 4 parallel parts, and the Windows app tests. The final gate named `test` is green only when everything passed. What failed is under the run's *Artifacts* as `browser-failures`.
+- **Windows build:** `.github/workflows/desktop.yml` builds the installer on Windows, installs it, opens it and checks it before a release goes public. It runs for a release or when started by hand, not on pull requests: one release for 10 to 15 merges together, or at once for a big change (owner, 16 Dec 2026).
 - **Real-PC checklist:** [`docs/WINDOWS-TRIAL.md`](docs/WINDOWS-TRIAL.md).
 
 ### Try the prototype and its tests
@@ -368,7 +368,7 @@ Each phase has a gate that must pass before the next starts. Full plan: [`docs/A
 |---|---|
 | **Look** | The app's own theme: its stylesheets, the Inter font, its buttons, tables and forms. It was copied unchanged from the prototype, so today the app looks exactly like it. New screens use only this theme; anything new in the look needs the owner's OK. |
 | **How it works** | Calculations, formulas, taxes, stock, numbers, reports, flows, backup and import still follow the prototype, `reference/design/app.html`. A look change never touches them. |
-| **Checks** | One owner-approved picture per screen at 1366 px, fit checks at 1280, 1366, 1440, 1536, 1600 and 1920 px, and a test that fails on any colour or font outside the theme. Switched in 3 parts (owner, 22 Nov 2026). |
+| **Checks** | Only the changed place and the places it affects are checked, and the owner sees a picture of it (owner, 16 Dec 2026). A test fails on any colour or font outside the theme. |
 
 The phone app has its own approved mobile design. Details: [`CLAUDE.md`](CLAUDE.md).
 

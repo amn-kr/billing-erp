@@ -17,14 +17,14 @@ if [ -n "${ALREADY_TESTED_RUN:-}" ]; then
   echo "Quick checks and flow tests skipped: these exact files already passed on the PR: ${ALREADY_TESTED_URL:-}" | tee -a "$summary"
   {
     check "What changed" "${CHANGES:-missing}"
-    check "Browser and picture tests (nothing to run after the merge)" "${E2E:-missing}"
+    check "Browser tests (nothing to run after the merge)" "${E2E:-missing}"
   } | tee -a "$summary"
   required=("${CHANGES:-}" "${E2E:-}")
 else
   {
     check "What changed" "${CHANGES:-missing}"
     check "Quick checks (brand, typecheck, unit and API tests, build)" "${QUICK:-missing}"
-    check "Browser and picture tests (all 4 parts)" "${E2E:-missing}"
+    check "Browser tests (all 4 parts)" "${E2E:-missing}"
     check "Windows app tests" "${DESKTOP:-missing}"
   } | tee -a "$summary"
   required=("${CHANGES:-}" "${QUICK:-}" "${E2E:-}" "${DESKTOP:-}")
@@ -33,7 +33,7 @@ bad=0
 for r in "${required[@]}"; do [ "$r" = success ] || bad=1; done
 
 if [ "$bad" = 1 ]; then
-  echo "test is red: at least one part did not pass (see above). Pictures of any differences: the visual-diffs artifact." | tee -a "$summary"
+  echo "test is red: at least one part did not pass (see above). What failed: the browser-failures artifact." | tee -a "$summary"
   exit 1
 fi
 echo "test is green: every part passed." | tee -a "$summary"
