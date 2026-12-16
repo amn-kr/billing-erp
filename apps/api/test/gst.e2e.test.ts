@@ -251,3 +251,51 @@ describe('GSTR-1', () => {
     expect((await R(o)).hsnB2b).toMatchObject([{ hsn: '732393' }]);
   });
 });
+
+describe('GSTR-3B', () => {
+  const R = (o: S, m = '2026-11') => get(o, `/gst/gstr3b?month=${m}`);
+  it('agrees with GSTR-1 and the ledger; credit without a supplier’s GSTIN is left out', async () => {
+    const { o, bulb, rice, cust, sup } = await shop();
+    const far = await post(o, '/parties', { name: 'Pune Retail', state: '27' });
+    const local = await post(o, '/parties', { name: 'Local Maker', kind: 'supplier' });
+    await sale(o, { partyId: cust.id, lines: [line(bulb, '10', '100'), line(rice, '2', '50', '0')] });
+    await sale(o, { partyId: far.id, placeOfSupply: '27', lines: [line(bulb, '5', '100')] });
+    const b = await bill(o, { partyId: sup.id, supplierRef: 'K/1', supplierDate: '2026-11-08', lines: [buyLine(bulb, '10', '60'), buyLine(rice, '1', '40', '0')] });
+    await bill(o, { kind: 'debit_note', partyId: sup.id, againstId: b.id, lines: [buyLine(bulb, '1', '60')] });
+    await bill(o, { partyId: local.id, lines: [buyLine(bulb, '1', '100')] });
+    const cat = ((await get(o, '/expense-categories')) as unknown as B[])[0]!;
+    const xp = (body: object) => post(o, '/expenses', { categoryId: cat.id, date: D, ...body });
+    await xp({ payee: 'Mumbai Software', supplierGstin: MH, reference: 'S/1', lines: [{ name: 'Software', qty: '1', rate: '118', gst: '18', amt: '118' }] });
+    await xp({ payee: 'Fast Transport', reverseCharge: true, lines: [{ name: 'Freight', qty: '1', rate: '1000', gst: '5', amt: '1000' }] });
+
+    const r = await R(o), g = await get(o, '/gst/gstr1?month=2026-11');
+    expect(r).toMatchObject({
+      name: 'Nov 2026', gst: true,
+      sales: { taxable: '1500.00', igst: '90.00', cgst: '90.00', sgst: '90.00' }, exempt: { taxable: '100.00' }, reverse: { taxable: '1000.00', cgst: '25.00', sgst: '25.00' },
+      interState: [{ pos: '27', to: 'unregistered', taxable: '500.00', igst: '90.00' }],
+      credit: { other: { taxable: '640.00', igst: '18.00', cgst: '48.60', sgst: '48.60' }, reverse: { cgst: '25.00' }, noGstin: { taxable: '100.00', cgst: '9.00', sgst: '9.00' } },
+      netCredit: { igst: '18.00', cgst: '73.60', sgst: '73.60' }, inward: { exempt: { intra: '40.00', inter: '0.00' } },
+    });
+    expect(r.rows).toHaveLength(5);
+    expect([r.sales.igst, r.sales.cgst]).toEqual([g.net.igst, g.net.cgst]);
+    const L = await inDb(o, (tx) => tx.journalLine.findMany({ where: { entry: { cancelledAt: null } }, include: { account: true } }));
+    const bal = (k: string) => L.filter((l) => l.account.key === k).reduce((x, l) => x + Math.round(Number(l.debit) * 100) - Math.round(Number(l.credit) * 100), 0) / 100;
+    expect(bal('input_cgst')).toBe(Number(r.netCredit.cgst) + Number(r.credit.noGstin.cgst));
+    expect(bal('input_igst')).toBe(Number(r.netCredit.igst));
+    expect(-bal('output_cgst')).toBe(Number(r.sales.cgst));
+    expect(-bal('rcm_payable')).toBe(Number(r.reverse.cgst) + Number(r.reverse.sgst));
+  });
+
+  it('follows the quarter, leaves out cancelled bills and other shops; none for Composition', async () => {
+    const a = await shop(), b = await shop();
+    const S = (date: string) => bill(a.o, { date, partyId: a.sup.id, lines: [buyLine(a.bulb, '1', '100')] });
+    await S('2026-07-05'); await S('2026-09-05');
+    await post(a.o, `/purchases/${(await S('2026-09-06')).id}/cancel`, { reason: 'Wrong' });
+    expect((await R(a.o, '2026-09')).netCredit.cgst).toBe('9.00');
+    await set(a.o, { gstPeriod: 'quarter' });
+    expect(await R(a.o, '2026-09')).toMatchObject({ name: 'Jul to Sep 2026', netCredit: { cgst: '18.00' } });
+    expect((await R(b.o, '2026-09')).rows).toEqual([]);
+    await set(a.o, { reg: 'composition' });
+    expect(await R(a.o, '2026-09')).toMatchObject({ gst: false, rows: [] });
+  });
+});

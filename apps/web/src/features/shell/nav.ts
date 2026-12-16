@@ -60,7 +60,7 @@ export const NAV: NavRow[] = [
   },
   {
     icon: 'pct', label: 'GST', cls: 'needs-gst',
-    kids: [{ label: 'GST Check', view: 'gck' }, { label: 'GSTR-1', view: 'gr1' }, { label: 'GSTR-3B', soon: 'GSTR-3B' }, { label: 'E-invoices', soon: 'E-invoices' }, { label: 'E-way bills', soon: 'E-way bills' }],
+    kids: [{ label: 'GST Check', view: 'gck' }, { label: 'GSTR-1', view: 'gr1' }, { label: 'GSTR-3B', view: 'gr3' }, { label: 'E-invoices', soon: 'E-invoices' }, { label: 'E-way bills', soon: 'E-way bills' }],
   },
   {
     icon: 'chart', label: 'Reports',
@@ -78,13 +78,13 @@ export const NAV: NavRow[] = [
 ];
 
 /** Prototype view id → route path in the rebuild. Only built screens are routed. */
-export const VIEW_PATH: Record<string, string> = { dash: '/', parties: '/parties', items: '/items', prices: '/prices', adjs: '/stock-adjustments', gds: '/godowns', set: '/settings', sales: '/sales', quo: '/quotations', pin: '/payments-received', cns: '/credit-notes', dcs: '/delivery-challans', pos: '/purchase-orders', pur: '/purchase-bills', pmade: '/payments-made', dns: '/debit-notes', bks: '/bank-accounts', cash: '/cash-in-hand', exp: '/expenses', chq: '/cheques', rec: '/reconciliation', com: '/commission', rep: '/reports', gck: '/gst-check', gr1: '/gstr-1' };
+export const VIEW_PATH: Record<string, string> = { dash: '/', parties: '/parties', items: '/items', prices: '/prices', adjs: '/stock-adjustments', gds: '/godowns', set: '/settings', sales: '/sales', quo: '/quotations', pin: '/payments-received', cns: '/credit-notes', dcs: '/delivery-challans', pos: '/purchase-orders', pur: '/purchase-bills', pmade: '/payments-made', dns: '/debit-notes', bks: '/bank-accounts', cash: '/cash-in-hand', exp: '/expenses', chq: '/cheques', rec: '/reconciliation', com: '/commission', rep: '/reports', gck: '/gst-check', gr1: '/gstr-1', gr3: '/gstr-3b' };
 
 /** Names used in the "… screen is coming next" toast for screens not rebuilt yet. */
 export const VIEW_LABEL: Record<string, string> = {
   dash: 'Home', parties: 'Parties', items: 'Items', prices: 'Price manager', adjs: 'Stock adjustments', gds: 'Godowns',
   quo: 'Quotations', sales: 'Sales invoices', dcs: 'Delivery challans', pin: 'Payments received', cns: 'Credit notes',
   com: 'Commission', pos: 'Purchase orders', pur: 'Purchase bills', pmade: 'Payments made', dns: 'Debit notes',
-  exp: 'Expenses', bks: 'Bank accounts', cash: 'Cash in hand', chq: 'Cheques', rec: 'Reconciliation', rep: 'Reports', gck: 'GST Check', gr1: 'GSTR-1',
+  exp: 'Expenses', bks: 'Bank accounts', cash: 'Cash in hand', chq: 'Cheques', rec: 'Reconciliation', rep: 'Reports', gck: 'GST Check', gr1: 'GSTR-1', gr3: 'GSTR-3B',
   set: 'Settings', sub: 'Subscription',
 };

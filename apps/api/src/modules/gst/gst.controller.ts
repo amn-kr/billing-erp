@@ -26,6 +26,12 @@ export class GstController {
     return this.gst.gstr1(ctx, m);
   }
 
+  @RequirePermission('reports.view')
+  @Get('gstr3b')
+  gstr3b(@Ctx() ctx: RequestContext, @Query('month', new ZodPipe(month)) m: string) {
+    return this.gst.gstr3b(ctx, m);
+  }
+
   @RequirePermission('settings.manage')
   @HttpCode(200)
   @Post('filed')

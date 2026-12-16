@@ -29,7 +29,7 @@ export interface Gstr1Number { kind: 'invoice' | 'credit_note'; number: string; 
 
 export interface Amounts { taxable: string; igst: string; cgst: string; sgst: string }
 export interface RateRow extends Amounts { rate: string }
-export interface DocRow extends RateRow { id: string; number: string; date: string; name: string; gstin: string; pos: string; value: string; type: string }
+export interface DocRow extends RateRow { id: string; number: string; date: string; name: string; gstin: string; gstType: string; pos: string; value: string; type: string }
 export interface B2csRow extends RateRow { pos: string }
 export interface NilRow { key: 'interReg' | 'intraReg' | 'interUnreg' | 'intraUnreg'; nil: string; exempt: string; nongst: string }
 export interface HsnRow extends RateRow { hsn: string; uqc: string; qty: string; value: string }
@@ -100,7 +100,7 @@ export function gstr1(shopState: string, docs: Gstr1Doc[], numbers: Gstr1Number[
     const list = reg ? (note ? r.cdnr : r.b2b) : overseas ? (note ? r.cdnur : r.exp) : large ? (note ? r.cdnur : r.b2cl) : null;
     const type = overseas ? (note ? (taxed ? 'EXPWP' : 'EXPWOP') : taxed ? 'WPAY' : 'WOPAY') : reg ? (sez ? (taxed ? 'SEZ supplies with payment' : 'SEZ supplies without payment') : 'Regular B2B') : 'B2CL';
     for (const [rate, s] of [...rates].sort((a, b) => Number(a[0]) - Number(b[0]))) {
-      if (list) list.push({ id: d.id, number: d.number, date: d.date, name: d.name, gstin: reg ? d.gstin : '', pos: d.pos || shopState, value: money(d.total).toFixed(2), type, rate, ...out(s) });
+      if (list) list.push({ id: d.id, number: d.number, date: d.date, name: d.name, gstin: reg ? d.gstin : '', gstType: d.gstType, pos: d.pos || shopState, value: money(d.total).toFixed(2), type, rate, ...out(s) });
       else {
         const pos = d.pos || shopState;
         const x = small.get(`${pos}|${rate}`) ?? { pos, rate, s: zero() };

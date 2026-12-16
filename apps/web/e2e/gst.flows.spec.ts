@@ -162,3 +162,43 @@ test('GSTR-1: tables, Excel file, and the quarter', async ({ browser, request })
   await expect(page.locator('#sPeriod')).toBeDisabled();
   await expect(page.locator('#sPeriod')).toHaveValue('month');
 });
+
+test('GSTR-3B: tax, credit and what to pay', async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  const who = await freshShop(request);
+  const { post } = await signedApi(request, who);
+  const bottle = await post('/items', { name: 'Steel bottle 1 L', hsn: '7323', sale: '250', purchase: '150', gstRate: 18, openingQty: '500' }) as { id: string };
+  const cust = await post('/parties', { name: 'Gupta Traders', gstin: gstin('09AAACK1234L1Z') }) as { id: string };
+  const sup = await post('/parties', { name: 'Kanpur Steel', kind: 'supplier', gstin: gstin('09AAACS1234L1Z') }) as { id: string };
+  const local = await post('/parties', { name: 'Local Maker', kind: 'supplier' }) as { id: string };
+  await post('/sales', { date: '2026-09-10', partyId: cust.id, pricesInclTax: false, roundOff: false, lines: [{ itemId: bottle.id, name: 'Steel bottle 1 L', qty: '40', price: '250', discPct: '0', gstRate: '18' }] });
+  const buy = (partyId: string, qty: string, more = {}) => post('/purchases', { kind: 'bill', partyId, date: '2026-09-12', lines: [{ itemId: bottle.id, name: 'Steel bottle 1 L', qty, rate: '100', gstRate: '18' }], ...more });
+  await buy(sup.id, '50', { supplierRef: 'KS/1', supplierDate: '2026-09-11' });
+  await buy(sup.id, '10', { supplierRef: 'KS/2', supplierDate: '2026-09-11', reverseCharge: true });
+  await buy(local.id, '5');
+
+  const page = await newPage(browser, 1366);
+  await signInAs(page, who);
+  await page.click('.grp[data-g="GST"] > .ni');
+  await page.click('.grp[data-g="GST"] a:has-text("GSTR-3B")');
+  // CGST 900 − (450 + 90) + 90 reverse charge = 450, and the same SGST
+  await expect(page.locator('#gr3Pay [data-cash="cgst"]')).toHaveText('450.00');
+  await expect(page.locator('#gr3Sum')).toContainText('900.00');
+  await expect(page.locator('#gr3Rows [data-t="noGstin"]')).toContainText('45.00');
+  for (const t of await page.locator('#vGr3 .tw').all()) expect(await t.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+  await shot(page, '#vGr3', 'gstr3b');
+  await page.fill('#gr3Had-igst', '100');
+  await expect(page.locator('#gr3Pay [data-cash="cgst"]')).toHaveText('350.00');
+  await page.fill('#gr3Had-igst', '');
+
+  await page.locator('#gr3Rows').scrollIntoViewIfNeeded();
+  if (process.env.GST_SHOTS) await page.locator('#vGr3').screenshot({ path: `${process.env.GST_SHOTS}/gstr3b-full.png` });
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#gr3Xls')]);
+  expect(file.suggestedFilename()).toMatch(/^GSTR-3B Sep 2026.*\.xlsx$/);
+  if (process.env.GST_SHOTS) await file.saveAs(`${process.env.GST_SHOTS}/gstr3b.xlsx`);
+  await page.click('#gr3Rows [data-t="other"]');
+  await expect(page.locator('#gr3Detail')).toContainText('Kanpur Steel');
+  await shot(page, '#vGr3', 'gstr3b-credit');
+  await page.locator('#gr3Detail tr').first().click();
+  await expect(page).toHaveURL(/purchases\/new\?edit=/);
+});

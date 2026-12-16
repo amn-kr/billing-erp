@@ -27,3 +27,4 @@ export * from './mrp.js';
 export * from './pack.js';
 export * from './gst.js';
 export * from './gstr1.js';
+export * from './gstr3b.js';

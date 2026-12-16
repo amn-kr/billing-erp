@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { gstChoices, gstPeriod, gstinProblem, gstr1, hsnDigits, hsnFor, isInterState, money, taxClassOf, taxModeOf, todayIst, uqcOf, type Gstr1Doc, type GstPeriod } from '@billing/shared';
+import { gstChoices, gstPeriod, gstinProblem, gstr1, gstr3b, hsnDigits, hsnFor, isInterState, money, round2, taxClassOf, taxModeOf, todayIst, uqcOf, type Gstr1Doc, type Gstr3bDoc, type GstPeriod } from '@billing/shared';
 import type { Business, BusinessSettings } from '@prisma/client';
 import { DbService, type Tx } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
@@ -50,38 +50,71 @@ export class GstService {
       const { b, choices, p, mode, head } = await this.shop(tx, ctx, month);
       const state = b.stateCode || '09';
       const base = { ...head, gstin: b.gstin ?? '', state };
-      if (mode !== 'gst') return { ...base, gst: false, ...gstr1(state, [], []) };
-      const range = { gte: day(p.start), lte: day(p.end) };
-      const kinds = { in: ['invoice', 'credit_note'] };
-      const docs = await tx.salesDocument.findMany({ where: { kind: kinds, cancelledAt: null, taxMode: 'gst', date: range }, include: { party: { select: { name: true, gstin: true, gstType: true } }, lines: { orderBy: { position: 'asc' } } } });
-      const numbers = await tx.salesDocument.findMany({ where: { kind: kinds, date: range }, select: { kind: true, number: true, cancelledAt: true } });
-      const ids = (k: (string | null)[]) => [...new Set(k.filter((x): x is string => !!x))];
-      const items = new Map((await tx.item.findMany({ where: { id: { in: ids(docs.flatMap((d) => d.lines.map((l) => l.itemId))) } }, select: { id: true, kind: true, hsn: true, taxClass: true } })).map((i) => [i.id, i]));
-      const units = new Map((await tx.unit.findMany()).map((u) => [u.code, u.uqc]));
-      const invoices = new Map((await tx.salesDocument.findMany({ where: { id: { in: ids(docs.map((d) => (d.kind === 'credit_note' ? d.sourceId : null))) } }, select: { id: true, date: true, total: true } })).map((d) => [d.id, d]));
-      const digits = hsnDigits(choices.above5cr);
-      const rows = docs.map((d): Gstr1Doc => {
-        const inv = d.kind === 'credit_note' && d.sourceId ? invoices.get(d.sourceId) : undefined;
-        return {
-          id: d.id, kind: d.kind as Gstr1Doc['kind'], number: d.number, date: isoOf(d.date)!, name: d.party?.name ?? d.cashName,
-          // what the bill was saved with; older bills take it from the party
-          gstin: d.partyGstin ?? d.party?.gstin ?? '', gstType: d.partyGstType ?? d.party?.gstType ?? '', pos: d.placeOfSupply,
-          taxable: d.taxable.toString(), tax: d.tax.toString(), cgst: d.cgst.toString(), sgst: d.sgst.toString(), igst: d.igst.toString(), total: d.total.toString(),
-          transport: d.transport.toString(), labour: d.labour.toString(), chargeGst: d.chargeGst,
-          against: inv ? { date: isoOf(inv.date)!, total: inv.total.toString() } : null,
-          lines: d.lines.map((l) => {
-            const it = l.itemId ? items.get(l.itemId) : undefined;
-            const hsn = hsnFor(l.hsn, it?.hsn, digits);
-            return {
-              // services (SAC codes start with 99) have no quantity unit
-              hsn, uqc: it?.kind === 'service' || hsn.startsWith('99') ? 'NA' : uqcOf(l.unit, units.get(l.unit)) || 'OTH', qty: l.qty.toString(), gstRate: l.gstRate.toString(),
-              taxClass: (l.taxClass as ReturnType<typeof taxClassOf> | null) ?? taxClassOf(l.gstRate.toString(), it?.taxClass), taxable: l.taxable.toString(), tax: l.tax.toString(),
-            };
-          }),
-        };
-      });
-      return { ...base, gst: true, ...gstr1(state, rows, numbers.map((n) => ({ kind: n.kind as Gstr1Doc['kind'], number: n.number, cancelled: !!n.cancelledAt }))) };
+      return mode === 'gst' ? { ...base, gst: true, ...(await this.salesTables(tx, state, p, choices.above5cr)) } : { ...base, gst: false, ...gstr1(state, [], []) };
     });
+  }
+
+  /** GST › GSTR-3B: GSTR-1's totals, with the period's input credit and reverse charge. */
+  gstr3b(ctx: RequestContext, month: string) {
+    return this.db.scoped(this.scope(ctx), async (tx) => {
+      const { b, choices, p, mode, head } = await this.shop(tx, ctx, month);
+      const state = b.stateCode || '09';
+      const base = { ...head, gstin: b.gstin ?? '', state };
+      if (mode !== 'gst') return { ...base, gst: false, ...gstr3b(state, gstr1(state, [], []), []) };
+      const range = { gte: day(p.start), lte: day(p.end) };
+      const buys = await tx.purchaseDocument.findMany({ where: { kind: { in: ['bill', 'debit_note'] }, cancelledAt: null, taxMode: 'gst', date: range }, include: { party: { select: { name: true, gstin: true, gstType: true } }, lines: { orderBy: { position: 'asc' } } } });
+      const items = new Map((await tx.item.findMany({ where: { id: { in: [...new Set(buys.flatMap((d) => d.lines.flatMap((l) => (l.itemId ? [l.itemId] : []))))] } }, select: { id: true, taxClass: true } })).map((i) => [i.id, i.taxClass]));
+      const spent = await tx.expense.findMany({ where: { cancelledAt: null, date: range, tax: { gt: 0 } }, include: { lines: { orderBy: { position: 'asc' } } } });
+      const docs = buys.map((d): Gstr3bDoc => ({
+        id: d.id, kind: d.kind as 'bill' | 'debit_note', number: d.number, date: isoOf(d.date)!, name: d.party.name, gstin: d.partyGstin ?? d.party.gstin ?? '', gstType: d.partyGstType ?? d.party.gstType ?? '',
+        inter: d.interState, reverseCharge: d.reverseCharge, taxable: d.taxable.toString(), tax: d.tax.toString(), cgst: d.cgst.toString(), sgst: d.sgst.toString(), igst: d.igst.toString(),
+        transport: d.transport.toString(), labour: d.labour.toString(), chargeGst: d.chargeGst,
+        lines: d.lines.map((l) => ({ taxClass: (l.taxClass as ReturnType<typeof taxClassOf> | null) ?? taxClassOf(l.gstRate.toString(), l.itemId ? items.get(l.itemId) : null), taxable: l.taxable.toString(), tax: l.tax.toString() })),
+      }));
+      for (const x of spent) {
+        // split like the expense's own entry in the books
+        const tax = money(x.tax.toString()), half = round2(tax.div(2));
+        docs.push({
+          id: x.id, kind: 'expense', number: x.number, date: isoOf(x.date)!, name: x.payee, gstin: x.supplierGstin, gstType: '', inter: x.interState, reverseCharge: x.reverseCharge,
+          taxable: x.taxable.toString(), tax: tax.toString(), cgst: x.interState ? 0 : half, sgst: x.interState ? 0 : tax.minus(half), igst: x.interState ? tax : 0,
+          lines: x.lines.map((l) => ({ taxClass: taxClassOf(l.gstRate.toString()), taxable: x.reverseCharge ? l.amount.toString() : money(l.amount.toString()).minus(l.tax.toString()), tax: l.tax.toString() })),
+        });
+      }
+      return { ...base, gst: true, ...gstr3b(state, await this.salesTables(tx, state, p, choices.above5cr), docs) };
+    });
+  }
+
+  private async salesTables(tx: Tx, state: string, p: GstPeriod, above5cr: boolean) {
+    const range = { gte: day(p.start), lte: day(p.end) };
+    const kinds = { in: ['invoice', 'credit_note'] };
+    const docs = await tx.salesDocument.findMany({ where: { kind: kinds, cancelledAt: null, taxMode: 'gst', date: range }, include: { party: { select: { name: true, gstin: true, gstType: true } }, lines: { orderBy: { position: 'asc' } } } });
+    const numbers = await tx.salesDocument.findMany({ where: { kind: kinds, date: range }, select: { kind: true, number: true, cancelledAt: true } });
+    const ids = (k: (string | null)[]) => [...new Set(k.filter((x): x is string => !!x))];
+    const items = new Map((await tx.item.findMany({ where: { id: { in: ids(docs.flatMap((d) => d.lines.map((l) => l.itemId))) } }, select: { id: true, kind: true, hsn: true, taxClass: true } })).map((i) => [i.id, i]));
+    const units = new Map((await tx.unit.findMany()).map((u) => [u.code, u.uqc]));
+    const invoices = new Map((await tx.salesDocument.findMany({ where: { id: { in: ids(docs.map((d) => (d.kind === 'credit_note' ? d.sourceId : null))) } }, select: { id: true, date: true, total: true } })).map((d) => [d.id, d]));
+    const digits = hsnDigits(above5cr);
+    const rows = docs.map((d): Gstr1Doc => {
+      const inv = d.kind === 'credit_note' && d.sourceId ? invoices.get(d.sourceId) : undefined;
+      return {
+        id: d.id, kind: d.kind as Gstr1Doc['kind'], number: d.number, date: isoOf(d.date)!, name: d.party?.name ?? d.cashName,
+        // what the bill was saved with; older bills take it from the party
+        gstin: d.partyGstin ?? d.party?.gstin ?? '', gstType: d.partyGstType ?? d.party?.gstType ?? '', pos: d.placeOfSupply,
+        taxable: d.taxable.toString(), tax: d.tax.toString(), cgst: d.cgst.toString(), sgst: d.sgst.toString(), igst: d.igst.toString(), total: d.total.toString(),
+        transport: d.transport.toString(), labour: d.labour.toString(), chargeGst: d.chargeGst,
+        against: inv ? { date: isoOf(inv.date)!, total: inv.total.toString() } : null,
+        lines: d.lines.map((l) => {
+          const it = l.itemId ? items.get(l.itemId) : undefined;
+          const hsn = hsnFor(l.hsn, it?.hsn, digits);
+          return {
+            // services (SAC codes start with 99) have no quantity unit
+            hsn, uqc: it?.kind === 'service' || hsn.startsWith('99') ? 'NA' : uqcOf(l.unit, units.get(l.unit)) || 'OTH', qty: l.qty.toString(), gstRate: l.gstRate.toString(),
+            taxClass: (l.taxClass as ReturnType<typeof taxClassOf> | null) ?? taxClassOf(l.gstRate.toString(), it?.taxClass), taxable: l.taxable.toString(), tax: l.tax.toString(),
+          };
+        }),
+      };
+    });
+    return gstr1(state, rows, numbers.map((n) => ({ kind: n.kind as Gstr1Doc['kind'], number: n.number, cancelled: !!n.cancelledAt })));
   }
 
   check(ctx: RequestContext, month: string) {

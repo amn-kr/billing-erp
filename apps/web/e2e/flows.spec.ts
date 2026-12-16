@@ -144,8 +144,8 @@ test('screens not rebuilt yet say so, like the prototype', async ({ browser }) =
   const page = await newPage(browser, 1366);
   await signIn(page);
   await page.click('.grp[data-g="GST"] > .ni');
-  await page.click('.grp[data-g="GST"] a:has-text("GSTR-3B")');
-  await expect(page.locator('#toast')).toHaveText('GSTR-3B screen is coming next');
+  await page.click('.grp[data-g="GST"] a:has-text("E-invoices")');
+  await expect(page.locator('#toast')).toHaveText('E-invoices screen is coming next');
   await expect(page.locator('#toast')).toHaveClass(/on/);
   await page.fill('#q', 'INV-0412');
   await page.press('#q', 'Enter');
