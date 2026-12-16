@@ -4927,6 +4927,39 @@
         }
       }
     },
+    "/api/gst/gstr3b": {
+      "get": {
+        "operationId": "Gst_gstr3b",
+        "tags": [
+          "Gst"
+        ],
+        "summary": "gstr3b",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/gst/units/{id}": {
       "patch": {
         "operationId": "Gst_unit",
