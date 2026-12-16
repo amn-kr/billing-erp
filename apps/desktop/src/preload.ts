@@ -15,6 +15,7 @@ if (origin && location.origin === origin) {
     local: !!local,
     printers: () => ipcRenderer.invoke('printing:list'),
     choosePrinter: (name: string | null) => ipcRenderer.invoke('printing:choose', name),
+    setTheme: (theme: 'light' | 'dark' | null) => ipcRenderer.invoke('theme:set', theme),
     print: (page?: string) => ipcRenderer.invoke('printing:print', page),
     // single-PC mode only: backups on this computer (Settings › Backup & restore)
     ...(local ? {

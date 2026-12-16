@@ -5,6 +5,7 @@ import { RouterProvider } from 'react-router-dom';
 import { Boot } from './app/Boot';
 import { router } from './app/router';
 import { blockBrowserMenu } from './lib/browserMenu';
+import { startTheme } from './lib/theme';
 
 const root = document.getElementById('root')!;
 
@@ -17,6 +18,7 @@ if (window.location.pathname === '/owner' || window.location.pathname.startsWith
 
 function startShop() {
   blockBrowserMenu();
+  startTheme();
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
 

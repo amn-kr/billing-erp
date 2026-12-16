@@ -5,6 +5,7 @@ import { Icon, RawIcon } from '../../components/Icon';
 import { useShell, type PopId } from './store';
 import { displayLabel } from './display';
 import { ui } from '../../styles/uiSize';
+import { setTheme, useTheme } from '../../lib/theme';
 
 const KEYS = '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>';
 const PROFILE = '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>';
@@ -12,6 +13,9 @@ const LICENSE = '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9"
 const LOCK = '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>';
 const OUT = '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>';
 const DISPLAY = '<path d="M4 7V5h10v2M9 5v14M7 19h4M14 13v-1h6v1M17 12v7M15.5 19h3"/>';
+
+const MOON = '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>';
+const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
 
 /** Sync status labels (prototype LBL). The rebuild saves to the server, so "ok" when online. */
 export const SYNC_LABEL = {
@@ -133,6 +137,8 @@ interface Props {
 export function TopBar({ me, today, lowItems = 0, overdue, online, onView, onSoon, onSwitch, onAddBusiness, onSignOut, onDisplay, onSearch }: Props) {
   const { pop, setPop, sideOpen, setSideOpen } = useShell();
   const b = me.business!;
+  // the button shows what it switches to: a moon in light mode, a sun in dark mode
+  const other = useTheme() === 'dark' ? 'light' : 'dark';
   const toggle = (p: PopId) => (e: RMouseEvent) => {
     e.stopPropagation();
     setPop(pop === p ? null : p);
@@ -163,6 +169,7 @@ export function TopBar({ me, today, lowItems = 0, overdue, online, onView, onSoo
           ))}
         </div>
       </div>
+      <button className="ib" id="themeBtn" aria-label={`Switch to ${other} mode`} title={other === 'dark' ? 'Dark Mode' : 'Light Mode'} onClick={() => setTheme(other)}><RawIcon d={other === 'dark' ? MOON : SUN} /></button>
       <button className="ib" id="ksBtn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => onSoon('Keyboard shortcuts')}><RawIcon d={KEYS} /></button>
       <div className="rel">
         <button className="ib" id="bellBtn" aria-label={`Notifications (${n})`} aria-haspopup="true" aria-expanded={pop === 'bellPop'} onClick={toggle('bellPop')}>
