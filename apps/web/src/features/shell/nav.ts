@@ -2,7 +2,8 @@ import type { IconName } from '../../components/icon-paths';
 
 /**
  * The sidebar, as the prototype finally renders it (NAV plus its later
- * changes: Commission under Sales, report sections, Accounting hidden).
+ * changes: Commission under Sales, report sections, Accounting hidden), grouped
+ * under headings with Settings at the bottom (owner, 16 Dec 2026).
  * `view` is the prototype's data-view id; `soon` items show a toast.
  */
 export interface NavLink {
@@ -32,12 +33,9 @@ export interface NavEntry {
 export type NavRow = NavEntry | { heading: string };
 
 export const NAV: NavRow[] = [
+  { heading: 'Overview' },
   { icon: 'home', label: 'Home', view: 'dash' },
-  { icon: 'users', label: 'Parties', view: 'parties', add: 'New party' },
-  {
-    icon: 'box', label: 'Items & stock', count: true, add: 'New item',
-    kids: [{ label: 'Items', view: 'items' }, { label: 'Price manager', view: 'prices' }, { label: 'Stock adjustments', view: 'adjs' }, { label: 'Godowns', view: 'gds' }],
-  },
+  { heading: 'Sell' },
   {
     icon: 'receipt', label: 'Sales', add: 'New invoice',
     kids: [
@@ -45,11 +43,18 @@ export const NAV: NavRow[] = [
       { label: 'Payments received', view: 'pin' }, { label: 'Credit notes', view: 'cns' }, { label: 'Commission', view: 'com', bare: true },
     ],
   },
+  { icon: 'users', label: 'Parties', view: 'parties', add: 'New party' },
+  { heading: 'Catalog' },
+  {
+    icon: 'box', label: 'Items & stock', count: true, add: 'New item',
+    kids: [{ label: 'Items', view: 'items' }, { label: 'Price manager', view: 'prices' }, { label: 'Stock adjustments', view: 'adjs' }, { label: 'Godowns', view: 'gds' }],
+  },
   {
     icon: 'cart', label: 'Purchases', add: 'New bill',
     kids: [{ label: 'Purchase orders', view: 'pos' }, { label: 'Purchase bills', view: 'pur' }, { label: 'Payments made', view: 'pmade' }, { label: 'Debit notes', view: 'dns' }],
   },
   { icon: 'wallet', label: 'Expenses', view: 'exp', add: 'New expense' },
+  { heading: 'Finance' },
   {
     icon: 'bank', label: 'Banking & cash',
     kids: [{ label: 'Bank accounts', view: 'bks' }, { label: 'Cash in hand', view: 'cash' }, { label: 'Cheques', view: 'chq' }, { label: 'Reconciliation', view: 'rec' }],
@@ -71,10 +76,14 @@ export const NAV: NavRow[] = [
       { label: 'Order reports', view: 'rep', rsec: 'ord', bare: true }, { label: 'Loan accounts', view: 'rep', rsec: 'loan', bare: true },
     ],
   },
-  { icon: 'gear', label: 'Settings', view: 'set' },
   { heading: 'Apps' },
   { icon: 'phone', label: 'Payment links', soon: 'Payment links', badge: 'New' },
   { icon: 'chat', label: 'WhatsApp reminders', soon: 'WhatsApp reminders' },
+];
+
+/** Kept at the bottom of the sidebar, always in sight. */
+export const NAV_FOOT: NavEntry[] = [
+  { icon: 'gear', label: 'Settings', view: 'set' },
 ];
 
 /** Prototype view id → route path in the rebuild. Only built screens are routed. */

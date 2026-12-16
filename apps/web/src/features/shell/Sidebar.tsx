@@ -1,13 +1,16 @@
-/** <aside class="side" id="side"> — same markup as the prototype's sidebar. */
-import { useEffect, useRef, useState, type MouseEvent as RMouseEvent } from 'react';
+/**
+ * <aside class="side" id="side">: logo and version, the shop, the menu, then Settings, backup and the person.
+ * Owner-approved look, 16 Dec 2026; the menu rows keep the prototype's markup.
+ */
+import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../components/Icon';
 import { P } from '../../components/icon-paths';
-import { NAV, type NavEntry, type NavLink } from './nav';
+import { NAV, NAV_FOOT, type NavEntry, type NavLink } from './nav';
 import { readLocal, useShell, write } from './store';
-import { APP_LETTER, APP_NAME } from '../../lib/brand';
+import { APP_LETTER, APP_NAME, APP_VERSION } from '../../lib/brand';
 
-const MINI_ICON = '<path d="M11 7l-5 5 5 5M6 12h13M20 5v14"/>';
+const MINI_ICON = '<path d="M14.5 6l-6 6 6 6"/>';
 
 function initialOpen(): string[] {
   let open = ['Sales'];
@@ -29,6 +32,10 @@ interface Props {
   acct?: boolean;
   onView: (view: string, link?: NavLink) => void;
   onSoon: (what: string) => void;
+  /** the shop's card, under the logo */
+  shop: ReactNode;
+  /** backup status and the person, under Settings */
+  foot: ReactNode;
 }
 
 interface Fly {
@@ -38,7 +45,7 @@ interface Fly {
   pinned: boolean;
 }
 
-export function Sidebar({ active, rsec, lowStock, acct, onView, onSoon }: Props) {
+export function Sidebar({ active, rsec, lowStock, acct, onView, onSoon, shop, foot }: Props) {
   const [open, setOpen] = useState<string[]>(initialOpen);
   const { mini, sideOpen, toggleMini } = useShell();
   const [fly, setFly] = useState<Fly | null>(null);
@@ -52,6 +59,17 @@ export function Sidebar({ active, rsec, lowStock, acct, onView, onSoon }: Props)
     setOpen(next);
     write('erp-open', JSON.stringify(next));
   };
+
+  /* the menu scrolls on its own: keep the group just opened, and the screen's own row, in sight */
+  const keepInSight = (el: HTMLElement | null | undefined) => {
+    const nav = navRef.current;
+    if (!nav || !el) return;
+    const n = nav.getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (r.top < n.top) nav.scrollTop -= n.top - r.top;
+    else if (r.bottom > n.bottom) nav.scrollTop += Math.min(r.bottom - n.bottom, r.top - n.top);
+  };
+  useEffect(() => keepInSight(navRef.current?.querySelector<HTMLElement>('.grp.open')), [open]);
+  useEffect(() => keepInSight(navRef.current?.querySelector<HTMLElement>('.ni.on')), [active, rsec]);
 
   /* ── mini-mode flyout (prototype FLY) ── */
   const showFly = (src: HTMLElement, e: NavEntry, pinned = false) => {
@@ -106,7 +124,6 @@ export function Sidebar({ active, rsec, lowStock, acct, onView, onSoon }: Props)
 
   const inner = (e: NavEntry) => (
     <>
-      {e.kids && <svg className="i car" viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: P.cr }} />}
       <Icon name={e.icon} />
       <span className="lb">{e.label}</span>
       {e.count && (
@@ -116,12 +133,44 @@ export function Sidebar({ active, rsec, lowStock, acct, onView, onSoon }: Props)
       )}
       {e.badge && <span className="badge">{e.badge}</span>}
       {e.add && addBtn(e.add)}
+      {e.kids && <svg className="i car" viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: P.cr }} />}
     </>
   );
 
+  /** a row that opens a screen by itself (no group) */
+  const single = (e: NavEntry) => {
+    const on = !!e.view && e.view === active;
+    return (
+      <a
+        href="#"
+        className={`ni ${on ? 'on' : ''} ${e.cls ?? ''}`}
+        data-view={e.view}
+        data-soon={e.view ? undefined : e.soon}
+        aria-current={on ? 'page' : undefined}
+        key={e.label}
+        onClick={(ev) => { if ((ev.target as HTMLElement).closest('.add')) return; link({ label: e.label, view: e.view, soon: e.soon })(ev); }}
+        onMouseOver={(ev) => showFly(ev.currentTarget, e)}
+        onFocus={(ev) => showFly(ev.currentTarget, e)}
+      >
+        {inner(e)}
+      </a>
+    );
+  };
+
   return (
     <aside className={sideOpen ? 'side open' : 'side'} id="side" aria-label="Main menu">
-      <div className="sbh"><div className="logo">{APP_LETTER}</div><b>{APP_NAME}</b></div>
+      <div className="sbh">
+        <div className="logo">{APP_LETTER}</div><b>{APP_NAME}</b><span className="sver" title={`Version ${APP_VERSION}`}>v{APP_VERSION}</span>
+      </div>
+      {/* on the sidebar's edge; shows while the mouse is on the sidebar (owner, 16 Dec 2026) */}
+      <button
+        id="miniBtn"
+        aria-label={mini ? 'Expand menu' : 'Collapse menu'}
+        title={mini ? 'Expand menu' : 'Collapse menu'}
+        onClick={() => { toggleMini(); hideFly(true); }}
+        dangerouslySetInnerHTML={{ __html: `<svg class="i" viewBox="0 0 24 24">${MINI_ICON}</svg>` }}
+      />
+      {shop}
       <nav id="nav" ref={navRef} onMouseLeave={() => hideFly()}>
         {NAV.map((row) => {
           if ('heading' in row) return <div className="nl" key={row.heading}>{row.heading}</div>;
@@ -158,32 +207,12 @@ export function Sidebar({ active, rsec, lowStock, acct, onView, onSoon }: Props)
               </div>
             );
           }
-          const on = !!e.view && e.view === active;
-          return (
-            <a
-              href="#"
-              className={`ni ${on ? 'on' : ''} ${e.cls ?? ''}`}
-              data-view={e.view}
-              data-soon={e.view ? undefined : e.soon}
-              aria-current={on ? 'page' : undefined}
-              key={e.label}
-              onClick={(ev) => { if ((ev.target as HTMLElement).closest('.add')) return; link({ label: e.label, view: e.view, soon: e.soon })(ev); }}
-              onMouseOver={(ev) => showFly(ev.currentTarget, e)}
-              onFocus={(ev) => showFly(ev.currentTarget, e)}
-            >
-              {inner(e)}
-            </a>
-          );
+          return single(e);
         })}
       </nav>
-      <div className="sbf">
-        <button
-          id="miniBtn"
-          aria-label={mini ? 'Expand menu' : 'Collapse menu'}
-          title={mini ? 'Expand menu' : 'Collapse menu'}
-          onClick={() => { toggleMini(); hideFly(true); }}
-          dangerouslySetInnerHTML={{ __html: `<svg class="i" viewBox="0 0 24 24">${MINI_ICON}</svg>` }}
-        />
+      <div className="sfoot" onMouseLeave={() => hideFly()}>
+        {NAV_FOOT.map(single)}
+        {foot}
       </div>
       {createPortal(
         <div

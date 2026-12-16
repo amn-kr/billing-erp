@@ -30,10 +30,11 @@ import { DisplayDialog, useDisplayStyles } from './display';
 import { Toast } from './Toast';
 import { DiscardDialog } from '../../components/Discard';
 import { TopBar } from './TopBar';
+import { AccountMenu, ShopMenu } from './ShellMenus';
 import type { Item } from '../items/ItemsPage';
 import { statusOf, type SaleRow } from '../sales/model';
 import { statusOfBill, type PurchaseRow } from '../purchases/model';
-import { BackupBanner } from '../settings/BackupCard';
+import { BackupBanner, BackupSide } from '../settings/BackupCard';
 import { Icon } from '../../components/Icon';
 import { soon, useOnline, useShell } from './store';
 import { APP_NAME } from '../../lib/brand';
@@ -191,10 +192,34 @@ function AppFrame() {
   // on Reports, the sidebar marks the section of the report on screen
   const rsec = active === 'rep' ? repOf(new URLSearchParams(location.search).get('r') ?? '')?.sec ?? 'txn' : '';
 
+  const onSwitch = async (businessId: string) => {
+    try {
+      await apiWithToken('/businesses/switch', { businessId });
+      await qc.invalidateQueries();
+      navigate('/');
+    } catch (e) {
+      showToast(e instanceof ApiError ? e.message : 'Could not switch business.');
+    }
+  };
+
   return (
     <>
       <div className={mini ? 'app mini' : 'app'} id="app">
-        <Sidebar active={active} rsec={rsec} lowStock={lowStock} acct={!!sdata?.acct} onView={onView} onSoon={act} />
+        <Sidebar
+          active={active}
+          rsec={rsec}
+          lowStock={lowStock}
+          acct={!!sdata?.acct}
+          onView={onView}
+          onSoon={act}
+          shop={<ShopMenu me={me.data} onSwitch={(id) => void onSwitch(id)} onAddBusiness={() => goToLogin('?new=1')} />}
+          foot={
+            <>
+              <BackupSide />
+              <AccountMenu me={me.data} today={todayFn()} onView={onView} onSoon={act} onSignOut={() => setDialog('so')} onDisplay={() => setDialog('display')} />
+            </>
+          }
+        />
         <div style={{ minWidth: 0 }}>
           <TopBar
             me={me.data}
@@ -204,18 +229,6 @@ function AppFrame() {
             online={online}
             onView={onView}
             onSoon={act}
-            onSwitch={async (businessId) => {
-              try {
-                await apiWithToken('/businesses/switch', { businessId });
-                await qc.invalidateQueries();
-                navigate('/');
-              } catch (e) {
-                showToast(e instanceof ApiError ? e.message : 'Could not switch business.');
-              }
-            }}
-            onAddBusiness={() => goToLogin('?new=1')}
-            onSignOut={() => setDialog('so')}
-            onDisplay={() => setDialog('display')}
             onSearch={(q) => showToast(`Search for “${q}” comes with the Sales screen`)}
           />
           <main className="page">
