@@ -1,10 +1,11 @@
 /** <header class="top"> — the prototype's top bar, without Quick sale, colours and sync (moved to Settings › General). */
 import { Fragment, type MouseEvent as RMouseEvent, type ReactNode } from 'react';
-import { ROLE_LABELS, daysBetween, formatInr2, formatLongDate, type MeResponse } from '@billing/shared';
+import { ROLE_LABELS, daysBetween, formatInr2, formatLongDate, gstChoices, gstDues, monthName, type MeResponse } from '@billing/shared';
 import { Icon, RawIcon } from '../../components/Icon';
 import { useShell, type PopId } from './store';
 import { displayLabel } from './display';
 import { ui } from '../../styles/uiSize';
+import { useSettings } from '../../lib/settings';
 import { setTheme, useTheme } from '../../lib/theme';
 
 const KEYS = '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>';
@@ -39,7 +40,7 @@ export interface BellItem {
 /** Overdue documents for the bell, newest first (prototype allBills / allSales order). */
 export interface Overdue { bills: { number: string; balance: string }[]; sales: { balance: string }[] }
 
-export function bellItems(me: MeResponse, today: string, onView: (v: string) => void, lowItems = 0, od: Overdue = { bills: [], sales: [] }): BellItem[] {
+export function bellItems(me: MeResponse, today: string, onView: (v: string) => void, lowItems = 0, od: Overdue = { bills: [], sales: [] }, gstSet?: Record<string, unknown>): BellItem[] {
   const b = me.business!;
   const items: BellItem[] = [];
   if (b.plan === 'trial') {
@@ -102,14 +103,14 @@ export function bellItems(me: MeResponse, today: string, onView: (v: string) => 
     });
   }
   if (b.gstEnabled) {
-    const [y, m] = today.split('-').map(Number) as [number, number];
-    const nm = new Date(y, m, 1).toLocaleString('en-IN', { month: 'short' });
+    const [d1, d2] = gstDues(today, { composition: gstSet?.reg === 'composition', quarterly: gstChoices(gstSet).quarterly, state: b.state ?? '' })
+      .map((d) => `${d.form} due on ${Number(d.date.slice(8))} ${monthName(d.date).slice(0, 3)}`);
     items.push({
       key: 'gst',
       node: (
         <div className="bni">
           <Icon name="pct" />
-          <span><b>GSTR-1 due on 11 {nm}</b><small>GSTR-3B due on 20 {nm}</small></span>
+          <span><b>{d1}</b>{d2 ? <small>{d2}</small> : null}</span>
         </div>
       ),
     });
@@ -143,7 +144,7 @@ export function TopBar({ me, today, lowItems = 0, overdue, online, onView, onSoo
     e.stopPropagation();
     setPop(pop === p ? null : p);
   };
-  const bell = bellItems(me, today, (v) => { setPop(null); onView(v); }, lowItems, overdue);
+  const bell = bellItems(me, today, (v) => { setPop(null); onView(v); }, lowItems, overdue, useSettings().data?.data);
   const n = bell.length;
   const left = Math.max(0, daysBetween(today, b.planEndsOn));
   const lic = b.plan === 'trial' ? `Free trial · ${left} days left` : b.plan === 'expired' ? 'Trial ended · choose a plan' : `Paid · till ${formatLongDate(b.planEndsOn)}`;

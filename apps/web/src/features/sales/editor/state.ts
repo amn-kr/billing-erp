@@ -7,7 +7,7 @@
 import { createContext, useCallback, useContext } from 'react';
 import { create } from 'zustand';
 import { tokenOwner, useSession } from '../../../lib/session';
-import { lineCommission, loosePrice, money, packQtyText, saleTotals, stockQtyOf, type BatchAlloc, type BatchRow, type CommRule, type TaxMode } from '@billing/shared';
+import { isInterState, lineCommission, loosePrice, money, packQtyText, saleTotals, stockQtyOf, type BatchAlloc, type BatchRow, type CommRule, type TaxMode } from '@billing/shared';
 
 export interface EItem {
   id: string; name: string; code: string; hsn: string; unit: string; cat: string; gst: number; stock: number | null; svc: boolean;
@@ -23,6 +23,8 @@ export interface EItem {
 }
 export interface EParty {
   id: string; name: string; phone: string; gstin: string; city: string; state: string; group: string; days: number; limit: number; supplier: boolean; balance: number;
+  /** GST type as on the party ('SEZ' and 'Overseas' always pay IGST) */
+  gstType?: string;
   /** printed under Bill To instead of the name (Settings › Transactions) */
   billingName?: string;
 }
@@ -53,6 +55,8 @@ export interface SI {
   notes: string; roundOff: boolean; warnOk: boolean; err: string; chgOk: boolean;
   challan: string; poNo: string; poDate: string; ewb: string; transport: string; vehicle: string; delivDate: string; desc: string; showDesc: boolean; attach: string[];
   bdisc: string | number; bdiscP: string; chTr: string | number; chLab: string | number; chBank: string | number;
+  /** a saved document being edited keeps the choice it was made with */
+  chGst?: boolean;
   /** referral */
   ref: string; crOv: Record<string, CommRule> | null;
   qrefs: QRef[]; fromChallanId: string | null; editId: string | null; editOf: string | null; editBal: number; dirty: boolean;
@@ -77,6 +81,8 @@ export const blankLine = (): Line => ({ item: null, name: '', hsn: '', qty: 1, u
 /** Shop context the helpers need. */
 export interface Ctx {
   mode: TaxMode; state: string; tcsRate: number | null;
+  /** Settings › Taxes & GST › GST on transport and labour, for new documents */
+  chGst?: boolean;
   /** price lists: default id and which party groups use which active list */
   defaultList: string | null; listForGroup: Record<string, string>; listName: Record<string, string>;
   rules: Record<string, CommRule>;
@@ -170,9 +176,9 @@ export interface Calc {
 }
 /** Totals of the open sale (prototype calc), with the shared exact maths. */
 export function calc(c: Ctx, si: SI): Calc {
-  const inter = si.pos !== c.state;
+  const inter = isInterState(c.state, si.pos, si.party?.gstType);
   const t = saleTotals({
-    mode: c.mode, incl: si.incl, inter,
+    mode: c.mode, incl: si.incl, inter, chGst: si.chGst ?? !!c.chGst,
     lines: si.lines.map((l) => ({ qty: Number(l.qty) || 0, price: l.price || 0, disc: l.disc || 0, gst: c.mode === 'gst' ? l.gst || 0 : 0, counted: !!(l.item || l.name) })),
     bdiscP: si.bdiscP || null, bdisc: si.bdisc ? String(si.bdisc) : null, tcsRate: c.tcsRate, chTr: String(si.chTr || 0), chLab: String(si.chLab || 0), chBank: String(si.chBank || 0), roundOff: si.roundOff,
   });

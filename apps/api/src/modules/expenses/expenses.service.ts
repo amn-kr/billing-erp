@@ -1,11 +1,12 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { BOOK_EXPENSE_CATEGORY, expenseTotals, gstInside, money, round2, todayIst, type ExpenseInput, type Money } from '@billing/shared';
+import { BOOK_EXPENSE_CATEGORY, expenseGst, expenseTotals, isInterState, money, round2, todayIst, type ExpenseInput, type Money } from '@billing/shared';
 import { DbService, type Tx } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
 import { NumberingService } from '../../common/numbering.service';
 import { LedgerService, type PostLine } from '../../common/ledger.service';
 import type { RequestContext } from '../../common/context';
 import { day, isoOf } from '../../common/lookups';
+import { refuseIfFiled } from '../../common/gst-lock';
 import { fieldChanges, keepNumber, reconciledMap, reconciledMessage } from '../../common/editing';
 
 const FIXED = new Set(Object.values(BOOK_EXPENSE_CATEGORY));
@@ -122,32 +123,43 @@ export class ExpensesService {
     const settings = await tx.businessSettings.findFirst();
     const gstOn = !!settings?.gstEnabled;
     const L = this.lines(input, gstOn);
-    const t = expenseTotals(L.map((l) => ({ amt: l.amt, gst: l.gst })));
     const src = await this.source(tx, input.mode, input.accountId);
     const old = id ? await tx.expense.findFirst({ where: { id }, include: { lines: true } }) : null;
     if (id && !old) throw new NotFoundException({ message: 'That expense was not found.' });
     if (old?.cancelledAt) throw new BadRequestException({ message: 'This expense is cancelled.' });
     if (old) await this.editable(tx, old, input);
+    // an edit that doesn't send these keeps what was saved
+    const supplierGstin = gstOn ? (input.supplierGstin ?? old?.supplierGstin ?? '') : (old?.supplierGstin ?? '');
+    const reverseCharge = gstOn && (input.reverseCharge ?? old?.reverseCharge ?? false);
+    const t = expenseTotals(L.map((l) => ({ amt: l.amt, gst: l.gst })), reverseCharge);
+    const shop = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { stateCode: true } });
+    const state = shop.stateCode || '09';
+    const inter = gstOn && !!supplierGstin && isInterState(state, supplierGstin.slice(0, 2));
+    // only an expense with GST is part of a return
+    if (!legacyNo && (t.gst.gt(0) || money(old?.tax.toString() ?? 0).gt(0))) await refuseIfFiled(tx, businessId, [input.date, old?.date]);
     const number = old?.number ?? legacyNo ?? (await this.numbers.next(tx, businessId, ctx.userId, 'expense', input.date));
     if (legacyNo) await this.numbers.claim(tx, businessId, ctx.userId, 'expense', input.date, legacyNo);
     const data = {
       date: day(input.date), payee: input.payee, mode: input.mode, accountId: src.accountId, reference: input.reference, notes: input.notes,
-      taxable: t.total.minus(t.gst).toFixed(2), tax: t.gst.toFixed(2), total: t.total.toFixed(2),
+      supplierGstin, interState: inter, reverseCharge,
+      taxable: (reverseCharge ? t.total : t.total.minus(t.gst)).toFixed(2), tax: t.gst.toFixed(2), total: t.total.toFixed(2),
     };
     const x = old
       ? await tx.expense.update({ where: { id: old.id }, data })
       : await tx.expense.create({ data: { ...data, businessId, createdBy: ctx.userId, number, ...(legacyNo && { legacyId: legacyNo }) } });
     if (old) await tx.expenseLine.deleteMany({ where: { expenseId: old.id } }); // lines of a live record, replaced as a whole
     await tx.expenseLine.createMany({
-      data: L.map((l, i) => ({ businessId, expenseId: x.id, position: i, categoryId: cat.id, description: l.name, qty: l.qty.toFixed(3), rate: l.rate.toFixed(2), amount: l.amt.toFixed(2), gstRate: String(l.gst), tax: round2(gstInside(l.amt, l.gst)).toFixed(2) })),
+      data: L.map((l, i) => ({ businessId, expenseId: x.id, position: i, categoryId: cat.id, description: l.name, qty: l.qty.toFixed(3), rate: l.rate.toFixed(2), amount: l.amt.toFixed(2), gstRate: String(l.gst), tax: round2(expenseGst(l.amt, l.gst, reverseCharge)).toFixed(2) })),
     });
     // the cheque register: a cheque expense waits there until the bank pays it
     await tx.cheque.updateMany({ where: { expenseId: x.id, status: 'pending' }, data: { status: 'cancelled' } });
     if (input.mode === 'Cheque') await tx.cheque.create({ data: { businessId, createdBy: ctx.userId, direction: 'issued', chequeNo: input.reference, chequeDate: day(input.date), amount: t.total.toFixed(2), expenseId: x.id, note: number } });
-    const cgst = round2(t.gst.div(2));
+    const cgst = inter ? money(0) : round2(t.gst.div(2));
     const lines: PostLine[] = [
-      { account: 'expenses', debit: t.total.minus(t.gst), memo: cat.name },
-      { account: 'input_cgst', debit: cgst }, { account: 'input_sgst', debit: t.gst.minus(cgst) },
+      { account: 'expenses', debit: reverseCharge ? t.total : t.total.minus(t.gst), memo: cat.name },
+      { account: 'input_cgst', debit: cgst }, { account: 'input_sgst', debit: inter ? money(0) : t.gst.minus(cgst) }, { account: 'input_igst', debit: inter ? t.gst : money(0) },
+      // reverse charge: the shop owes this GST to the government, and claims it as input credit above
+      ...(reverseCharge ? [{ account: 'rcm_payable', credit: t.gst }] : []),
       { account: src.account, credit: t.total, memo: `${input.mode}${input.reference ? ' · ' + input.reference : ''}` },
     ];
     await this.ledger.repost(tx, { businessId, userId: ctx.userId }, { date: input.date, sourceType: 'expense', sourceId: x.id, number, narration: `Expense · ${cat.name}`, lines });
@@ -160,7 +172,7 @@ export class ExpensesService {
     };
     await this.audit.log(tx, {
       businessId, userId: ctx.userId, action: old ? 'update' : 'create', entity: 'expense', entityId: x.id, before: was ?? undefined, ip: ctx.ip,
-      after: was ? { ...after, changes: fieldChanges(was, after, ['date', 'category', 'payee', 'mode', 'accountId', 'reference', 'notes', 'lines', 'total', 'tax']) } : after,
+      after: was ? { ...after, changes: fieldChanges(was, after, ['date', 'category', 'payee', 'mode', 'accountId', 'reference', 'notes', 'supplierGstin', 'reverseCharge', 'lines', 'total', 'tax']) } : after,
     });
     return { id: x.id, number, total: t.total.toFixed(2), account: src.accountId };
   }
@@ -189,6 +201,7 @@ export class ExpensesService {
       const x = await tx.expense.findFirst({ where: { id } });
       if (!x) throw new NotFoundException({ message: 'That expense was not found.' });
       if (x.cancelledAt) throw new BadRequestException({ message: 'Already cancelled' });
+      if (money(x.tax.toString()).gt(0)) await refuseIfFiled(tx, x.businessId, [x.date]);
       await this.ledger.cancel(tx, 'expense', id);
       await tx.cheque.updateMany({ where: { expenseId: id, status: 'pending' }, data: { status: 'cancelled' } });
       await tx.expense.update({ where: { id }, data: { cancelledAt: new Date(), cancelledBy: ctx.userId } });
@@ -208,7 +221,7 @@ export class ExpensesService {
       const locked = await this.lockedReasons(tx, xs.map((x) => x.id));
       const rows = xs.map((x) => ({
         key: 'EX:' + x.number, id: x.id, src: 'ex' as const, number: x.number, date: isoOf(x.date)!, category: cats.get(x.lines[0]?.categoryId ?? '') ?? '', categoryId: x.lines[0]?.categoryId ?? null,
-        payee: x.payee, mode: x.mode, accountId: x.accountId, reference: x.reference, notes: x.notes, total: money(x.total.toString()).toFixed(2), gst: money(x.tax.toString()).toFixed(2),
+        payee: x.payee, mode: x.mode, accountId: x.accountId, reference: x.reference, notes: x.notes, supplierGstin: x.supplierGstin, reverseCharge: x.reverseCharge, total: money(x.total.toString()).toFixed(2), gst: money(x.tax.toString()).toFixed(2),
         lines: x.lines.map((l): ExpenseLineOut => ({ name: l.description, qty: money(l.qty.toString()).toString(), rate: money(l.rate.toString()).toFixed(2), gst: Number(l.gstRate), amt: money(l.amount.toString()).toFixed(2) })),
         locked: locked.get(x.id) ?? '',
       }));
@@ -219,7 +232,7 @@ export class ExpensesService {
         const amt: Money = money(b.amount.toString());
         return {
           key: 'BT:' + b.number, id: b.id, src: 'bt' as const, number: b.number, date: isoOf(b.date)!, category: BOOK_EXPENSE_CATEGORY[b.category]!, categoryId: null,
-          payee: b.note, mode: cash.has(b.accountId) ? 'Cash' : 'Bank', accountId: b.accountId, reference: b.reference, notes: '', total: amt.toFixed(2), gst: '0.00',
+          payee: b.note, mode: cash.has(b.accountId) ? 'Cash' : 'Bank', accountId: b.accountId, reference: b.reference, notes: '', supplierGstin: '', reverseCharge: false, total: amt.toFixed(2), gst: '0.00',
           lines: [{ name: b.note || b.category, qty: '1', rate: amt.toFixed(2), gst: 0, amt: amt.toFixed(2) }],
           locked: ticked.has(b.id) ? reconciledMessage(ticked.get(b.id)!) : '',
         };

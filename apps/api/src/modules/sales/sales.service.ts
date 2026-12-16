@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type SalesDocument } from '@prisma/client';
 import {
-  amountInWords, lineCommission, loosePrice, money, saleTotals, stockQtyOf, taxModeOf, toDb, todayIst, type CommRule, type Money, type SaleCostInput, type SaleInput, type TaxMode,
+  amountInWords, lineCommission, loosePrice, money, saleTotals, isInterState, stockQtyOf, taxClassOf, taxModeOf, toDb, todayIst, type CommRule, type Money, type SaleCostInput, type SaleInput, type TaxMode,
   type BatchAlloc,
 } from '@billing/shared';
 import { DbService, type Tx } from '../../common/db.service';
@@ -13,6 +13,7 @@ import { day, isoOf } from '../../common/lookups';
 import { invoiceBalances, openDues, unusedAmounts } from './dues';
 import { writeAtSale } from './at-sale';
 import { cancelPayment } from './money-in';
+import { refuseIfFiled } from '../../common/gst-lock';
 import { ALREADY_DELETED, deleteMark } from '../../common/deleting';
 import { reconciledIn, reconciledMessage, refuseIfReconciled, refuseTypedNumber } from '../../common/editing';
 import { refuseIfSoldSince, reverseStock } from './stock-back';
@@ -36,7 +37,7 @@ function perLine(it: { mrp: { toString(): string }; listPrice: { toString(): str
 }
 
 /** The shop's tax set-up when a document is saved. */
-export async function booksOf(tx: Tx, businessId: string): Promise<{ mode: TaxMode; state: string; tcsRate: Money | null }> {
+export async function booksOf(tx: Tx, businessId: string): Promise<{ mode: TaxMode; state: string; tcsRate: Money | null; chargeGst: boolean; rcm: boolean }> {
   const b = await tx.business.findUniqueOrThrow({ where: { id: businessId }, include: { settings: true } });
   const data = (b.settings?.data ?? {}) as Record<string, unknown>;
   const mode = taxModeOf(!!b.settings?.gstEnabled, data.reg as string | undefined);
@@ -45,7 +46,7 @@ export async function booksOf(tx: Tx, businessId: string): Promise<{ mode: TaxMo
     const t = await tx.taxRate.findFirst({ where: { id: data.tcsRate, active: true } });
     if (t) tcsRate = money(t.rate.toString());
   }
-  return { mode, state: b.stateCode || '09', tcsRate };
+  return { mode, state: b.stateCode || '09', tcsRate, chargeGst: mode === 'gst' && data.chGst === true, rcm: mode === 'gst' && data.rcm === true };
 }
 
 /** Party balance (positive = to receive) from the books, leaving out one document's own entry. */
@@ -123,6 +124,8 @@ export class SalesService {
     if (before?.cancelledAt) throw new BadRequestException({ message: `${before.number} is cancelled. It can’t be changed.` });
     if (before?.kind === 'quotation' && before.status === 'converted') throw new BadRequestException({ message: linkedToInvoice(before) });
 
+    if (isInv) await refuseIfFiled(tx, businessId, [input.date, before?.date]);
+
     /* checks, in the prototype's order and words */
     const cash = input.mode === 'cash';
     if (!cash && !input.partyId)
@@ -164,8 +167,10 @@ export class SalesService {
       const packSize = linePackSize(it, l.unit);
       return { l, it, gst: books.mode === 'gst' ? l.gstRate : '0', packSize, stockQty: stockQtyOf(l.qty, packSize) };
     });
+    // an edited bill keeps the choice it was made with, so its total never moves by itself
+    const chargeGst = before ? before.chargeGst : books.chargeGst;
     const t = saleTotals({
-      mode: books.mode, incl: input.pricesInclTax, inter: pos !== books.state,
+      mode: books.mode, incl: input.pricesInclTax, inter: isInterState(books.state, pos, party?.gstType), chGst: chargeGst,
       lines: lines.map(({ l, gst }) => ({ qty: l.qty, price: l.price, disc: l.discPct, gst })),
       bdiscP: input.billDiscPct, bdisc: input.billDiscAmt, tcsRate: books.tcsRate, chTr: input.transport, chLab: input.labour, chBank: input.bankCharge, roundOff: input.roundOff,
     });
@@ -209,7 +214,7 @@ export class SalesService {
     const head = {
       number, date: day(input.date), dueDate: isInv ? day(cash ? input.date : (input.dueDate ?? input.date)) : input.extra.validTill ? day(input.extra.validTill) : null,
       mode: input.mode, partyId: party?.id ?? null, cashName: cash ? input.cashName.trim() || 'Walk-in customer' : '', cashPhone: cash ? input.cashPhone : '', billName,
-      taxMode: books.mode, pricesInclTax: input.pricesInclTax, placeOfSupply: pos, roundOff: input.roundOff,
+      taxMode: books.mode, pricesInclTax: input.pricesInclTax, placeOfSupply: pos, partyGstin: party?.gstin ?? '', partyGstType: party?.gstType ?? '', chargeGst, roundOff: input.roundOff,
       billDiscPct: input.billDiscPct, billDiscAmt: input.billDiscPct ? null : input.billDiscAmt,
       transport: toDb(input.transport), labour: toDb(input.labour), bankCharge: toDb(input.bankCharge), tcsRate: books.tcsRate ? books.tcsRate.toFixed(2) : null,
       itemsTotal: t.items.toFixed(2), billDiscount: t.bdisc.toFixed(2), taxable: t.taxable.toFixed(2), tax: t.tax.toFixed(2), cgst: t.cgst.toFixed(2), sgst: t.sgst.toFixed(2), igst: t.igst.toFixed(2),
@@ -227,7 +232,7 @@ export class SalesService {
         const comm = input.referrerId ? lineCommission({ qty: l.qty, discPct: l.discPct, price: l.price, basePrice: l.basePrice, gstRate: gst }, inclGst) : money(0);
         return {
           businessId, documentId: doc.id, position: k, itemId: it.id, name: l.name || it.name, hsn: l.hsn || it.hsn, qty: money(l.qty).toFixed(3), unit: packSize ? it.packUnit!.code : it.unit?.code ?? l.unit, packSize,
-          price: toDb(l.price), discPct: money(l.discPct).toDecimalPlaces(8).toFixed(8), gstRate: money(gst).toFixed(2), taxable: r.tv.toFixed(2), tax: r.tx.toFixed(2), amount: r.amt.toFixed(2),
+          price: toDb(l.price), discPct: money(l.discPct).toDecimalPlaces(8).toFixed(8), gstRate: money(gst).toFixed(2), taxClass: books.mode === 'gst' ? taxClassOf(gst, it.taxClass) : null, taxable: r.tv.toFixed(2), tax: r.tx.toFixed(2), amount: r.amt.toFixed(2),
           batchAlloc: picked.allocs[k] ? (picked.allocs[k] as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
           basePrice: input.referrerId && l.basePrice !== null ? toDb(l.basePrice) : null, commOverride: l.commOverride ? (l.commOverride as Prisma.InputJsonValue) : Prisma.DbNull,
           commType: rule ? { n: 'none', p: 'p', f: 'f' }[rule.t] : 'none', commValue: rule ? money(rule.v).toFixed(2) : '0', commAmount: comm.toFixed(2),
@@ -311,6 +316,7 @@ export class SalesService {
   private async cancelIn(tx: Tx, ctx: RequestContext, d: SalesDocument, reason: string, at: Date) {
     const id = d.id;
     const today = todayIst();
+    if (d.kind === 'invoice' || d.kind === 'credit_note') await refuseIfFiled(tx, d.businessId, [d.date]);
     let movedToAdvance = money(0);
     if (d.kind === 'invoice') {
       const bal = (await invoiceBalances(tx, [d.id])).get(d.id) ?? money(0);
@@ -351,6 +357,8 @@ export class SalesService {
       const d = await tx.salesDocument.findFirst({ where: { id } });
       if (!d) throw new NotFoundException({ message: 'That document was not found.' });
       if (d.deletedAt) throw new BadRequestException({ message: ALREADY_DELETED });
+      // a cancelled one too: the return also counts cancelled numbers
+      if (d.kind === 'invoice' || d.kind === 'credit_note') await refuseIfFiled(tx, d.businessId, [d.date]);
       const at = new Date();
       const r = d.cancelledAt ? { movedToAdvance: '0.00' } : await this.cancelIn(tx, ctx, d, reason, at);
       await tx.salesDocument.update({ where: { id }, data: deleteMark(ctx, reason, at) });
@@ -407,9 +415,9 @@ export class SalesService {
       const total = money(d.total.toString());
       return {
         id: d.id, kind: d.kind, number: d.number, date: isoOf(d.date), dueDate: isoOf(d.dueDate), mode: d.mode, status: d.status,
-        party: d.party ? { id: d.party.id, name: d.party.name, phone: d.party.phone, gstin: d.party.gstin, city: d.party.addresses[0]?.city ?? '', state: d.party.stateCode } : null,
+        party: d.party ? { id: d.party.id, name: d.party.name, phone: d.party.phone, gstin: d.party.gstin, city: d.party.addresses[0]?.city ?? '', state: d.party.stateCode, gstType: d.party.gstType } : null,
         partyName: d.party?.name ?? d.cashName, cashName: d.cashName, cashPhone: d.cashPhone, billName: d.billName,
-        taxMode: d.taxMode, pricesInclTax: d.pricesInclTax, placeOfSupply: d.placeOfSupply, roundOff: d.roundOff,
+        taxMode: d.taxMode, chargeGst: d.chargeGst, pricesInclTax: d.pricesInclTax, placeOfSupply: d.placeOfSupply, roundOff: d.roundOff,
         billDiscPct: d2(d.billDiscPct), billDiscAmt: d2(d.billDiscAmt), transport: d2(d.transport), labour: d2(d.labour), bankCharge: d2(d.bankCharge), tcsRate: d2(d.tcsRate),
         itemsTotal: d2(d.itemsTotal), billDiscount: d2(d.billDiscount), taxable: d2(d.taxable), tax: d2(d.tax), cgst: d2(d.cgst), sgst: d2(d.sgst), igst: d2(d.igst), tcs: d2(d.tcs),
         roundAmount: d2(d.roundAmount), total: total.toFixed(2), words: amountInWords(total),

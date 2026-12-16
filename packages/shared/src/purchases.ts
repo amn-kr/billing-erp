@@ -45,6 +45,12 @@ export const purchaseSchema = z.object({
   number: opt(40),
   /** the supplier's own bill number (bill), quotation ref. (order) */
   supplierRef: opt(60),
+  /** bill: the date on the supplier's own bill */
+  supplierDate: isoDate.nullable().optional(),
+  /** bill: the supplier charged GST on transport and labour; left out on an edit = as saved */
+  chargeGst: z.boolean().optional(),
+  /** bill: the shop pays the GST instead of the supplier; left out on an edit = as saved. A debit note follows its bill. */
+  reverseCharge: z.boolean().optional(),
   date: isoDate,
   /** bill: due date; order: expected delivery */
   dueDate: isoDate.nullable().optional(),

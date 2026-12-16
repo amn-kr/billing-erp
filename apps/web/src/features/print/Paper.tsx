@@ -8,7 +8,7 @@
  * prototype's invoice preview #ipv, kept class for class so it still matches it).
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { batchPrintLine, effectiveMrp, loosePrice, money, type BatchView } from '@billing/shared';
+import { batchPrintLine, effectiveMrp, loosePrice, money, netLines, type BatchView } from '@billing/shared';
 import { dmy, inr2f, timeIst } from '../../lib/format';
 import { qfmt } from '../items/ItemsPage';
 import type { SaleDoc } from '../sales/model';
@@ -25,6 +25,8 @@ export interface PDoc {
   refs: [string, string][]; description: string; notes: string;
   lines: PLine[];
   billDiscount: string; taxable: string; cgst: string; sgst: string; igst: string; tcs: string; transport: string; labour: string; bankCharge: string; roundAmount: string; total: string; words: string;
+  /** transport and labour carry GST */
+  chargeGst?: boolean;
   received: string; payMode: string; balance: string; partyBalance: string | null; upi: string;
   /** delivery challan heading lines (number · date, "Billed in …" / "Against invoice …") and its transport line */
   dc?: { no: string; sub: string[]; transport: string };
@@ -67,12 +69,20 @@ export function fromSale(v: SaleDoc, o: { batches?: boolean; mrp?: boolean; view
       const batchMrps = (l.batches ?? []).map((b) => (b.mrp && e.looseOf ? loosePrice(b.mrp, e.looseOf).toFixed(2) : b.mrp));
       return { batch: o.batches && !isDc ? batchPrintLine(l.batches ?? [], !!o.mrp, e.batchUnit || undefined, o.view) : '', name: l.group && l.brand ? l.group : l.name, code: l.code, hsn: (o.hsnOf ? o.hsnOf(l.itemId) : l.hsn) || l.hsn, brand: l.brand, series: l.series, cat: l.category, grp: l.group, qty: l.qty, unit: l.unit, mrp: o.mrp && l.batches?.length ? effectiveMrp(e.mrp, batchMrps)?.toFixed(2) ?? null : e.mrp ?? null, list: e.listPrice ?? null, whole: e.wholesalePrice ?? null, price: l.price, discPct: l.discPct, gst: l.gstRate, taxable: l.taxable, tax: l.tax, amount: l.amount };
     }),
-    billDiscount: v.billDiscount, taxable: v.taxable, cgst: v.cgst, sgst: v.sgst, igst: v.igst, tcs: v.tcs, transport: v.transport, labour: v.labour, bankCharge: v.bankCharge, roundAmount: v.roundAmount, total: v.total, words: v.words,
+    billDiscount: v.billDiscount, taxable: v.taxable, cgst: v.cgst, sgst: v.sgst, igst: v.igst, tcs: v.tcs, chargeGst: v.chargeGst, transport: v.transport, labour: v.labour, bankCharge: v.bankCharge, roundAmount: v.roundAmount, total: v.total, words: v.words,
     received: recv.toFixed(2), payMode: recv.gt(0) ? v.payment?.mode ?? '' : '', balance: (bal.isNegative() ? money(0) : bal).toFixed(2), partyBalance: o.partyBalance ?? null, upi: o.upi ?? '',
     dc: isDc ? (o.challan
       ? { no: `DC-${v.number.replace(/^\D+/, '')}`, sub: [`DC-${v.number.replace(/^\D+/, '')} · ${dmy(v.date)}`, `Against invoice ${v.number}`], transport: '' }
       : { no: v.number, sub: [`${v.number} · ${dmy(v.date)}`, ...(s('invoiceNo') ? [`Billed in ${s('invoiceNo')}`] : [])], transport: s('transport') || s('vehicle') ? `Transport: ${[s('transport'), s('vehicle')].filter(Boolean).join(' · ')}` : '' }) : undefined,
   };
+}
+
+/** Taxable value and tax by GST rate, after the bill discount, so the table adds up to the bill's own tax. */
+export function byRate(d: PDoc): Record<string, { tv: number; tx: number }> {
+  const out: Record<string, { tv: number; tx: number }> = {};
+  const net = netLines({ ...d, tax: money(d.cgst).plus(money(d.sgst)).plus(money(d.igst)) }, d.lines);
+  d.lines.forEach((l, i) => { const r = (out[Number(l.gst)] ??= { tv: 0, tx: 0 }); r.tv += net[i]!.taxable.toNumber(); r.tx += net[i]!.tax.toNumber(); });
+  return out;
 }
 
 /** The printed name of a document (Change transaction names). */
@@ -197,8 +207,7 @@ function Classic({ d, o, biz, states, copy, style }: { d: PDoc; o: PrintOpts; bi
   const qty = d.lines.reduce((a, l) => a.plus(money(l.qty)), money(0));
   const amt = d.lines.reduce((a, l) => a.plus(money(l.amount)), money(0));
   const saved = d.lines.reduce((a, l) => (Number(l.mrp) ? a.plus(money(l.mrp!).times(l.qty)).minus(l.amount) : a), money(0));
-  const rates: Record<string, { tv: number; tx: number }> = {};
-  if (g) for (const l of d.lines) { const r = (rates[Number(l.gst)] ??= { tv: 0, tx: 0 }); r.tv += Number(l.taxable); r.tx += Number(l.tax); }
+  const rates = g ? byRate(d) : {};
   const meta: [string, string][] = [
     ...((d.hideNo ? [] : [[dc ? 'Challan No.' : q ? 'Quotation No.' : d.kind === 'credit_note' ? 'Credit Note No.' : 'Invoice No.', docNo(d)]]) as [string, string][]), ['Date', dmy(d.date) + (d.time ? ` · ${d.time}` : '')],
     ...d.refs.filter(([k]) => k !== 'Billing name').map(([k, v]): [string, string] => [k === 'Challan no.' ? 'Challan No.' : k, v]),
@@ -286,10 +295,7 @@ function Simple({ d, o, biz, states, copy, style }: { d: PDoc; o: PrintOpts; biz
     );
   }
   const cols = columns(d, o, m);
-  const rates: Record<string, { tv: number; tx: number }> = {};
-  if (g) for (const l of d.lines) { const r = (rates[Number(l.gst)] ??= { tv: 0, tx: 0 }); r.tv += Number(l.taxable); r.tx += Number(l.tax); }
-  const rk = Object.keys(rates);
-  if (rk.length === 1) rates[rk[0]!] = { tv: Number(d.taxable), tx: Number(d.cgst) + Number(d.sgst) + Number(d.igst) };
+  const rates = g ? byRate(d) : {};
   const R = d.refs;
   const saved = d.lines.reduce((a, l) => (Number(l.mrp) ? a.plus(money(l.mrp!).times(l.qty)).minus(l.amount) : a), money(0));
   return (

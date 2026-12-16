@@ -95,6 +95,7 @@ _Last updated: 16 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 - The prototype's catalogue lists 39 reports; the other ~30 stay "being built" until the owner asks
 
 ### Settings, security and backup
+- GST returns: GST Check (what to put right before filing), GSTR-1 by month or quarter with an Excel file, and locking a filed month. GSTR-3B comes next
 - Business details, taxes and GST (GST/TCS/TDS, GSTIN check), item and price settings, transaction prefixes, print and invoice options, transaction passcode
 - Four roles (owner, manager, billing staff, accountant), staff invites, 14-day free trial
 - Real-time encrypted backup to Google Drive, a pen drive or a folder, with a printed recovery key; restore from files into new books
@@ -108,7 +109,7 @@ _Last updated: 16 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 
 ### Coming
 - Android app (iPhone later): everything above except a few computer-only items, plus fingerprint unlock, camera barcode scan and picking parties from phone contacts. See [`docs/MOBILE-PLAN.md`](docs/MOBILE-PLAN.md) on `main`.
-- On hold until the owner asks: Razorpay payments and the SaaS launch (Phase 5), GSTR-1/3B, e-invoice and e-way bill, sale orders, loans, thermal receipts.
+- On hold until the owner asks: Razorpay payments and the SaaS launch (Phase 5), e-invoice and e-way bill, sale orders, loans, thermal receipts.
 
 ## Ways to use it
 

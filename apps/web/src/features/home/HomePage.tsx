@@ -8,7 +8,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useFeature } from '../../lib/features';
 import { expirySummary, useExpiry } from '../reports/expiry';
 import { useNavigate, useOutletContext } from 'react-router-dom';
-import { can, type MeResponse } from '@billing/shared';
+import { can, gstChoices, gstDues, type MeResponse } from '@billing/shared';
+import { useSettings } from '../../lib/settings';
 import { api } from '../../lib/api';
 import { inr } from '../../lib/format';
 import { greeting, today } from '../../lib/time';
@@ -64,6 +65,7 @@ export function HomePage() {
   const chq = useQuery(opt<Chq[]>('/banking/cheques', ['cheques']));
   const accts = useAccounts();
   const exps = useExpenses();
+  const gstSet = useSettings().data?.data;
   const hero = (
     <div className="hero">
       <div><h1>{greeting()}{first ? ', ' + first : ''}</h1></div>
@@ -88,7 +90,8 @@ export function HomePage() {
   const A = accts.data ?? [], banks = A.filter((a) => a.kind === 'bank');
   const cashTot = A.reduce((a, x) => a + Number(x.balance), 0), ct = H.cashToday;
   const net = Math.round((H.gst.out - H.gst.inp) * 100) / 100;
-  const nm = new Date(pdi(T).getFullYear(), pdi(T).getMonth() + 1, 20);
+  const dues = gstDues(T, { composition: gstSet?.reg === 'composition', quarterly: gstChoices(gstSet).quarterly, state: me.business?.state ?? '' });
+  const lastDue = dues[dues.length - 1]!, nm = pdi(lastDue.date);
   const M = (exps.data ?? []).filter((x) => x.date >= D.mS && x.date <= D.mE), xt = M.reduce((a, x) => a + Number(x.total), 0);
   const byCat = new Map<string, number>();
   M.forEach((x) => byCat.set(x.category, (byCat.get(x.category) ?? 0) + Number(x.total)));
@@ -112,8 +115,7 @@ export function HomePage() {
   const TP = H.top, tm = TP.length ? TP[0]![1] : 1;
   const LW = low.slice().sort((a, b) => a[1] / (Number(a[0].minStock) || 1) - b[1] / (Number(b[0].minStock) || 1)).slice(0, 4);
   const pc = (chq.data ?? []).filter((c) => c.dir === 'in' && c.status === 'pending');
-  const nm2 = new Date(pdi(T).getFullYear(), pdi(T).getMonth() + 1, 1), mon = nm2.toLocaleString('en-IN', { month: 'short' }).toUpperCase();
-  const dueLeft = (day: number) => Math.ceil((new Date(nm2.getFullYear(), nm2.getMonth(), day).getTime() - pdi(T).getTime()) / 864e5);
+  const dueLeft = (date: string) => Math.ceil((pdi(date).getTime() - pdi(T).getTime()) / 864e5);
   const QA: [IconName, string, () => void][] = [
     ['receipt', 'Sales invoice', () => nav(`/sales/new?n=${Date.now()}`)], ['cart', 'Purchase bill', () => nav(`/purchases/new?kind=bill&n=${Date.now()}`)], ['wallet', 'Expense', () => nav(`/expenses?new=${Date.now()}`)],
     ['dn', 'Receive payment', () => nav('/payments-received?party=')], ['box', 'Add item', () => soon('Add item')], ['users', 'Add party', () => soon('Add party')],
@@ -127,7 +129,7 @@ export function HomePage() {
         <Stat icon="up" color="--blue" label="Receivables" value={inr(rec)} em={plural(C.length, 'party', 'parties')} emc="a" sub={od ? ` · ${inr(od)} overdue` : ' · nothing overdue'} view="parties" onGo={() => nav('/parties')} />
         <Stat icon="dn" color="--violet" label="Payables" value={inr(pay)} em={plural(Sp.length, 'supplier', 'suppliers')} emc="b" sub={wk ? ` · ${inr(wk)} due this week` : ' · nothing due this week'} view="parties" onGo={() => nav('/parties')} />
         <Stat icon="wallet" color="--green" label="Cash & bank" value={inr(cashTot)} em={(ct >= 0 ? '+' : '−') + inr(Math.abs(ct))} emc={ct >= 0 ? 'g' : 'r'} sub=" today" soonOf="Banking" onGo={() => nav('/bank-accounts')} />
-        <Stat icon="pct" color="--pink" label={'GST payable · ' + D.monName} value={inr(Math.max(0, net))} em={'Due ' + nm.getDate() + ' ' + nm.toLocaleString('en-IN', { month: 'short' })} emc="a" sub={net < 0 ? ` · ${inr(-net)} credit carried` : ' · GSTR-3B'} cls="needs-gst" soonOf="GST" onGo={() => soon('GST')} />
+        <Stat icon="pct" color="--pink" label={'GST payable · ' + D.monName} value={inr(Math.max(0, net))} em={'Due ' + nm.getDate() + ' ' + nm.toLocaleString('en-IN', { month: 'short' })} emc="a" sub={net < 0 ? ` · ${inr(-net)} credit carried` : ' · ' + lastDue.form} cls="needs-gst" soonOf="GST" onGo={() => soon('GST')} />
         <Stat icon="wallet" color="--pink" label={'Expenses · ' + D.monName} value={inr(xt)} em={plural(M.length, 'entry', 'entries')} emc="b" sub={topCats || 'nothing yet'} cls="no-gst" view="exp" onGo={() => nav('/expenses')} />
         {expiry && expiry.expired + expiry.soon > 0 ? <Stat icon="alert" color="--red" label="Expiring stock" value={inr(Number(expiry.value))} em={plural(expiry.expired, 'batch', 'batches') + ' expired'} emc={expiry.expired ? 'r' : 'a'} sub={` · ${expiry.soon} within 90 days`} view="exp-stock" onGo={() => nav('/reports?r=expiry')} /> : null}
         <Stat icon="alert" color="--red" label="Low stock" value={plural(low.length, 'item', 'items')} em={`${crit.length} out of stock`} emc={crit.length ? 'r' : 'g'} sub=" · at or below reorder level" view="items" onGo={() => nav('/items')} />
@@ -194,8 +196,7 @@ export function HomePage() {
               <div><span>Input credit</span><b>{inr(H.gst.inp)}</b></div>
               <div className="tot"><span>{net < 0 ? 'Credit carried forward' : 'Net GST payable'}</span><b>{inr(net)}</b></div>
             </div>
-            <div className="due"><div className="dt">11<small>{mon}</small></div><div><b>GSTR-1</b><small>Outward supplies</small></div><span className="st a">{plural(dueLeft(11), 'day left', 'days left')}</span></div>
-            <div className="due"><div className="dt">20<small>{mon}</small></div><div><b>GSTR-3B</b><small>Summary return + payment</small></div><span className="st b">{plural(dueLeft(20), 'day left', 'days left')}</span></div>
+            {dues.map((d, i) => <div className="due" key={d.form}><div className="dt">{pdi(d.date).getDate()}<small>{pdi(d.date).toLocaleString('en-IN', { month: 'short' }).toUpperCase()}</small></div><div><b>{d.form}</b><small>{d.what}</small></div><span className={i ? 'st b' : 'st a'}>{plural(dueLeft(d.date), 'day left', 'days left')}</span></div>)}
           </section>
 
           <section className="card">

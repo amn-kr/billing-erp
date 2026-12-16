@@ -48,7 +48,7 @@ export function TaxCards() {
       void saveBiz(stName(c) && c !== state ? { gstin: v, state: c } : { gstin: v }).catch((e) => showToast(e instanceof ApiError ? e.message : 'Could not save the GSTIN.'));
     }
   };
-  const opt = (id: string, key: 'hsn' | 'pos' | 'rcm' | 'cess' | 'tdsBill' | 'tdsExp', t: string, d: string) => (
+  const opt = (id: string, key: 'hsn' | 'pos' | 'rcm' | 'chGst' | 'cess' | 'tdsBill' | 'tdsExp', t: string, d: string) => (
     <div className="opt"><div className="tx"><b>{t}</b><small>{d}</small></div><Sw id={id} on={!!S[key]} label={t} onChange={(v) => commit({ [key]: v }, 'Saved')} /></div>
   );
   const sel = (id: string, list: Tax[], cur: string | undefined, key: 'tcsRate' | 'tdsRate', m: string) => (
@@ -75,10 +75,18 @@ export function TaxCards() {
               <label className="fl" htmlFor="sState">State<select className="fi" id="sState" value={state} onChange={(e) => { const c = e.target.value; void saveBiz({ state: c }).then(() => showToast(`State set to ${stName(c)}`), (x) => showToast(x instanceof ApiError ? x.message : 'Could not save the state.')); }}>{STATES.map((s) => <option value={s[0]} key={s[0]}>{s[0]} · {s[1]}</option>)}</select></label>
             </div>
             <div className={msg.c} id="gstinMsg">{msg.t}</div>
+            {S.reg === 'regular' ? <>
+              <div className="two" style={{ marginTop: ui.sp(14) }}>
+                <label className="fl" htmlFor="sTurn">Turnover last year<select className="fi" id="sTurn" value={S.gstTurnover} onChange={(e) => commit(e.target.value === 'above5' ? { gstTurnover: 'above5', gstPeriod: 'month' } : { gstTurnover: 'upto5' }, 'Turnover saved')}><option value="upto5">Up to ₹5 crore</option><option value="above5">Above ₹5 crore</option></select></label>
+                <label className="fl" htmlFor="sPeriod">GST returns<select className="fi" id="sPeriod" value={S.gstPeriod} disabled={S.gstTurnover === 'above5'} onChange={(e) => commit({ gstPeriod: e.target.value }, 'GST returns saved')}><option value="month">Every month</option><option value="quarter">Every quarter (QRMP)</option></select></label>
+              </div>
+              <p className="hint">{S.gstTurnover === 'above5' ? 'Above ₹5 crore, returns are filed every month and HSN codes need at least 6 digits.' : S.gstPeriod === 'quarter' ? 'Only if you opted for QRMP on the GST portal. Returns are quarterly, but tax is still paid every month. HSN codes need at least 4 digits.' : 'HSN codes need at least 4 digits.'}</p>
+            </> : null}
             <div className="opts">
               {opt('oHsn', 'hsn', 'Show HSN/SAC code on invoices', 'Required on B2B invoices and in the GSTR-1 HSN summary.')}
               {opt('oPos', 'pos', 'Show place of supply', 'Decides whether CGST + SGST or IGST applies to a sale.')}
               {opt('oRcm', 'rcm', 'Reverse charge on purchases', 'For purchases where you pay the GST instead of the supplier.')}
+              {opt('oChGst', 'chGst', 'GST on transport and labour', 'Adds GST to these charges on new sales, at the rate of the goods. Ask your CA before turning it on.')}
               {opt('oCess', 'cess', 'Additional cess', 'Adds a cess column to items, for goods such as tobacco or aerated drinks.')}
             </div>
           </div>

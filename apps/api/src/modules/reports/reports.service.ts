@@ -279,7 +279,9 @@ export class ReportsService {
       const on = (d: string) => inv.filter((v) => isoOf(v.date) === d);
       const sum = <T,>(A: T[], f: (x: T) => Money) => n2(A.reduce((a, x) => a.plus(f(x)), money(0)));
       const out = sum(inv.filter((v) => isoOf(v.date)! >= mS && isoOf(v.date)! <= mE), (v) => m(v.cgst).plus(m(v.sgst)).plus(m(v.igst)))
-        - sum(cns.flatMap((c) => c.lines), (l) => { const a = m(l.amount), g = Number(l.gstRate); return g ? a.minus(a.div(1 + g / 100)) : money(0); });
+        - sum(cns.flatMap((c) => c.lines), (l) => { const a = m(l.amount), g = Number(l.gstRate); return g ? a.minus(a.div(1 + g / 100)) : money(0); })
+        // reverse charge: the shop pays this GST itself (and claims it below as input)
+        + sum(purch.filter((d) => d.reverseCharge), (d) => (d.kind === 'debit_note' ? m(d.tax).negated() : m(d.tax))) + sum(exps.filter((x) => x.reverseCharge), (x) => m(x.tax));
       const inp = sum(purch, (d) => (d.kind === 'debit_note' ? m(d.tax).negated() : m(d.tax))) + sum(exps, (x) => m(x.tax));
       const by = new Map<string, Money>();
       for (const v of inv) {

@@ -2798,6 +2798,9 @@
                     "type": "string",
                     "maxLength": 40,
                     "default": ""
+                  },
+                  "uqc": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -4223,6 +4226,13 @@
                     "maxLength": 500,
                     "default": ""
                   },
+                  "supplierGstin": {
+                    "type": "string",
+                    "maxLength": 15
+                  },
+                  "reverseCharge": {
+                    "type": "boolean"
+                  },
                   "mode": {
                     "type": "string",
                     "enum": [
@@ -4419,6 +4429,13 @@
                     "type": "string",
                     "maxLength": 500,
                     "default": ""
+                  },
+                  "supplierGstin": {
+                    "type": "string",
+                    "maxLength": 15
+                  },
+                  "reverseCharge": {
+                    "type": "boolean"
                   },
                   "mode": {
                     "type": "string",
@@ -4781,6 +4798,174 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/gst/check": {
+      "get": {
+        "operationId": "Gst_check",
+        "tags": [
+          "Gst"
+        ],
+        "summary": "check",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/gst/filed": {
+      "post": {
+        "operationId": "Gst_filed",
+        "tags": [
+          "Gst"
+        ],
+        "summary": "filed",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "month": {
+                    "type": "string",
+                    "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$",
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "month"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/gst/gstr1": {
+      "get": {
+        "operationId": "Gst_gstr1",
+        "tags": [
+          "Gst"
+        ],
+        "summary": "gstr1",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/gst/units/{id}": {
+      "patch": {
+        "operationId": "Gst_unit",
+        "tags": [
+          "Gst"
+        ],
+        "summary": "unit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/RequestKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "uqc": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "uqc"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Done.",
@@ -5184,6 +5369,14 @@
                     "minimum": 0,
                     "maximum": 100,
                     "default": 0
+                  },
+                  "taxClass": {
+                    "type": "string",
+                    "enum": [
+                      "",
+                      "exempt",
+                      "nongst"
+                    ]
                   },
                   "sale": {
                     "anyOf": [
@@ -5861,6 +6054,14 @@
                     "minimum": 0,
                     "maximum": 100,
                     "default": 0
+                  },
+                  "taxClass": {
+                    "type": "string",
+                    "enum": [
+                      "",
+                      "exempt",
+                      "nongst"
+                    ]
                   },
                   "sale": {
                     "anyOf": [
@@ -8921,6 +9122,17 @@
                     "maxLength": 60,
                     "default": ""
                   },
+                  "supplierDate": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "nullable": true
+                  },
+                  "chargeGst": {
+                    "type": "boolean"
+                  },
+                  "reverseCharge": {
+                    "type": "boolean"
+                  },
                   "date": {
                     "type": "string",
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
@@ -9433,6 +9645,17 @@
                     "type": "string",
                     "maxLength": 60,
                     "default": ""
+                  },
+                  "supplierDate": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "nullable": true
+                  },
+                  "chargeGst": {
+                    "type": "boolean"
+                  },
+                  "reverseCharge": {
+                    "type": "boolean"
                   },
                   "date": {
                     "type": "string",

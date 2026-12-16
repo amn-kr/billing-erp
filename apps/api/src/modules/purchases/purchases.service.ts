@@ -1,12 +1,13 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type Payment, type PurchaseDocument } from '@prisma/client';
-import { PURCHASE_KIND, billTotalTooLow, formatInr2, looseCost, money, payPartsUpTo, purchaseTotals, stockQtyOf, toDb, todayIst, type BatchRow, type Money, type PaymentOutInput, type PurchaseInput } from '@billing/shared';
+import { PURCHASE_KIND, billTotalTooLow, formatInr2, isInterState, looseCost, money, payPartsUpTo, purchaseTotals, stockQtyOf, taxClassOf, toDb, todayIst, type BatchRow, type Money, type PaymentOutInput, type PurchaseInput } from '@billing/shared';
 import { DbService, type Tx } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
 import { NumberingService } from '../../common/numbering.service';
 import { LedgerService, type PostLine } from '../../common/ledger.service';
 import type { RequestContext } from '../../common/context';
 import { day, isoOf } from '../../common/lookups';
+import { refuseIfFiled } from '../../common/gst-lock';
 import { booksOf, linePackSize } from '../sales/sales.service';
 import { refuseIfSoldSince, reverseStock } from '../sales/stock-back';
 import { cancelPayment, cancelPendingCheques, cashBankFor } from '../sales/money-in';
@@ -173,10 +174,16 @@ export class PurchasesService {
       }
     }
     const books = await booksOf(tx, businessId);
+    if (k !== 'order' && !legacy) await refuseIfFiled(tx, businessId, [input.date, before?.date]);
     const supState = party.gstin && /^\d{2}/.test(party.gstin) ? party.gstin.slice(0, 2) : party.stateCode || books.state;
-    const inter = books.mode === 'gst' && supState !== books.state;
+    const inter = books.mode === 'gst' && isInterState(books.state, supState, party.gstType);
+    const against = k === 'debit_note' && input.againstId ? await tx.purchaseDocument.findFirst({ where: { id: input.againstId, kind: 'bill', partyId: party.id, cancelledAt: null } }) : null;
+    // an edit that doesn't send these keeps what was saved; goods returned follow their bill
+    const gstOn = books.mode === 'gst';
+    const chargeGst = gstOn && (input.chargeGst ?? before?.chargeGst ?? false);
+    const reverseCharge = gstOn && (k === 'debit_note' ? (against ? against.reverseCharge : before?.reverseCharge ?? false) : (input.reverseCharge ?? before?.reverseCharge ?? false));
     const t = purchaseTotals({
-      mode: books.mode, incl: input.pricesInclTax, inter,
+      mode: books.mode, incl: input.pricesInclTax, inter, chGst: chargeGst, rcm: reverseCharge,
       lines: input.lines.map((l) => ({ qty: l.qty, price: l.rate, disc: l.discPct, gst: books.mode === 'gst' ? l.gstRate : 0 })),
       bdiscP: input.billDiscPct, bdisc: input.billDiscPct ? null : input.billDiscAmt, chTr: input.transport, chLab: input.labour, roundOff: input.roundOff,
     });
@@ -186,12 +193,11 @@ export class PurchasesService {
       if (!number) number = await this.numbers.next(tx, businessId, ctx.userId, docType, input.date);
       else await this.numbers.claim(tx, businessId, ctx.userId, docType, input.date, number);
     }
-    const against = k === 'debit_note' && input.againstId ? await tx.purchaseDocument.findFirst({ where: { id: input.againstId, kind: 'bill', partyId: party.id, cancelledAt: null } }) : null;
     if (k === 'debit_note' && input.againstId && !against && !legacy)
       throw new BadRequestException({ message: 'That bill is cancelled or is from another supplier. Choose the bill again.', field: 'againstId' });
     const head = {
-      supplierRef: input.supplierRef, date: day(input.date),
-      dueDate: k === 'debit_note' ? null : day(input.dueDate ?? input.date), partyId: party.id, taxMode: books.mode, pricesInclTax: input.pricesInclTax, interState: inter, roundOff: input.roundOff,
+      supplierRef: input.supplierRef, supplierDate: k === 'bill' ? (input.supplierDate === undefined ? before?.supplierDate ?? null : input.supplierDate ? day(input.supplierDate) : null) : null, date: day(input.date),
+      dueDate: k === 'debit_note' ? null : day(input.dueDate ?? input.date), partyId: party.id, taxMode: books.mode, pricesInclTax: input.pricesInclTax, interState: inter, partyGstin: party.gstin, partyGstType: party.gstType, chargeGst, reverseCharge, roundOff: input.roundOff,
       billDiscPct: d2(input.billDiscPct), billDiscAmt: input.billDiscPct ? null : d2(input.billDiscAmt), transport: toDb(input.transport), labour: toDb(input.labour),
       itemsTotal: t.items.toFixed(2), billDiscount: t.bdisc.toFixed(2), taxable: t.taxable.toFixed(2), tax: t.tax.toFixed(2), cgst: t.cgst.toFixed(2), sgst: t.sgst.toFixed(2), igst: t.igst.toFixed(2),
       roundAmount: t.round.toFixed(2), total: t.total.toFixed(2), notes: input.notes, reason: k === 'debit_note' ? input.reason : '',
@@ -209,7 +215,7 @@ export class PurchasesService {
     await tx.purchaseDocumentLine.createMany({
       data: input.lines.map((l, i) => ({
         businessId, documentId: doc.id, position: i, itemId: l.itemId, name: l.name || items.get(l.itemId)!.name, hsn: l.hsn, qty: l.qty, unit: l.unit || items.get(l.itemId)!.unitCode, packSize: packOf(l),
-        rate: toDb(l.rate), discPct: l.discPct, gstRate: books.mode === 'gst' ? l.gstRate : '0', taxable: t.rows[i]!.tv.toFixed(2), tax: t.rows[i]!.tx.toFixed(2), amount: t.rows[i]!.amt.toFixed(2),
+        rate: toDb(l.rate), discPct: l.discPct, gstRate: books.mode === 'gst' ? l.gstRate : '0', taxClass: gstOn ? taxClassOf(l.gstRate, items.get(l.itemId)!.taxClass) : null, taxable: t.rows[i]!.tv.toFixed(2), tax: t.rows[i]!.tx.toFixed(2), amount: t.rows[i]!.amt.toFixed(2),
         againstId: against?.id ?? null, batchId: lineBatch.get(i) ?? null,
       })),
     });
@@ -236,6 +242,8 @@ export class PurchasesService {
         { account: 'input_cgst', ...(sign > 0 ? { debit: t.cgst } : { credit: t.cgst }) },
         { account: 'input_sgst', ...(sign > 0 ? { debit: t.sgst } : { credit: t.sgst }) },
         { account: 'input_igst', ...(sign > 0 ? { debit: t.igst } : { credit: t.igst }) },
+        // reverse charge: the shop owes this GST to the government, and claims it as input credit above
+        ...(reverseCharge ? [{ account: 'rcm_payable', ...(sign > 0 ? { credit: t.tax } : { debit: t.tax }) }] : []),
         { account: 'charges_expense', ...(sign > 0 ? { debit: charges } : { credit: charges }) },
         { account: 'round_off', ...(sign > 0 ? { debit: t.round } : { credit: t.round }) },
       ];
@@ -294,6 +302,7 @@ export class PurchasesService {
   private async cancelIn(tx: Tx, ctx: RequestContext, d: PurchaseDocument, reason: string, at: Date) {
     const today = todayIst();
     let movedToAdvance = money(0);
+    if (d.kind !== 'order') await refuseIfFiled(tx, d.businessId, [d.date]);
     if (d.kind === 'bill') {
       await refuseIfSoldSince(tx, d.id, d.number, 'purchase_document');
       movedToAdvance = money(d.total.toString()).minus((await billBalances(tx, [d.id])).get(d.id) ?? 0);
@@ -323,6 +332,8 @@ export class PurchasesService {
       if (!d) throw new NotFoundException({ message: 'That document was not found.' });
       if (d.kind === 'order') throw new BadRequestException({ message: 'A purchase order is cancelled, not deleted.' });
       if (d.deletedAt) throw new BadRequestException({ message: ALREADY_DELETED });
+      // a cancelled one too: the return also counts cancelled numbers
+      await refuseIfFiled(tx, d.businessId, [d.date]);
       const at = new Date();
       const r = d.cancelledAt ? { movedToAdvance: '0.00' } : await this.cancelIn(tx, ctx, d, reason, at);
       await tx.purchaseDocument.update({ where: { id }, data: deleteMark(ctx, reason, at) });
@@ -482,7 +493,7 @@ export class PurchasesService {
           total: total.toFixed(2), paid: kind === 'bill' && !d.cancelledAt ? total.minus(b).toFixed(2) : '0.00', balance: b.toFixed(2),
           items: d.lines.length, qty: q3(d.lines.reduce((a, l) => a.plus(stockQtyOf(l.qty.toString(), l.packSize?.toString())), money(0))),
           status: d.status, cancelled: !!d.cancelledAt, reason: d.reason, against: d.sourceId && kind === 'debit_note' ? refs.get(d.sourceId) ?? '' : '',
-          fromOrder: d.sourceId && kind === 'bill' ? refs.get(d.sourceId) ?? '' : '', bill: billsFromOrders.get(d.id) ?? '', legacy: !!d.legacyId,
+          fromOrder: d.sourceId && kind === 'bill' ? refs.get(d.sourceId) ?? '' : '', bill: billsFromOrders.get(d.id) ?? '', reverseCharge: d.reverseCharge, legacy: !!d.legacyId,
         };
       });
     });
@@ -500,8 +511,8 @@ export class PurchasesService {
       const lineBatches = new Map((await tx.batch.findMany({ where: { id: { in: d.lines.flatMap((l) => (l.batchId ? [l.batchId] : [])) } } })).map((b) => [b.id, b]));
       const batchOf = (id: string | null) => { const b = id ? lineBatches.get(id) : undefined; return { batchId: id, batchNo: b?.batchNo ?? '', mfg: isoOf(b?.mfgDate ?? null), expiry: isoOf(b?.expiryDate ?? null), batchMrp: b?.mrp ? b.mrp.toFixed(2) : null }; };
       return {
-        id: d.id, kind: d.kind, number: d.number, supplierRef: d.supplierRef, date: isoOf(d.date), dueDate: isoOf(d.dueDate),
-        party: { id: d.party.id, name: d.party.name, gstin: d.party.gstin, phone: d.party.phone }, taxMode: d.taxMode, pricesInclTax: d.pricesInclTax, interState: d.interState, roundOff: d.roundOff,
+        id: d.id, kind: d.kind, number: d.number, supplierRef: d.supplierRef, supplierDate: isoOf(d.supplierDate), chargeGst: d.chargeGst, reverseCharge: d.reverseCharge, date: isoOf(d.date), dueDate: isoOf(d.dueDate),
+        party: { id: d.party.id, name: d.party.name, gstin: d.party.gstin, gstType: d.party.gstType, phone: d.party.phone }, taxMode: d.taxMode, pricesInclTax: d.pricesInclTax, interState: d.interState, roundOff: d.roundOff,
         billDiscPct: d2(d.billDiscPct), billDiscAmt: d2(d.billDiscAmt), transport: d2(d.transport), labour: d2(d.labour),
         itemsTotal: d2(d.itemsTotal), billDiscount: d2(d.billDiscount), taxable: d2(d.taxable), tax: d2(d.tax), cgst: d2(d.cgst), sgst: d2(d.sgst), igst: d2(d.igst), roundAmount: d2(d.roundAmount), total: d2(d.total),
         balance: bal.toFixed(2), status: d.status, notes: d.notes, reason: d.reason, cancelled: !!d.cancelledAt, source: src?.number ?? '', sourceId: d.sourceId,

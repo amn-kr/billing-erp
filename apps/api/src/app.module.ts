@@ -47,6 +47,8 @@ import { CommissionController } from './modules/commission/commission.controller
 import { CommissionService } from './modules/commission/commission.service';
 import { ReportsController } from './modules/reports/reports.controller';
 import { ReportsService } from './modules/reports/reports.service';
+import { GstController } from './modules/gst/gst.controller';
+import { GstService } from './modules/gst/gst.service';
 import { SalesController } from './modules/sales/sales.controller';
 import { QuotesController } from './modules/sales/quotes.controller';
 import { PurchasesController } from './modules/purchases/purchases.controller';
@@ -78,9 +80,10 @@ import { PhoneTokenInterceptor } from './modules/auth/cookies';
     }),
   ],
   controllers: [AuthController, MeController, BusinessesController, MembersController, AuditController, HistoryController, HealthController, LiveController, AppVersionController, ImportsController,
-    PartiesController, ItemsController, BrandsController, StockController, BatchesController, PricingController, SettingsController, PrefixesController, PasscodeController, FeaturesController, CommissionController, SalesController, QuotesController, PurchasesController, BankingController, ExpensesController, ReportsController, BackupController, DriveController, FolderController, CloudController, ...OWNER_CONTROLLERS],
+    PartiesController, ItemsController, BrandsController, StockController, BatchesController, PricingController, SettingsController, PrefixesController, PasscodeController, FeaturesController, CommissionController, SalesController, QuotesController, PurchasesController, BankingController, ExpensesController, ReportsController, GstController, BackupController, DriveController, FolderController, CloudController, ...OWNER_CONTROLLERS],
   providers: [
     DbService,
+    GstService,
     BackupService,
     BackupWorker,
     DriveSender,

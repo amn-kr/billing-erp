@@ -9,7 +9,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { DN_REASONS, PU_MODES, amountInWords, batchDateText, formatQty, isBankMode, money, parseBatchDate, purchaseTotals, type PurchaseInput } from '@billing/shared';
+import { DN_REASONS, PU_MODES, amountInWords, batchDateText, formatQty, isBankMode, isInterState, money, parseBatchDate, purchaseTotals, type PurchaseInput } from '@billing/shared';
 import { bankFor, bankOf, useBankPick } from '../banking/BankPick';
 import { api, ApiError } from '../../lib/api';
 import { dmy, inr, inr2f } from '../../lib/format';
@@ -51,9 +51,11 @@ interface PLine extends Partial<LineBatch> { id: string; name: string; hsn: stri
 /** acct: the bank account picked for UPI / bank transfer ('' = the default bank) */
 interface PPay { mode: string; amt: string | number; ref: string; acct?: string }
 interface PE {
-  kind: PKind; no: string; autoNo: boolean; ref: string; date: string; due: string; exp: string; party: EParty | null;
+  kind: PKind; no: string; autoNo: boolean; ref: string; /** date on the supplier's bill */ refDate: string; date: string; due: string; exp: string; party: EParty | null;
   against: string; reason: string; incl: boolean; roundOff: boolean; pays: PPay[]; updPrice: boolean; fromOrderId: string | null; notes: string;
   lines: PLine[]; bdisc: string | number; bdiscP: string; chTr: string | number; chLab: string | number;
+  /** the supplier charged GST on transport and labour; the shop pays the GST (reverse charge) */
+  chGst: boolean; rcm: boolean;
   ewb: string; transport: string; vehicle: string; delivDate: string; desc: string; attach: string[]; err: string;
   /** editing a saved one: its id, the quantity of each item it had (already in stock), what payments made and
    * debit notes settle on it, and what it still owed when opened (in the supplier's balance) */
@@ -65,9 +67,9 @@ const n = (v: string | number | undefined) => Number(v) || 0;
 function newPE(kind: PKind, no: string): PE {
   const d = today();
   return {
-    kind, no, autoNo: true, ref: '', date: d, due: d, exp: addDaysIso(d, 5), party: null, against: '', reason: 'Damaged goods', incl: false, roundOff: true,
+    kind, no, autoNo: true, ref: '', refDate: '', date: d, due: d, exp: addDaysIso(d, 5), party: null, against: '', reason: 'Damaged goods', incl: false, roundOff: true,
     pays: [{ mode: 'Bank transfer', amt: 0, ref: '' }], updPrice: kind === 'bill', fromOrderId: null, notes: kind === 'order' ? 'Please deliver within the expected date.' : '',
-    lines: [peLine()], bdisc: 0, bdiscP: '', chTr: 0, chLab: 0, ewb: '', transport: '', vehicle: '', delivDate: '', desc: '', attach: [], err: '',
+    lines: [peLine()], bdisc: 0, bdiscP: '', chTr: 0, chLab: 0, chGst: false, rcm: false, ewb: '', transport: '', vehicle: '', delivDate: '', desc: '', attach: [], err: '',
     editId: null, was: {}, settled: 0, owedWas: 0,
   };
 }
@@ -77,9 +79,9 @@ function savedPE(d: EditorData, v: PurchaseDoc): PE {
   const s = newPE(v.kind, v.number);
   const p = d.PT.find((x) => x.id === v.party.id);
   // a supplier archived since is still shown
-  s.party = p ?? { id: v.party.id, name: v.party.name, phone: v.party.phone, gstin: v.party.gstin, city: '', state: '', group: '', days: 0, limit: 0, supplier: true, balance: 0 };
+  s.party = p ?? { id: v.party.id, name: v.party.name, phone: v.party.phone, gstin: v.party.gstin, city: '', state: '', group: '', days: 0, limit: 0, supplier: true, balance: 0, gstType: v.party.gstType };
   Object.assign(s, {
-    autoNo: false, editId: v.id, ref: v.supplierRef, date: v.date, incl: v.pricesInclTax, roundOff: v.roundOff, notes: v.notes, updPrice: false,
+    autoNo: false, editId: v.id, ref: v.supplierRef, refDate: v.supplierDate ?? '', chGst: v.chargeGst, rcm: v.reverseCharge, date: v.date, incl: v.pricesInclTax, roundOff: v.roundOff, notes: v.notes, updPrice: false,
     bdiscP: v.billDiscPct ? String(Number(v.billDiscPct)) : '', bdisc: v.billDiscAmt ? Number(v.billDiscAmt) : 0, chTr: Number(v.transport) || 0, chLab: Number(v.labour) || 0,
     settled: Number(v.settledElsewhere) || 0, owedWas: v.kind === 'bill' ? Number(v.balance) || 0 : 0,
   });
@@ -165,11 +167,13 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
   const G = d.ctx.mode === 'gst';
   const gstOn = d.gstOn;
   const p = s.party;
-  const inter = G && !!p && partyState(d.ctx, p) !== d.ctx.state;
-  const t = purchaseTotals({ mode: d.ctx.mode, incl: s.incl, inter, roundOff: s.roundOff, bdiscP: s.bdiscP || null, bdisc: s.bdiscP ? null : n(s.bdisc), chTr: n(s.chTr), chLab: n(s.chLab), lines: s.lines.map((l) => ({ qty: n(l.qty), price: n(l.rate), disc: n(l.disc), gst: G ? l.gst : 0 })) });
-  const total = Number(t.total);
+  const inter = G && !!p && isInterState(d.ctx.state, partyState(d.ctx, p), p.gstType);
   const bills = usePurchases('bill');
   const partyBills = p ? (bills.data ?? []).filter((b) => b.party.id === p.id && !b.cancelled) : [];
+  // goods returned follow their bill
+  const rcm = G && (k === 'debit_note' && s.against ? (partyBills.find((b) => b.id === s.against)?.reverseCharge ?? s.rcm) : s.rcm);
+  const t = purchaseTotals({ mode: d.ctx.mode, incl: s.incl, inter, chGst: s.chGst, rcm, roundOff: s.roundOff, bdiscP: s.bdiscP || null, bdisc: s.bdiscP ? null : n(s.bdisc), chTr: n(s.chTr), chLab: n(s.chLab), lines: s.lines.map((l) => ({ qty: n(l.qty), price: n(l.rate), disc: n(l.disc), gst: G ? l.gst : 0 })) });
+  const total = Number(t.total);
   const item = (l: PLine) => (l.id ? d.IT.find((x) => x.id === l.id) : undefined);
 
   // the number shown is only a preview until the document is saved
@@ -316,6 +320,7 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
     const pays = k === 'bill' ? s.pays.filter((q) => n(q.amt) > 0).flatMap((q) => { const a = Math.min(n(q.amt), left); if (!(a > 0)) return []; left = r2(left - a); return [{ mode: q.mode as PurchaseInput['payments'][number]['mode'], amount: String(r2(a)), ref: q.ref, accountId: bankFor(bp, q.mode, q.acct) }]; }) : [];
     const body: PurchaseInput = {
       kind: k, number: s.autoNo && !s.editId ? '' : s.no, supplierRef: s.ref.trim(), date: s.date, dueDate: k === 'bill' ? s.due : k === 'order' ? s.exp : null, partyId: p.id,
+      ...(k === 'bill' && { supplierDate: s.refDate || null, reverseCharge: G ? s.rcm : undefined }), chargeGst: G ? s.chGst : undefined,
       pricesInclTax: s.incl, roundOff: s.roundOff, billDiscPct: s.bdiscP || null, billDiscAmt: s.bdiscP ? null : n(s.bdisc) ? String(s.bdisc) : null, transport: String(n(s.chTr)), labour: String(n(s.chLab)),
       lines: lines.map((l) => ({ itemId: l.id, name: l.name, hsn: l.hsn, unit: l.unit, qty: String(n(l.qty)), rate: String(n(l.rate)), discPct: String(n(l.disc)), gstRate: String(G ? l.gst : 0), ...(tracked(l) && (k === 'bill' ? { batchNo: l.batchNo ?? '', mfg: l.mfg ?? '', expiry: l.expiry ?? '', ...(mrpOn ? { batchMrp: l.mrp ?? '' } : {}) } : { batchId: l.batchId || null })) })),
       payments: pays, updatePrices: k === 'bill' && s.updPrice, againstId: k === 'debit_note' && s.against ? s.against : null, reason: s.reason as PurchaseInput['reason'], fromOrderId: s.editId ? null : s.fromOrderId,
@@ -407,7 +412,7 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
           {p ? <div className="sipi"><div>{p.phone ? <span><Icon name="phone" />{fmtPhone(p.phone)}</span> : null}{p.gstin ? <span className="mono needs-gst">GSTIN {p.gstin}</span> : <span className="needs-gst">Unregistered</span>}{p.city ? <span>{p.city}</span> : null}</div>
             <div><span>Balance: <b className={p.balance < 0 ? 'neg' : p.balance > 0 ? 'pos' : ''}>{inr(Math.abs(p.balance))} {p.balance < 0 ? 'to pay' : p.balance > 0 ? 'advance' : ''}</b></span>{p.days ? <span>{p.days}-day credit</span> : null}</div></div> : null}</div>
         <div className="dgc" id="peMid">
-          {k === 'bill' ? <div className="dg2"><label className="ff"><input className="fi mono" id="peRef" value={s.ref} placeholder=" " autoComplete="off" onChange={(e) => up((x) => { x.ref = e.target.value; })} /><span>Supplier’s bill no.</span></label>{gstOn ? <label className="ff"><input className="fi" id="peEwb" value={s.ewb} placeholder=" " autoComplete="off" onChange={(e) => up((x) => { x.ewb = e.target.value; })} /><span>E-way bill no.</span></label> : null}</div>
+          {k === 'bill' ? <div className="dg2"><label className="ff"><input className="fi mono" id="peRef" value={s.ref} placeholder=" " autoComplete="off" onChange={(e) => up((x) => { x.ref = e.target.value; })} /><span>Supplier’s bill no.</span></label><label className="ff on"><input className="fi" id="peRefDate" type="date" value={s.refDate} placeholder=" " autoComplete="off" onChange={(e) => up((x) => { x.refDate = e.target.value; })} /><span>Supplier’s bill date</span></label>{gstOn ? <label className="ff"><input className="fi" id="peEwb" value={s.ewb} placeholder=" " autoComplete="off" onChange={(e) => up((x) => { x.ewb = e.target.value; })} /><span>E-way bill no.</span></label> : null}</div>
             : k === 'order' ? <div className="dg2"><label className="ff"><input className="fi" id="peRef" value={s.ref} placeholder=" " autoComplete="off" onChange={(e) => up((x) => { x.ref = e.target.value; })} /><span>Supplier quotation ref. (optional)</span></label></div>
             : <div className="dg2"><label className="ff on"><select className="fi" id="peAgainst" value={s.against} onChange={(e) => up((x) => { x.against = e.target.value; })}><option value="">Not linked to a bill</option>{partyBills.map((b) => <option value={b.id} key={b.id}>{b.number} · {dmy(b.date)} · ₹{inr2f(b.total)}</option>)}</select><span>Against bill</span></label>
               <label className="ff on"><select className="fi" id="peReason" value={s.reason} onChange={(e) => up((x) => { x.reason = e.target.value; })}>{DN_REASONS.filter((r) => r !== 'Expired goods' || batchOn || s.reason === r).map((r) => <option key={r}>{r}</option>)}</select><span>Reason</span></label></div>}</div>
@@ -466,8 +471,11 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
             {Number(t.bdisc) ? <div className="tl"><span>Discount{s.bdiscP ? ` (${s.bdiscP}%)` : ''}</span><b className="neg">−{inr2f(t.bdisc.toString())}</b></div> : null}
             {G ? <><div className="tl"><span>Taxable value</span><b>{inr2f(t.taxable.toString())}</b></div>{t.inter ? <div className="tl"><span>IGST (input)</span><b>{inr2f(t.igst.toString())}</b></div> : <><div className="tl"><span>CGST (input)</span><b>{inr2f(r2(Number(t.tax) / 2))}</b></div><div className="tl"><span>SGST (input)</span><b>{inr2f(r2(Number(t.tax) / 2))}</b></div></>}</> : null}
             {Number(t.chTr) ? <div className="tl"><span>Transport charge</span><b>+{inr2f(t.chTr.toString())}</b></div> : null}{Number(t.chLab) ? <div className="tl"><span>Labour charge</span><b>+{inr2f(t.chLab.toString())}</b></div> : null}
+            {G && k !== 'order' && (Number(t.chTr) || Number(t.chLab)) ? <div className="tl"><label className="cb2" style={{ padding: 0 }}><input type="checkbox" id="peChGst" checked={s.chGst} onChange={(e) => up((x) => { x.chGst = e.target.checked; })} /> GST charged on transport and labour</label></div> : null}
+            {k === 'bill' && G && (d.rcmOn || s.rcm) ? <div className="tl"><label className="cb2" style={{ padding: 0 }}><input type="checkbox" id="peRcm" checked={s.rcm} onChange={(e) => up((x) => { x.rcm = e.target.checked; })} /> Reverse charge (you pay the GST)</label></div> : null}
             <div className="tl"><label className="cb2" style={{ padding: 0 }}><input type="checkbox" id="peRound" checked={s.roundOff} onChange={(e) => up((x) => { x.roundOff = e.target.checked; })} /> Round off</label><b>{Number(t.round) >= 0 ? '+' : '−'}{inr2f(Math.abs(Number(t.round)))}</b></div>
             <div className="tl tt"><span>Total</span><b>₹{inr2f(total)}</b></div><div className="siw">{amountInWords(String(total))}</div>
+            {rcm && Number(t.tax) ? <p className="aphint" style={{ margin: ui.sp('8px 0 0') }}>GST of ₹{inr2f(t.tax.toString())} is not in the total: you pay it to the government, not to the supplier.</p> : null}
             {k === 'bill' ? <><label className="cb2 peupd"><input type="checkbox" id="peUpd" checked={s.updPrice} onChange={(e) => up((x) => { x.updPrice = e.target.checked; })} /> Update purchase price in Items{changes.length ? <> <b>({changes.length} change{changes.length > 1 ? 's' : ''})</b></> : null}</label>
               {changes.length && s.updPrice ? <div className="pechl">{changes.slice(0, 4).map((x) => <span key={x.it.id}>{x.it.name}: ₹{inr2f(x.ov)} → <b>₹{inr2f(x.nv)}</b></span>)}{changes.length > 4 ? <span>…and {changes.length - 4} more</span> : null}</div> : null}</> : null}
             {k === 'debit_note' ? <p className="aphint" style={{ margin: ui.sp('8px 0 0') }}>{s.against ? `Reduces what you owe on ${partyBills.find((b) => b.id === s.against)?.number ?? ''}.` : 'Kept as credit with this supplier.'} Stock goes down by the returned quantity.</p> : null}
@@ -515,7 +523,7 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
         setAddParty(null);
         const L = await qc.fetchQuery({ queryKey: ['parties'], queryFn: () => api<Party[]>('/parties'), staleTime: 0 });
         const np = L.find((x) => x.id === id);
-        if (np) pickParty({ id: np.id, name: np.name, phone: np.phone, gstin: np.gstin, city: np.billing?.city ?? '', state: np.state, group: np.group, days: np.creditDays ?? 0, limit: Number(np.creditLimit ?? 0), supplier: np.kind === 'supplier', balance: Number(np.balance) });
+        if (np) pickParty({ id: np.id, name: np.name, phone: np.phone, gstin: np.gstin, city: np.billing?.city ?? '', state: np.state, group: np.group, days: np.creditDays ?? 0, limit: Number(np.creditLimit ?? 0), supplier: np.kind === 'supplier', balance: Number(np.balance), gstType: np.gstType });
       }} />
       <AddItemDialog open={!!addItem} onClose={() => setAddItem(null)} onSaved={async (id) => {
         const at = addItem?.i ?? 0; setAddItem(null);
