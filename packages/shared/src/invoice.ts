@@ -38,6 +38,10 @@ export interface DocIn {
   chLab?: MoneyInput | null;
   chBank?: MoneyInput | null;
   roundOff: boolean;
+  /** GST is charged on transport and labour too, at the bill's own rates (the charges are typed before GST) */
+  chGst?: boolean;
+  /** purchases only: reverse charge. The GST is worked out but paid by the shop, not to the supplier */
+  rcm?: boolean;
 }
 export interface RowOut { gross: Money; disc: Money; tv: Money; tx: Money; amt: Money }
 export interface TotalsOut {
@@ -58,6 +62,22 @@ const split = (tax: Money, inter: boolean) => {
   const cgst = round2(tax.div(2));
   return { cgst, sgst: tax.minus(cgst), igst: m0() };
 };
+/**
+ * GST on transport and labour: part of the price of the goods, so each rate on the bill carries its
+ * share (CGST Act, sections 8 and 15). Adds the share to `byRate` and returns the extra tax.
+ */
+function chargeTax(charges: Money, taxable: Money, byRate: Record<string, { tv: Money; tx: Money }>): Money {
+  let extra = m0();
+  if (!charges.gt(0) || !taxable.gt(0)) return extra;
+  for (const [rate, b] of Object.entries(byRate)) {
+    const share = charges.times(b.tv).div(taxable);
+    const tx = pct(share, money(rate));
+    b.tv = b.tv.plus(share);
+    b.tx = b.tx.plus(tx);
+    extra = extra.plus(tx);
+  }
+  return extra;
+}
 /** the prototype's Math.round for whole rupees (half up) */
 const roundRupee = (v: Money) => v.toDecimalPlaces(0, D.ROUND_HALF_UP);
 
@@ -100,11 +120,13 @@ export function saleTotals(d: DocIn): TotalsOut {
     taxSum = taxSum.times(f);
     for (const b of Object.values(byRate)) { b.tv = b.tv.times(f); b.tx = b.tx.times(f); }
   }
-  let total = taxable.plus(taxSum);
-  let tcs = m0();
-  if (gst && d.tcsRate) { tcs = round2(pct(total, nz(d.tcsRate))); total = total.plus(tcs); }
   const chTr = nz(d.chTr);
   const chLab = nz(d.chLab);
+  const taxedCharges = gst && d.chGst ? chTr.plus(chLab) : m0();
+  taxSum = taxSum.plus(chargeTax(taxedCharges, taxable, byRate));
+  let total = taxable.plus(taxSum);
+  let tcs = m0();
+  if (gst && d.tcsRate) { tcs = round2(pct(total.plus(taxedCharges), nz(d.tcsRate))); total = total.plus(tcs); }
   const chBank = nz(d.chBank);
   total = total.plus(chTr).plus(chLab).plus(chBank);
   const exact = round2(total);
@@ -120,6 +142,7 @@ export function saleTotals(d: DocIn): TotalsOut {
 /** Purchase bill / order / debit note totals (prototype puCalc()). */
 export function purchaseTotals(d: DocIn): TotalsOut {
   const gst = d.mode === 'gst';
+  const rcm = gst && !!d.rcm;
   let taxable = m0();
   let tax = m0();
   const byRate: Record<string, { tv: Money; tx: Money }> = {};
@@ -130,7 +153,7 @@ export function purchaseTotals(d: DocIn): TotalsOut {
     const net = gross.minus(disc);
     let tv: Money;
     let tx: Money;
-    if (d.incl && !g.isZero()) { tv = net.div(g.div(100).plus(1)); tx = net.minus(tv); }
+    if (d.incl && !rcm && !g.isZero()) { tv = net.div(g.div(100).plus(1)); tx = net.minus(tv); }
     else { tv = net; tx = pct(net, g); }
     taxable = taxable.plus(tv);
     tax = tax.plus(tx);
@@ -139,11 +162,11 @@ export function purchaseTotals(d: DocIn): TotalsOut {
       b.tv = b.tv.plus(tv);
       b.tx = b.tx.plus(tx);
     }
-    return { gross, disc: round2(disc), tv: round2(tv), tx: round2(tx), amt: round2(tv.plus(tx)) };
+    return { gross, disc: round2(disc), tv: round2(tv), tx: round2(tx), amt: round2(rcm ? tv : tv.plus(tx)) };
   });
   taxable = round2(taxable);
   tax = round2(tax);
-  const items = round2(taxable.plus(tax));
+  const items = round2(rcm ? taxable : taxable.plus(tax));
   const want = d.bdiscP ? round2(pct(items, nz(d.bdiscP))) : nz(d.bdisc);
   const bd = D.min(D.max(want, 0), items);
   if (bd.gt(0) && items.gt(0)) {
@@ -154,7 +177,8 @@ export function purchaseTotals(d: DocIn): TotalsOut {
   }
   const chTr = nz(d.chTr);
   const chLab = nz(d.chLab);
-  const raw = taxable.plus(tax).plus(chTr).plus(chLab);
+  if (gst && d.chGst) tax = round2(tax.plus(chargeTax(chTr.plus(chLab), taxable, byRate)));
+  const raw = taxable.plus(rcm ? 0 : tax).plus(chTr).plus(chLab);
   const total = d.roundOff === false ? round2(raw) : roundRupee(raw);
   return {
     rows, items, bdisc: round2(bd), chTr, chLab, chBank: m0(), taxable, tax, ...split(tax, d.inter && gst), inter: d.inter && gst,

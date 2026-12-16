@@ -3,6 +3,7 @@
  * and wording as the prototype's dialogs (apSave, saveItem, gdForm, adjSave …).
  * Shared by the API (validation) and the web app (forms).
  */
+import { UQC_CODES } from './gst.js';
 import { z } from 'zod';
 import { GSTIN_RE, PIN_RE, STATE_CODES } from './india.js';
 
@@ -69,6 +70,8 @@ export const itemSchema = z.object({
   group: opt(160),
   series: opt(80),
   gstRate: z.coerce.number().min(0).max(100).optional().default(0),
+  /** at 0% only: exempt or outside GST ('' = nil-rated) */
+  taxClass: z.enum(['', 'exempt', 'nongst']).optional(),
   sale: amount(),
   purchase: amount(),
   mrp: amount(),
@@ -214,7 +217,7 @@ export const commissionRuleSchema = z.object({
 });
 
 export const nameSchema = z.object({ name: trim.min(1, 'Enter a name.').max(80) });
-export const unitSchema = z.object({ code: trim.min(1, 'Enter a unit.').max(20).transform((v) => v.toUpperCase()), name: opt(40) });
+export const unitSchema = z.object({ code: trim.min(1, 'Enter a unit.').max(20).transform((v) => v.toUpperCase()), name: opt(40), /** the GST portal's unit code ('' = the usual match) */ uqc: z.string().trim().refine((v) => !v || UQC_CODES.includes(v), 'Choose the GST unit from the list.').optional() });
 
 /** Brands & Series (Items › Brands & Series). Nothing is deleted: "active: false" makes a brand or series inactive. */
 export const brandSchema = z.object({ name: trim.min(1, 'Enter the brand name.').max(80), notes: opt(200) });

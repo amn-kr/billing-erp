@@ -104,6 +104,7 @@ export const LEDGER_ACCOUNTS: ReadonlyArray<{ key: string; name: string; type: '
   { key: 'input_cgst', name: 'Input CGST', type: 'asset' },
   { key: 'input_sgst', name: 'Input SGST', type: 'asset' },
   { key: 'input_igst', name: 'Input IGST', type: 'asset' },
+  { key: 'rcm_payable', name: 'Reverse charge GST payable', type: 'liability' },
   { key: 'tcs_payable', name: 'TCS collected', type: 'liability' },
   { key: 'round_off', name: 'Round off', type: 'expense' },
   { key: 'expenses', name: 'Shop expenses', type: 'expense' },
