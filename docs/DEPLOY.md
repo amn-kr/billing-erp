@@ -74,7 +74,7 @@ The private repository's secrets (*its* Settings › Secrets and variables › A
 ### Restoring (in an emergency)
 Needs `age` and `postgresql@16` on the Mac (`brew install age postgresql@16`).
 1. Cloudflare › R2 › `billingo-backups` › `daily/` › download the newest `billing-erp-YYYY-MM-DD-HHMM.dump.age`.
-2. Open it with the private key (from the locked note, saved for a moment in a file): `age -d -i <key file> -o db.dump billing-erp-….dump.age`, then delete the key file.
+2. Open it with the private key from the owner's locked note "Billingo backup key": in Notes Cmd + A, Cmd + C, then start (with the Terminal pane's Run button, not by pasting, which would replace the clipboard) `pbpaste > ~/restore-test/key.txt` (TextEdit did not save the pasted key on 17 Dec 2026), then `age -d -i <(grep -o 'AGE-SECRET-KEY-[A-Z0-9-]*' ~/restore-test/key.txt) -o db.dump billing-erp-….dump.age; rm -f ~/restore-test/key.txt; pbcopy </dev/null`.
 3. In Neon, create a **new branch** (or a new project) to restore into — never restore over the live branch while the app is running.
 4. Restore: `pg_restore --no-owner --dbname="<connection string of the new branch, neondb_owner>" db.dump`, then create the `erp_app` role there if it is a new project, and point Render's `DATABASE_URL` / `MIGRATE_DATABASE_URL` at it.
 5. `db.dump` is **unlocked** books of every shop: delete it the same day.
