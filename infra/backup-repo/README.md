@@ -17,11 +17,7 @@ Since Dec 2026 the backup works like SchoolOS and HotelFlex: every night at 03:0
 Nothing unlocked is kept anywhere: the unlocked file lives only on GitHub's machine during the run and
 is deleted at its end, also when a step fails. R2 deletes each file after 30 days.
 
-Before Dec 2026 the backup was locked with a passphrase (`BACKUP_PASSPHRASE`, gpg) and kept as a run
-file in the private repository for 30 days. Those old files still open with that passphrase until they
-expire (*Restoring* in `docs/DEPLOY.md`).
-
-## Owner steps to move to R2 (about 20 minutes, free)
+## Owner steps (about 20 minutes, free)
 
 ### 1. Encryption key (on the Mac)
 A **new** key for Billingo, not SchoolOS's or HotelFlex's.
@@ -54,8 +50,10 @@ file from the Mac (after step 4). Without it no backup can be opened. Never put 
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | from the R2 token |
 | `R2_BUCKET` | `billingo-backups` |
 
-Keep `BACKUP_PASSPHRASE` (and the passphrase you wrote down) until the last old run file has expired
-(30 days after the move); then the secret can be deleted.
+### 5. Remove the old backup (after step 4 works)
+Until Dec 2026 the backup was locked with a passphrase and kept as run files in this repository. Once the
+first R2 backup is in the bucket and opens on the Mac, Claude deletes, with the owner's yes: the old run
+files (`db-backup-…` under Actions), the `BACKUP_PASSPHRASE` secret, and the passphrase's note.
 
 ### 4. New workflow and first run
 1. In `amn-kr/billing-erp-backups`: open `.github/workflows/db-backup.yml` › edit › replace everything with

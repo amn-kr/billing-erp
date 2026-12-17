@@ -108,7 +108,6 @@ jobs:
         id: backup
         env:
           BACKUP_DATABASE_URL: ${{ secrets.NEON_BACKUP_URL }}
-          BACKUP_ENCRYPT: none
         run: bash app/infra/db/backup/backup.sh "$RUNNER_TEMP/backup-out"
 
       - name: Restore test into an empty throwaway database

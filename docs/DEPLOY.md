@@ -59,9 +59,6 @@ If a run fails, GitHub emails the owner and the run shows red under Actions.
 **Only in a private repository.** This code repository is public, so backups never run here. The backup
 workflow itself stops (red, before it reads the database) if its repository is ever made public.
 
-Until Dec 2026 the file was locked with a passphrase (gpg, `BACKUP_PASSPHRASE`) and kept as a run file in
-the private repository for 30 days; see *Restoring an old passphrase backup* below.
-
 ### One-time setup (owner)
 Steps: `infra/backup-repo/README.md` (the workflow to paste is `infra/backup-repo/db-backup.yml`).
 The private repository's secrets (*its* Settings › Secrets and variables › Actions):
@@ -81,10 +78,6 @@ Needs `age` and `postgresql@16` on the Mac (`brew install age postgresql@16`).
 4. Restore: `pg_restore --no-owner --dbname="<connection string of the new branch, neondb_owner>" db.dump`, then create the `erp_app` role there if it is a new project, and point Render's `DATABASE_URL` / `MIGRATE_DATABASE_URL` at it.
 5. `db.dump` is **unlocked** books of every shop: delete it the same day.
 
-### Restoring an old passphrase backup (made before the move to R2, kept 30 days)
-1. `amn-kr/billing-erp-backups` › Actions › *Daily database backup* › pick a green run › download the `db-backup-…` file and unzip it (`billing-erp-YYYY-MM-DD-HHMM.dump.gpg`).
-2. Decrypt: `gpg --decrypt --output db.dump billing-erp-….dump.gpg` (asks for the passphrase), then steps 3–5 above.
-
 Neon itself can also go back in time on its own, but on the free plan only a few hours back (see *Limits*). The nightly backups go back 30 days.
 
 The scripts behind this are in `infra/db/backup/` and can be run on any computer with Postgres 16 tools.
@@ -101,7 +94,7 @@ shop owner chooses (Google Drive, this computer, or both), about a minute behind
 
 ### One-time setup (owner)
 In Render › `billing-erp-api` › *Environment*, add `BACKUP_MASTER_KEY`: click *Generate* for a random value, save,
-then **copy the value into the same safe place as `BACKUP_PASSPHRASE`**. Every backup file is locked with this key
+then **copy the value into the same safe place as the backup's age private key**. Every backup file is locked with this key
 (each shop with its own key made from it): if it is lost or changed, the backups made with it can't be opened.
 Never paste it into chat, email or GitHub. Until it is set, the server sends no backups (it says so in its log).
 Optional: `DB_SPACE_LIMIT_MB` (default 500, Neon's free plan) for the "space for your books" warning.
