@@ -11980,6 +11980,37 @@
                         "maxLength": 10,
                         "default": ""
                       },
+                      "deliveryTerms": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "default": ""
+                      },
+                      "shipTo": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 160,
+                            "default": ""
+                          },
+                          "address": {
+                            "type": "string",
+                            "maxLength": 300,
+                            "default": ""
+                          },
+                          "gstin": {
+                            "type": "string",
+                            "maxLength": 15,
+                            "default": ""
+                          },
+                          "state": {
+                            "type": "string",
+                            "maxLength": 2,
+                            "default": ""
+                          }
+                        },
+                        "additionalProperties": false
+                      },
                       "commByCategory": {
                         "type": "object",
                         "additionalProperties": {
@@ -12791,6 +12822,37 @@
                         "type": "string",
                         "maxLength": 10,
                         "default": ""
+                      },
+                      "deliveryTerms": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "default": ""
+                      },
+                      "shipTo": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 160,
+                            "default": ""
+                          },
+                          "address": {
+                            "type": "string",
+                            "maxLength": 300,
+                            "default": ""
+                          },
+                          "gstin": {
+                            "type": "string",
+                            "maxLength": 15,
+                            "default": ""
+                          },
+                          "state": {
+                            "type": "string",
+                            "maxLength": 2,
+                            "default": ""
+                          }
+                        },
+                        "additionalProperties": false
                       },
                       "commByCategory": {
                         "type": "object",
