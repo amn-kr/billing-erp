@@ -40,7 +40,7 @@ Web · Windows (works offline) · Android and iPhone (coming)
 
 ## Latest
 
-_Last updated: 16 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
+_Last updated: 17 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 
 | | |
 |---|---|
@@ -70,7 +70,7 @@ _Last updated: 16 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 
 ### Parties
 - Customers and suppliers with groups, addresses, contacts, credit limits and credit days
-- Party statement with opening and closing balance and overdue amounts
+- Party statement with opening and closing balance and overdue amounts, in two views: Billingo, and Accounting (payment status, running balance and a summary on screen; a Tally ledger when printed)
 - Import Parties from Excel or CSV, or by bulk entry (up to 1,000 at once)
 
 ### Items, stock and prices
@@ -96,7 +96,7 @@ _Last updated: 16 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 
 ### Settings, security and backup
 - GST returns: GST Check (what to put right before filing), GSTR-1 by month or quarter with an Excel file, GSTR-3B with the input credit and an estimate of the tax to pay, and locking a filed month
-- Business details, taxes and GST (GST/TCS/TDS, GSTIN check), item and price settings, transaction prefixes, print and invoice options, transaction passcode
+- Business details, taxes and GST (GST/TCS/TDS, GSTIN check), item and price settings, transaction prefixes, print and invoice options (Classic, Simple and Tally invoice layouts; long Tally bills repeat the header on every page), transaction passcode
 - Four roles (owner, manager, billing staff, accountant), staff invites, 14-day free trial
 - Real-time encrypted backup to Google Drive, a pen drive or a folder, with a printed recovery key; restore from files into new books
 - Import from the old prototype's backup file; *Start fresh* never deletes anything

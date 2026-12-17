@@ -92,6 +92,17 @@ The app is not only for electrical shops. In the web, Windows and phone apps:
 - The backup box shows the real state: on, off or not working, and when the last backup went. A click opens Backup & restore.
 - Nothing else changed: every menu row opens the same screen as before.
 
+## Tally invoice and Accounting statement (owner, 17 Dec 2026)
+- **Tally layout:** a third invoice layout in Settings › Print & invoice, after a Tally Tax Invoice the owner sent. Business block, Consignee (Ship to), Buyer (Bill to), and boxes for invoice no., challan no., payment terms, buyer's order no. and date, quotation no., e-way bill no., transport, vehicle / bilty no., delivery date, place of supply and terms of delivery. Columns: Sl No., Description, HSN/SAC, GST Rate, Quantity, Rate (Incl. of Tax), Rate, per, Disc % (only when a line has one) and Amount. The last page has the tax rows, total, amount in words, the HSN tax table, tax in words, a Declaration (editable in Settings) and the signature.
+- **Long bills:** every page repeats the header, and pages before the last say "continued to page number N". Rows are measured, so a page never runs over; one row taller than a page sits alone.
+- **Maths unchanged:** the Tally layout only shows what the bill already worked out (rates, discount, GST, round off). "Rate (Incl. of Tax)" is the line amount divided by the quantity; the HSN table groups the lines after the bill discount by HSN and rate.
+- **New bill fields**, in the Sale page's popup, now called **Order & Dispatch details**: buyer's order no. and date, transport, vehicle, delivery date, e-way bill no. (GST only), terms of delivery, and a **Ship To** (name, GSTIN, address, state) for this bill only. Empty Ship To means the party's shipping address, else the Bill to party. The phone app does not have these fields yet.
+- **Party Statement: two views**, chosen with *View: Billingo / Accounting* under the filters; the default is in Settings › Print & invoice › Party statement.
+  - **Billingo** is the statement as before.
+  - **Accounting** (after the owner's sample screen): Date, Txn Type, Ref No., Payment Type (receipts and payments), Payment Status (Paid / Partly Paid / Unpaid for bills, Used / Partly Used / Unused for payments and notes, the same figures as the Parties page), Debit, Credit, Running Balance, and a Print button per bill. A summary under it: Total Sale (sale less sale return), Total Purchase (purchase less purchase return), Money-In, Money-Out and Total Receivable / Payable.
+  - **Printed, PDF and Excel**, the Accounting view is a Tally ledger: Dr/Cr, Particulars (Sale A/c, Purchase A/c, Cash, Bank A/c, Sales Return, Purchase Return), Vch Type, Vch No., Debit, Credit and the closing balance on the opposite side, so both columns end on the same total. Cash payments go to Cash, every other mode to Bank A/c. Cancelled bills are left out.
+  - Total Expense from the owner's sample is not shown: expenses are not tied to a party in this app.
+
 ## On hold (waiting for a later phase or an owner decision)
 | Item | Waiting for |
 |---|---|
