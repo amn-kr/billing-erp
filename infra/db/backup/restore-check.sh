@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Restore test: decrypt a backup, restore it into an EMPTY throwaway database and check it.
+# Restore test: restore a backup into an EMPTY throwaway database and check it, before r2-upload.sh
+# locks it. To test a backup from R2, open it first: age -d -i <key file> -o db.dump <file>.dump.age
 #   RESTORE_DATABASE_URL  a superuser connection to an empty database (never the live one)
-#   BACKUP_PASSPHRASE     the passphrase the backup was locked with
-#   $1                    the .dump.gpg file
+#   $1                    the .dump file
 # Checks: the restore runs without errors, the migrations and shop tables are all there, row-level
 # security is still switched on, and shop-by-shop no shop can see another shop's rows.
 set -euo pipefail
-: "${RESTORE_DATABASE_URL:?set RESTORE_DATABASE_URL}" "${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE}"
-src="${1:?pass the .dump.gpg file}"
+: "${RESTORE_DATABASE_URL:?set RESTORE_DATABASE_URL}"
+src="${1:?pass the .dump file}"
 here="$(cd "$(dirname "$0")" && pwd)"
 PG="${PG_BIN:-}"
 case "$RESTORE_DATABASE_URL" in *neon.tech*) echo "::error::Refusing to restore into a Neon database: use a throwaway one." >&2; exit 1;; esac
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-gpg --batch --quiet --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --decrypt --output "$tmp/db.dump" "$src"
+cp "$src" "$tmp/db.dump"
 
 # Every role the backup's grants name must exist, or the restore stops: erp_app (the API's role, which the
 # isolation check runs as) and Neon's own roles (neon_superuser, cloud_admin, neondb_owner). They are read

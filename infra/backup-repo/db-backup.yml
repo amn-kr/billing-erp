@@ -5,12 +5,17 @@ name: Daily database backup
 #
 # Every night at 03:00 India time, and on demand (Actions › Daily database backup › Run workflow):
 #  1. checks row-level security on the live database as the API's role (read-only);
-#  2. backs up the whole Neon database, encrypted with a passphrase, and keeps it here for 30 days;
+#  2. backs up the whole Neon database;
 #  3. restores that backup into an empty throwaway database and checks it (tables, row-level
-#     security, and that no shop can see another shop's rows). The live database is never written to.
+#     security, and that no shop can see another shop's rows). The live database is never written to;
+#  4. cuts one file per shop from that tested copy (each restored again and counted);
+#  5. locks the tested backups with age (a public key: only the owner's private key, kept off GitHub,
+#     can open them) and puts them in the private Cloudflare R2 bucket: the whole database under daily/,
+#     each shop under shops/<shop code>/. R2 deletes them after 30 days. Same setup as SchoolOS and HotelFlex.
 # The backup scripts are read from the app's public repository (main branch), so they always match
 # the app's current tables. Only the owner can change main.
-# Secrets (Settings › Secrets and variables › Actions): NEON_BACKUP_URL, NEON_APP_URL, BACKUP_PASSPHRASE.
+# Secrets (Settings › Secrets and variables › Actions): NEON_BACKUP_URL, NEON_APP_URL, BACKUP_AGE_RECIPIENT,
+# R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY. Setup: infra/backup-repo/README.md.
 
 on:
   schedule:
@@ -29,7 +34,8 @@ jobs:
     # Ubuntu 24.04, not "latest": since late Oct 2026 "latest" is 26.04, whose PostgreSQL 18 tools write
     # "SET transaction_timeout", which Neon's PostgreSQL 16 (and the throwaway 16 below) refuse.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # about 1 second per shop for the shop files
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:16
@@ -42,7 +48,11 @@ jobs:
     env:
       NEON_BACKUP_URL: ${{ secrets.NEON_BACKUP_URL }}
       NEON_APP_URL: ${{ secrets.NEON_APP_URL }}
-      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
     steps:
       # Anyone can download the files a public repository's runs keep: never back up from one.
       - name: Only in a private repository
@@ -70,7 +80,7 @@ jobs:
       - name: Secrets are set
         run: |
           missing=""
-          for s in NEON_BACKUP_URL NEON_APP_URL BACKUP_PASSPHRASE; do [ -n "${!s}" ] || missing="$missing $s"; done
+          for s in NEON_BACKUP_URL NEON_APP_URL BACKUP_AGE_RECIPIENT R2_ACCOUNT_ID R2_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do [ -n "${!s}" ] || missing="$missing $s"; done
           if [ -n "$missing" ]; then echo "::error::Add these repository secrets first (see README.md):$missing"; exit 1; fi
 
       # exactly 16: newer tools make backups that PostgreSQL 16 cannot restore (restore test failed 29 Oct – 9 Nov 2026)
@@ -85,22 +95,22 @@ jobs:
           pg_dump --version
           pg_dump --version | grep -q ' 16\.' || { echo "::error::pg_dump is not version 16"; exit 1; }
 
+      # Ubuntu's apt age (1.1) can't use post-quantum keys (age1pq1...) made by age-keygen 1.3+.
+      # go install checks the module against Go's public checksum database.
+      - name: Install age
+        run: |
+          GOTOOLCHAIN=auto go install filippo.io/age/cmd/age@v1.4.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/age" --version
+
       - name: Row-level security on the live database (read-only, as erp_app)
         run: psql "$NEON_APP_URL" -qtAX -v ON_ERROR_STOP=1 -f app/infra/db/backup/rls-live-check.sql
 
-      - name: Back up the live database (encrypted)
+      - name: Back up the live database
         id: backup
         env:
           BACKUP_DATABASE_URL: ${{ secrets.NEON_BACKUP_URL }}
-        run: bash app/infra/db/backup/backup.sh backup-out
-
-      - name: Keep the backup for 30 days
-        uses: actions/upload-artifact@v4
-        with:
-          name: db-backup-${{ github.run_number }}
-          path: backup-out/*.gpg
-          retention-days: 30
-          if-no-files-found: error
+        run: bash app/infra/db/backup/backup.sh "$RUNNER_TEMP/backup-out"
 
       - name: Restore test into an empty throwaway database
         env:
@@ -110,3 +120,22 @@ jobs:
         run: |
           psql -h localhost -U postgres -qc 'CREATE DATABASE restore_test'
           bash app/infra/db/backup/restore-check.sh "$FILE"
+
+      # one file per shop, cut from the tested copy above (never from the live database) and each
+      # restored again and counted before it counts as made
+      - name: One backup file per shop
+        env:
+          PGPASSWORD: postgres
+          RESTORE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/restore_test
+          BACKUP_STAMP: ${{ steps.backup.outputs.stamp }}
+        run: bash app/infra/db/backup/shop-files.sh "$RUNNER_TEMP/backup-out/shops"
+
+      - name: Lock with age and upload to R2
+        env:
+          FILE: ${{ steps.backup.outputs.file }}
+        run: bash app/infra/db/backup/r2-upload.sh "$FILE" "$RUNNER_TEMP/backup-out/shops"
+
+      # the unlocked backup never outlives the run, even when a step fails
+      - name: Clean up
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/backup-out"
