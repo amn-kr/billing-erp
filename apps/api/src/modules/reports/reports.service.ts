@@ -14,10 +14,10 @@ const n2 = (v: Money) => Number(round2(v).toFixed(2));
 const plural = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
 
 /** One line on a party's account (prototype psEntries): debit = they owe more, credit = they owe less. */
-export interface StEntry { date: string; no: string; type: string; kind: string; info: string; dr: number; cr: number; o: number; ref?: string }
+export interface StEntry { date: string; no: string; type: string; kind: string; info: string; dr: number; cr: number; o: number; ref?: string; /** payments and refunds: Cash, UPI, … (Accounting mode names Cash or Bank A/c) */ mode?: string }
 const ORD: Record<string, number> = { 'Opening balance': 0, Sale: 1, Purchase: 1, 'Debit note': 2, 'Credit note': 2, 'Cheque bounce': 3, Refund: 3, 'Payment-In': 4, 'Payment-Out': 4 };
 
-interface PartyRow { id: string; name: string; kind: string; group: string; phone: string; city: string; gstin: string; limit: number | null; sup: boolean; type: 'Supplier' | 'Agent' | 'Customer' }
+interface PartyRow { id: string; name: string; kind: string; group: string; phone: string; city: string; /** billing address line and PIN (the Accounting statement's heading) */ address: string; pin: string; gstin: string; limit: number | null; sup: boolean; type: 'Supplier' | 'Agent' | 'Customer' }
 interface Line { itemId: string | null; name: string; unit: string; qty: number; /** in the item's stock unit (Settings › Items › MRP and Pack) */ stockQty: number; price: number; disc: number; amt: number; tv: number; cat: string; iunit: string; iname: string }
 interface Doc { id: string; no: string; date: string; partyId: string | null; total: number; lines: Line[] }
 
@@ -50,7 +50,7 @@ export class ReportsService {
     const P: PartyRow[] = parties.map((p) => {
       const g = p.group?.name ?? '';
       const sup = p.kind === 'supplier';
-      return { id: p.id, name: p.name, kind: p.kind, group: g, phone: p.phone, city: p.addresses[0]?.city ?? '', gstin: p.gstin, limit: p.creditLimit ? Number(p.creditLimit) : null, sup, type: sup ? 'Supplier' : isAgentGroup(g) ? 'Agent' : 'Customer' };
+      return { id: p.id, name: p.name, kind: p.kind, group: g, phone: p.phone, city: p.addresses[0]?.city ?? '', address: p.addresses[0]?.line ?? '', pin: p.addresses[0]?.pin ?? '', gstin: p.gstin, limit: p.creditLimit ? Number(p.creditLimit) : null, sup, type: sup ? 'Supplier' : isAgentGroup(g) ? 'Agent' : 'Customer' };
     });
     const line = (l: { itemId: string | null; name: string; unit: string; qty: unknown; packSize: { toString(): string } | null; discPct: unknown; gstRate: unknown; taxable: unknown; amount: unknown }, price: unknown): Line => {
       const i = l.itemId ? it.get(l.itemId) : undefined;
@@ -93,13 +93,13 @@ export class ReportsService {
         : { date: v.date, no: v.no, type: 'Sale', kind: 'Sale', ref: v.id, info: [k ? plural(k, 'item') : '', v.due ? 'due ' + formatDmy(v.due) : ''].filter(Boolean).join(' · '), dr: v.total, cr: 0 });
     }
     for (const x of L.pays.filter((y) => y.partyId === pid)) {
-      if (x.dir === 'in') push({ date: x.date, no: x.no, type: 'Payment-In', kind: 'Payment received', info: [x.mode, x.ref].filter((s) => s && s !== '—').join(' · '), dr: 0, cr: x.amount });
-      else push({ date: x.date, no: x.no, type: 'Payment-Out', kind: 'Payment made', info: [x.mode, x.ref].filter(Boolean).join(' · '), dr: x.amount, cr: 0 });
+      if (x.dir === 'in') push({ date: x.date, no: x.no, type: 'Payment-In', kind: 'Payment received', info: [x.mode, x.ref].filter((s) => s && s !== '—').join(' · '), dr: 0, cr: x.amount, mode: x.mode });
+      else push({ date: x.date, no: x.no, type: 'Payment-Out', kind: 'Payment made', info: [x.mode, x.ref].filter(Boolean).join(' · '), dr: x.amount, cr: 0, mode: x.mode });
     }
     for (const b of L.bills.filter((x) => x.partyId === pid)) push({ date: b.date, no: b.no, type: 'Purchase', kind: 'Purchase', info: b.due ? 'due ' + formatDmy(b.due) : '', dr: 0, cr: b.total });
     for (const c of L.creditNotes.filter((x) => x.partyId === pid)) {
       push({ date: c.date, no: c.no, type: 'Credit note', kind: 'Credit note', info: [c.against.length ? 'against ' + c.against.join(', ') : '', c.reason].filter(Boolean).join(' · ') || 'Goods returned', dr: 0, cr: c.total });
-      if (c.refund) push({ date: c.date, no: c.no, type: 'Refund', kind: 'Refund paid', info: c.refundMode, dr: c.total, cr: 0 });
+      if (c.refund) push({ date: c.date, no: c.no, type: 'Refund', kind: 'Refund paid', info: c.refundMode, dr: c.total, cr: 0, mode: c.refundMode });
     }
     for (const d of L.debitNotes.filter((x) => x.partyId === pid)) push({ date: d.date, no: d.no, type: 'Debit note', kind: 'Debit note', info: 'Goods returned to supplier', dr: d.total, cr: 0 });
     for (const c of L.cheques.filter((x) => x.partyId === pid)) push({ date: c.date, no: c.no, type: 'Cheque bounce', kind: 'Cheque bounce', info: 'Cheque returned unpaid', dr: sup ? 0 : c.amount, cr: sup ? c.amount : 0 });
@@ -116,45 +116,54 @@ export class ReportsService {
   partyTx(ctx: RequestContext, pid: string) {
     return this.db.scoped(this.scope(ctx), async (tx) => {
       const L = await this.load(tx, pid);
-      const p = L.parties[0];
-      if (!p) throw new NotFoundException('Party not found');
-      const sales = ctx.permissions.includes('sales.view'), purch = ctx.permissions.includes('purchases.view');
-      const open = (total: Money, used: Money | undefined) => { const b = total.minus(used ?? 0); return b.isNegative() ? money(0) : b; };
-      const R: { type: string; no: string; date: string; total: string; bal: string; due: string; supplierRef?: string }[] = [];
-      const push = (type: string, no: string, date: string, total: Money | number, bal: Money, due = '', supplierRef = '') =>
-        R.push({ type, no, date, total: money(total).toFixed(2), bal: bal.toFixed(2), due, ...(supplierRef ? { supplierRef } : {}) });
-
-      const ob = money(p.openingBalance.toString());
-      if (!ob.isZero()) {
-        const [r] = await tx.$queryRaw<{ used: string | null }[]>`
-          SELECT sum(a.amount)::text AS used FROM payment_allocations a
-          LEFT JOIN payments x ON x.id = a.payment_id LEFT JOIN sales_documents n ON n.id = a.note_id LEFT JOIN purchase_documents d ON d.id = a.note_id
-          WHERE a.kind = 'opening' AND a.party_id = ${pid}::uuid AND x.cancelled_at IS NULL AND n.cancelled_at IS NULL AND d.cancelled_at IS NULL`;
-        push('Opening balance', '—', isoOf(p.openingDate) ?? '', ob, open(ob, money(r?.used ?? 0)));
-      }
-      if (sales) {
-        const inv = L.invoices.filter((v) => !v.cancelled);
-        const ib = await invoiceBalances(tx, inv.map((v) => v.id));
-        for (const v of inv) push('Sale', v.no, v.date, v.total, ib.get(v.id) ?? money(0), v.due);
-        const pin = L.pays.filter((x) => x.dir === 'in');
-        const pu = await unusedAmounts(tx, 'payment', pin.map((x) => x.id));
-        for (const x of pin) push('Payment-In', x.no, x.date, x.amount, open(money(x.amount), pu.get(x.id)));
-        const cu = await unusedAmounts(tx, 'note', L.creditNotes.map((c) => c.id));
-        for (const c of L.creditNotes) push('Credit note', c.no, c.date, c.total, c.refund ? money(0) : open(money(c.total), cu.get(c.id)));
-      }
-      if (purch) {
-        const bb = await billBalances(tx, L.bills.map((b) => b.id));
-        for (const b of L.bills) push('Purchase', b.no, b.date, b.total, bb.get(b.id) ?? money(0), b.due, b.supplierRef);
-        const pout = L.pays.filter((x) => x.dir !== 'in');
-        const ou = await usedOut(tx, 'payment', pout.map((x) => x.id));
-        for (const x of pout) push('Payment-Out', x.no, x.date, x.amount, open(money(x.amount), ou.get(x.id)));
-        const du = await usedOut(tx, 'note', L.debitNotes.map((d) => d.id));
-        for (const d of L.debitNotes) push('Debit note', d.no, d.date, d.total, open(money(d.total), du.get(d.id)), '', d.supplierRef);
-      }
-      // a bounced cheque is owed again from its bounce date (prototype: bal = amount, due = date)
-      for (const c of L.cheques) if (c.out ? purch : sales) push('Cheque bounce', c.no, c.date, c.amount, money(c.amount), c.date);
+      if (!L.parties[0]) throw new NotFoundException('Party not found');
+      const R = await this.openRows(tx, L, pid, ctx.permissions.includes('sales.view'), ctx.permissions.includes('purchases.view'));
       return R.sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no));
     });
+  }
+
+  /**
+   * Every sale, purchase, payment in / out, credit note, debit note, cheque bounce and the opening balance
+   * of a party, each with its total and what is still open on it (unpaid, or unused for payments and notes).
+   * The Parties page lists them; the Party Statement's Accounting view shows them as Payment Status.
+   */
+  private async openRows(tx: Tx, L: Awaited<ReturnType<ReportsService['load']>>, pid: string, sales: boolean, purch: boolean) {
+    const p = L.parties[0]!;
+    const open = (total: Money, used: Money | undefined) => { const b = total.minus(used ?? 0); return b.isNegative() ? money(0) : b; };
+    const R: { type: string; no: string; date: string; total: string; bal: string; due: string; supplierRef?: string }[] = [];
+    const push = (type: string, no: string, date: string, total: Money | number, bal: Money, due = '', supplierRef = '') =>
+      R.push({ type, no, date, total: money(total).toFixed(2), bal: bal.toFixed(2), due, ...(supplierRef ? { supplierRef } : {}) });
+
+    const ob = money(p.openingBalance.toString());
+    if (!ob.isZero()) {
+      const [r] = await tx.$queryRaw<{ used: string | null }[]>`
+        SELECT sum(a.amount)::text AS used FROM payment_allocations a
+        LEFT JOIN payments x ON x.id = a.payment_id LEFT JOIN sales_documents n ON n.id = a.note_id LEFT JOIN purchase_documents d ON d.id = a.note_id
+        WHERE a.kind = 'opening' AND a.party_id = ${pid}::uuid AND x.cancelled_at IS NULL AND n.cancelled_at IS NULL AND d.cancelled_at IS NULL`;
+      push('Opening balance', '—', isoOf(p.openingDate) ?? '', ob, open(ob, money(r?.used ?? 0)));
+    }
+    if (sales) {
+      const inv = L.invoices.filter((v) => !v.cancelled);
+      const ib = await invoiceBalances(tx, inv.map((v) => v.id));
+      for (const v of inv) push('Sale', v.no, v.date, v.total, ib.get(v.id) ?? money(0), v.due);
+      const pin = L.pays.filter((x) => x.dir === 'in');
+      const pu = await unusedAmounts(tx, 'payment', pin.map((x) => x.id));
+      for (const x of pin) push('Payment-In', x.no, x.date, x.amount, open(money(x.amount), pu.get(x.id)));
+      const cu = await unusedAmounts(tx, 'note', L.creditNotes.map((c) => c.id));
+      for (const c of L.creditNotes) push('Credit note', c.no, c.date, c.total, c.refund ? money(0) : open(money(c.total), cu.get(c.id)));
+    }
+    if (purch) {
+      const bb = await billBalances(tx, L.bills.map((b) => b.id));
+      for (const b of L.bills) push('Purchase', b.no, b.date, b.total, bb.get(b.id) ?? money(0), b.due, b.supplierRef);
+      const pout = L.pays.filter((x) => x.dir !== 'in');
+      const ou = await usedOut(tx, 'payment', pout.map((x) => x.id));
+      for (const x of pout) push('Payment-Out', x.no, x.date, x.amount, open(money(x.amount), ou.get(x.id)));
+      const du = await usedOut(tx, 'note', L.debitNotes.map((d) => d.id));
+      for (const d of L.debitNotes) push('Debit note', d.no, d.date, d.total, open(money(d.total), du.get(d.id)), '', d.supplierRef);
+    }
+    // a bounced cheque is owed again from its bounce date (prototype: bal = amount, due = date)
+    for (const c of L.cheques) if (c.out ? purch : sales) push('Cheque bounce', c.no, c.date, c.amount, money(c.amount), c.date);
+    return R;
   }
 
   /** Party Statement: opening, every entry in the period with a running balance, closing. */
@@ -176,6 +185,9 @@ export class ReportsService {
         const d = e.type === 'Sale' ? L.invoices.find((v) => v.no === e.no) : e.type === 'Purchase' ? L.bills.find((b) => b.no === e.no) : undefined;
         if (d) e.lines = d.lines.map((l) => ({ name: l.name, qty: l.qty, unit: l.unit, rate: n2(m(String(l.price)).times(1 - l.disc / 100)), amt: l.amt || n2(m(String(l.qty)).times(l.price)) }));
       }
+      // Accounting view's Payment Status: what is still unpaid on a bill, or unused of a payment or note
+      const openOf = new Map((await this.openRows(tx, L, pid, true, true)).map((x) => [`${x.type}|${x.no}`, Number(x.bal)]));
+      for (const e of R) (e as typeof e & { open?: number }).open = openOf.get(`${e.type}|${e.no}`);
       const dr = n2(R.reduce((a, e) => a.plus(e.dr), money(0))), cr = n2(R.reduce((a, e) => a.plus(e.cr), money(0)));
       // overdue: unpaid credit invoices past their due date
       const t = todayIst();
