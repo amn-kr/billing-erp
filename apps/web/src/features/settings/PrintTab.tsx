@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../lib/brand';
 /**
  * Settings › Print & invoice (Regular printer; Thermal shows "Coming soon").
  * Choices save on their own into the shop settings (data.print) and drive the one
@@ -134,7 +135,7 @@ export function PrintCards() {
       <section className="card" id="cPrLayout">
         <H first t="Layout" d="The design of your printed invoice." />
         <div className="two" role="radiogroup" aria-label="Invoice layout">
-          {([['classic', 'Classic boxed', 'Everything in one box with grid lines, like your sample bill. Items get the most space.'], ['simple', 'Simple', 'Clean lines, like the invoice you print today.']] as const).map(([k, t, d]) => (
+          {([['classic', 'Classic boxed', 'Everything in one box with grid lines, like your sample bill. Items get the most space.'], ['simple', 'Simple', 'Clean lines, like the invoice you print today.'], ['tally', 'Tally', 'The Tally Tax Invoice: Ship to and Bill to, order and dispatch boxes, HSN tax table. Long bills repeat the header on every page.']] as const).map(([k, t, d]) => (
             <button className="po" type="button" role="radio" aria-checked={o.theme === k} key={k} onClick={() => set({ theme: k })}><span><b>{t}{k === 'classic' && <span className="rec g">Default</span>}</b><small>{d}</small></span></button>
           ))}
         </div>
@@ -211,6 +212,7 @@ export function PrintCards() {
         </div>
         <div className="sub">
           <label className="fl" htmlFor="pTerms">Terms and conditions<textarea className="fi ta" id="pTerms" rows={4} placeholder="e.g. Goods once sold will not be taken back." value={o.terms} onChange={(e) => set({ terms: e.target.value })} /></label>
+          {o.theme === 'tally' ? <label className="fl" htmlFor="pDecl">Declaration (Tally layout)<textarea className="fi ta" id="pDecl" rows={3} placeholder="Leave empty to print no Declaration" value={o.declaration} onChange={(e) => set({ declaration: e.target.value })} /></label> : null}
           <div className="two"><label className="fl" htmlFor="pSign">Signature text<input className="fi" id="pSign" value={o.sign} placeholder="Authorized Signatory" autoComplete="off" onChange={(e) => set({ sign: e.target.value })} /></label><span></span></div>
         </div>
         <H t="Copies" d="Each copy prints on its own page with its label at the top." />
@@ -218,6 +220,14 @@ export function PrintCards() {
           <Opt id="pOrig" on={o.copies.orig} t="Original for recipient" d="For the customer." ch={(v) => set({ copies: { ...o.copies, orig: v } })} />
           <Opt id="pDup" on={o.copies.dup} t="Duplicate for transporter" d="Travels with the goods." ch={(v) => set({ copies: { ...o.copies, dup: v } })} />
           <Opt id="pTrip" on={o.copies.trip} t="Triplicate for supplier" d="Kept in your file." ch={(v) => set({ copies: { ...o.copies, trip: v } })} />
+        </div>
+      </section>
+      <section className="card" id="cPrStmt">
+        <H first t="Party statement" d="How the Party Statement shows and prints. You can also switch on the statement itself." />
+        <div className="two" role="radiogroup" aria-label="Party statement mode">
+          {([['app', APP_NAME, 'Type, details and the balance after every entry, with overdue amount.'], ['accounting', 'Accounting', 'The Tally ledger: Particulars, Vch Type, Vch No., Debit and Credit, closing balance.']] as const).map(([k, t, d]) => (
+            <button className="po" type="button" role="radio" aria-checked={o.stmt === k} key={k} id={`pStmt_${k}`} onClick={() => set({ stmt: k })}><span><b>{t}{k === 'app' && <span className="rec g">Default</span>}</b><small>{d}</small></span></button>
+          ))}
         </div>
       </section>
       <ColsDialog />

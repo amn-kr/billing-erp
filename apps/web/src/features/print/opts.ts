@@ -41,8 +41,11 @@ export const BOT = { bank: ['Bank details & UPI QR', 'Your UPI ID and a QR to pa
 export type Top = keyof typeof TOP;
 export type Bot = keyof typeof BOT;
 
+/** Tally layout: the Declaration's default words */
+export const DECLARATION = 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.';
+
 export const PRINT_DEF = {
-  theme: 'classic' as 'classic' | 'simple', color: '#6b7280',
+  theme: 'classic' as 'classic' | 'simple' | 'tally', color: '#6b7280',
   showName: true, showAddr: true, showEmail: true, showPhone: true, firm: '',
   paper: 'A4' as keyof typeof PAPER, landscape: false, nameSize: 'm' as keyof typeof NAME_PX, textSize: 'm' as keyof typeof TEXT_PX,
   cols: COLS0, names: NAMES0, bos: false,
@@ -51,6 +54,10 @@ export const PRINT_DEF = {
   totalQty: true, received: true, balance: true, partyBal: false, taxTable: true, saved: false, words: true, grouping: true,
   description: true, terms: '', sign: 'Authorized Signatory', payMode: true,
   copies: { orig: true, dup: false, trip: false },
+  /** Tally layout: the Declaration box above the signature */
+  declaration: DECLARATION,
+  /** Party Statement: the app's own view (running balance) or Accounting (Tally ledger: Particulars, Vch Type, Debit / Credit) */
+  stmt: 'app' as 'app' | 'accounting',
 };
 export type PrintOpts = typeof PRINT_DEF;
 

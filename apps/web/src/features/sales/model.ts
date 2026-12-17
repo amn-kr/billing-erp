@@ -23,7 +23,7 @@ export interface SaleLine {
 
 export interface SaleDoc {
   id: string; kind: 'invoice' | 'quotation' | 'challan' | 'credit_note'; number: string; date: string; dueDate: string | null; mode: 'credit' | 'cash'; status: string;
-  party: { id: string; name: string; phone: string; gstin: string; city: string; state: string; gstType: string } | null;
+  party: { id: string; name: string; phone: string; gstin: string; city: string; address?: string; pin?: string; shipping?: string; state: string; gstType: string } | null;
   partyName: string; cashName: string; cashPhone: string; billName: string; taxMode: 'gst' | 'bos' | 'none'; chargeGst: boolean; pricesInclTax: boolean; placeOfSupply: string; roundOff: boolean;
   billDiscPct: string | null; billDiscAmt: string | null; transport: string; labour: string; bankCharge: string; tcsRate: string | null;
   itemsTotal: string; billDiscount: string; taxable: string; tax: string; cgst: string; sgst: string; igst: string; tcs: string; roundAmount: string; total: string; words: string;

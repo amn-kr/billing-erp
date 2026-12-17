@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../lib/brand';
 /** Party reports (prototype RPT.pstmt / ppl / allp / pitem / spp / spg): same markup, wording and maths. */
 import { isAgentGroup } from '@billing/shared';
 import { useItemFields } from '../../lib/features';
@@ -18,10 +19,13 @@ import { choosePer, dmyOf, range, type PeriodState } from './periods';
 import { ListToggle, PeriodFields, RpShell, Sel, type RpDef } from './Shell';
 import type { RpProps } from './ReportsPage';
 import { saveFile, xlsxBlob } from '../../lib/files';
+import { usePrintOpts } from '../print/opts';
+import { dMon } from '../print/Tally';
+import { ledger, payStatus, stSummary, txnType, type Ledger } from './ledger';
 import { ui } from '../../styles/uiSize';
 
-export interface RParty { id: string; name: string; kind: string; group: string; phone: string; city: string; gstin: string; limit: number | null; sup: boolean; type: string; entries: number; sales: boolean }
-interface StRow { date: string; no: string; type: string; kind: string; info: string; dr: number; cr: number; run: number; ref?: string; lines: { name: string; qty: number; unit: string; rate: number; amt: number }[] }
+export interface RParty { id: string; name: string; kind: string; group: string; phone: string; city: string; address?: string; pin?: string; gstin: string; limit: number | null; sup: boolean; type: string; entries: number; sales: boolean }
+interface StRow { date: string; no: string; type: string; kind: string; info: string; dr: number; cr: number; run: number; ref?: string; mode?: string; lines: { name: string; qty: number; unit: string; rate: number; amt: number }[] }
 interface Statement { party: RParty; from: string; to: string; open: number; rows: StRow[]; dr: number; cr: number; close: number; overdue: number }
 interface Act { id: string; name: string; group: string; groupName: string; type: string; sup: boolean; sn: number; sale: number; sr: number; pn: number; pur: number; pr: number; tv: number; cost: number; comm: number }
 interface AllP extends Omit<RParty, 'entries' | 'sales'> { balance: number; last: string }
@@ -36,7 +40,7 @@ const useParties = () => useQuery({ queryKey: ['reports', 'parties'], queryFn: (
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 /* the report filters are remembered while the app is open, as in the prototype (PSV / RPF) */
-const PSV: { pid: string | null; p: PeriodState; detail: boolean } = { pid: null, p: choosePer('fy'), detail: false };
+const PSV: { pid: string | null; p: PeriodState; detail: boolean; mode: 'app' | 'accounting' | null } = { pid: null, p: choosePer('fy'), detail: false, mode: null };
 const RPF = { pplGrp: 'all', apType: 'all', apGrp: 'all', apBal: 'all', piParty: null as string | null, spType: 'all' };
 function useRpf<K extends keyof typeof RPF>(k: K): [(typeof RPF)[K], (v: (typeof RPF)[K]) => void] {
   const [v, setV] = useState(RPF[k]);
@@ -59,6 +63,11 @@ function PStmt({ onToggle }: RpProps) {
   const [p, setPs] = useState(PSV.p);
   const [detail, setDetail] = useState(PSV.detail);
   const [printing, setPrinting] = useState(false);
+  // the app's own view or Accounting (Tally ledger): Settings › Print & invoice chooses, the switch here changes it while the app is open
+  const stmtDef = usePrintOpts().stmt;
+  const [modeS, setModeS] = useState(PSV.mode);
+  const acc = (modeS ?? stmtDef) === 'accounting';
+  const setMode = (v: 'app' | 'accounting') => { PSV.mode = v; setModeS(v); };
   const all = (parties.data ?? []).slice().sort(byName);
   const pid = pidS && all.some((x) => x.id === pidS) ? pidS : (all.find((x) => !x.sup && x.entries) ?? all[0])?.id ?? null;
   const st = useQuery({ queryKey: ['reports', 'statement', pid, qs(p)], queryFn: () => api<Statement>(`/reports/statement/${pid}?${qs(p)}`), enabled: !!pid });
@@ -79,13 +88,33 @@ function PStmt({ onToggle }: RpProps) {
     else if (r.type === 'Payment-In') nav('/payments-received', { state: { view: r.no } });
     else if (r.type === 'Credit note') nav('/credit-notes', { state: { view: r.no } });
   };
+  const L = ledger(D.open, D.rows, D.from);
+  const lspan = `${D.from <= '2000-01-01' ? 'Start' : dMon(D.from)} to ${D.to >= '2099-12-31' ? 'Today' : dMon(D.to)}`;
   const xls = async () => {
+    if (acc) {
+      const rows: (string | number)[][] = [[bzName(biz)], [`${P.name} · Ledger Account · ${lspan}`], [], ['Date', 'Dr/Cr', 'Particulars', 'Vch Type', 'Vch No.', 'Debit', 'Credit']];
+      L.rows.forEach((r) => rows.push([dMon(r.date), r.dc, r.part, r.vch, r.no, r.dr || '', r.cr || '']));
+      rows.push(['', '', '', '', '', L.dr, L.cr]);
+      if (L.close.dc) rows.push(['', L.close.dc, 'Closing Balance', '', '', L.close.col === 'dr' ? L.close.amt : '', L.close.col === 'cr' ? L.close.amt : '']);
+      rows.push(['', '', '', '', '', L.total, L.total]);
+      saveFile(`Ledger-${P.name.replace(/[^\w]+/g, '-')}.xlsx`, await xlsxBlob([{ name: 'Ledger', rows, widths: [13, 6, 22, 14, 16, 14, 14], freeze: 4, styles: { 0: 3, 3: 1, [rows.length - 1]: 1 }, money: [5, 6] }]));
+      return;
+    }
     const rows: (string | number)[][] = [[bzName(biz)], [`Party statement · ${title}`], [], ['Date', 'Type', 'Txn no.', 'Details', 'Debit', 'Credit', 'Balance', 'Dr/Cr'], ['', 'Opening balance', '', '', '', '', Math.abs(D.open), D.open > 0 ? 'Dr' : D.open < 0 ? 'Cr' : '']];
     D.rows.forEach((e) => rows.push([dmy(e.date), e.kind, e.no === '—' ? '' : e.no, e.info || '', e.dr || '', e.cr || '', Math.abs(e.run), e.run > 0 ? 'Dr' : e.run < 0 ? 'Cr' : '']));
     rows.push([]); rows.push(['', 'Total', '', '', D.dr, D.cr, Math.abs(D.close), D.close > 0 ? 'Dr' : D.close < 0 ? 'Cr' : '']);
     saveFile(`Statement-${P.name.replace(/[^\w]+/g, '-')}.xlsx`, await xlsxBlob([{ name: 'Statement', rows, widths: [12, 18, 14, 34, 14, 14, 14, 6], freeze: 4, styles: { 0: 3, 3: 1, [rows.length - 1]: 1 }, money: [4, 5, 6] }]));
   };
   const pdf = async () => {
+    if (acc) {
+      const o: RpDef = { title: 'Ledger Account', group: '', sub: P.name, cols: [{ h: 'Date', w: 12 }, { h: '', w: 5 }, { h: 'Particulars', w: 20 }, { h: 'Vch Type', w: 13 }, { h: 'Vch No.', w: 15 }, { h: 'Debit', n: true }, { h: 'Credit', n: true }],
+        rows: [...L.rows.map((r) => ({ c: [dMon(r.date), r.dc, r.part, r.vch, r.no, r.dr ? inr2f(r.dr) : '', r.cr ? inr2f(r.cr) : ''] })), { c: ['', '', '', '', '', inr2f(L.dr), inr2f(L.cr)] },
+          ...(L.close.dc ? [{ c: ['', L.close.dc, 'Closing Balance', '', '', L.close.col === 'dr' ? inr2f(L.close.amt) : '', L.close.col === 'cr' ? inr2f(L.close.amt) : ''] }] : [])],
+        foot: ['', '', 'Total', '', '', inr2f(L.total), inr2f(L.total)] };
+      const { rpPdf } = await import('./Shell');
+      await rpPdf({ ...o }, p, biz);
+      return;
+    }
     const o: RpDef = { title: 'Party statement', group: '', sub: P.name, cols: [{ h: 'Date', w: 12 }, { h: 'Type', w: 22 }, { h: 'No.', w: 16 }, { h: 'Debit', n: true }, { h: 'Credit', n: true }, { h: 'Balance', n: true }],
       rows: [{ c: ['', 'Opening balance', '', '', '', psBalT(D.open)] }, ...D.rows.map((e) => ({ c: [dmy(e.date), e.kind, e.no === '—' ? '' : e.no, e.dr ? inr2f(e.dr) : '', e.cr ? inr2f(e.cr) : '', psBalT(e.run)] }))], foot: ['', 'Total', '', inr2f(D.dr), inr2f(D.cr), psBalT(D.close)] };
     const { rpPdf } = await import('./Shell');
@@ -103,10 +132,13 @@ function PStmt({ onToggle }: RpProps) {
         <div className="psa"><button className="btn sm" id="psWa" onClick={wa}><Icon name="chat" />WhatsApp</button><button className="btn sm" id="psPrint" onClick={() => setPrinting(true)}><Icon name="doc" />Print</button><button className="btn sm" id="psPdf" onClick={() => void pdf()}>PDF</button><button className="btn sm" id="psXls" onClick={() => void xls()}>Excel</button></div></div>
       <div className="psf"><label className="fl" htmlFor="psParty">Party<select className="fi" id="psParty" value={pid} onChange={(e) => { PSV.pid = e.target.value; setPid(e.target.value); }}>{grp('Customers', all.filter((x) => !x.sup && !isAgentGroup(x.group)))}{grp('Agents', all.filter((x) => isAgentGroup(x.group)))}{grp('Suppliers', all.filter((x) => x.sup))}</select></label>
         <PeriodFields p={p} set={setP} ids={['psPer', 'psFrom', 'psTo']} />
-        <label className="cb2 psdet"><input type="checkbox" id="psDet" checked={detail} onChange={(e) => { PSV.detail = e.target.checked; setDetail(e.target.checked); }} /> Show items</label></div>
+        {acc ? null : <label className="cb2 psdet"><input type="checkbox" id="psDet" checked={detail} onChange={(e) => { PSV.detail = e.target.checked; setDetail(e.target.checked); }} /> Show items</label>}</div>
+      <div className="psview" role="radiogroup" aria-label="Statement view" style={{ display: 'flex', alignItems: 'center', gap: ui.sp(16), margin: ui.sp('-4px 0 12px') }}><span className="mu">View :</span>
+        {([['app', APP_NAME], ['accounting', 'Accounting']] as const).map(([k, t]) => <label className="cb2" key={k}><input type="radio" name="psView" id={`psMode_${k}`} checked={acc === (k === 'accounting')} onChange={() => setMode(k)} /> {t}</label>)}</div>
       <div className="pscard"><div className="psid"><span className="psav">{P.name.trim().charAt(0).toUpperCase()}</span><div><b>{P.name}</b><small>{[P.phone && '+91 ' + P.phone, P.city, P.group, P.gstin && 'GSTIN ' + P.gstin].filter(Boolean).join(' · ')}</small></div></div>
-        <div className="psk"><div><small>Opening balance</small><b>{psBal(D.open)}</b></div><div><small>{sup ? 'Payments & returns' : 'Bills & charges'} <span className="mu">(Dr)</span></small><b>{inr2f(D.dr)}</b></div><div><small>{sup ? 'Bills' : 'Payments & returns'} <span className="mu">(Cr)</span></small><b>{inr2f(D.cr)}</b></div>
-          <div className={`pscl ${D.close > 0 && !sup ? 'neg' : D.close < 0 && sup ? 'neg' : 'pos'}`}><small>Closing balance · {psWord(D.close, sup)}</small><b>{psBal(D.close)}</b>{D.overdue > 0 ? <em>{inr2f(D.overdue)} overdue</em> : null}</div></div></div>
+        {acc ? null : <div className="psk"><div><small>Opening balance</small><b>{psBal(D.open)}</b></div><div><small>{sup ? 'Payments & returns' : 'Bills & charges'} <span className="mu">(Dr)</span></small><b>{inr2f(D.dr)}</b></div><div><small>{sup ? 'Bills' : 'Payments & returns'} <span className="mu">(Cr)</span></small><b>{inr2f(D.cr)}</b></div>
+          <div className={`pscl ${D.close > 0 && !sup ? 'neg' : D.close < 0 && sup ? 'neg' : 'pos'}`}><small>Closing balance · {psWord(D.close, sup)}</small><b>{psBal(D.close)}</b>{D.overdue > 0 ? <em>{inr2f(D.overdue)} overdue</em> : null}</div></div>}</div>
+      {acc ? <AccTable D={D} clk={clk} open={open} /> : <>
       <div className="tw pst"><table className="ptt2"><thead><tr><th>Date</th><th>Type</th><th>Txn no.</th><th>Details</th><th className="n">Debit</th><th className="n">Credit</th><th className="n">Balance</th></tr></thead><tbody>
         <tr className="psop"><td>{dmyOf(D.from).replace('01/01/2000', '—')}</td><td colSpan={5}><b>Opening balance</b></td><td className="n"><b>{psBal(D.open)}</b></td></tr>
         {D.rows.length ? D.rows.map((e, i) => {
@@ -117,37 +149,86 @@ function PStmt({ onToggle }: RpProps) {
           ];
         }) : <tr><td colSpan={7} className="ptempty">No transactions in this period.</td></tr>}
       </tbody><tfoot><tr><td colSpan={4}><b>Total</b> <span className="mu">· {D.rows.length} transaction{D.rows.length === 1 ? '' : 's'}</span></td><td className="n"><b>{inr2f(D.dr)}</b></td><td className="n"><b>{inr2f(D.cr)}</b></td><td className="n"><b>{psBal(D.close)}</b></td></tr></tfoot></table></div>
-      <p className="hint" style={{ margin: ui.sp('10px 0 0') }}>Dr = {sup ? 'you paid or returned' : 'bills and charges'} · Cr = {sup ? 'their bills' : 'payments and returns'}. Click a bill, receipt or credit note to open it.</p>
-      {printing ? <StPrint D={D} onClose={() => setPrinting(false)} /> : null}
+      <p className="hint" style={{ margin: ui.sp('10px 0 0') }}>Dr = {sup ? 'you paid or returned' : 'bills and charges'} · Cr = {sup ? 'their bills' : 'payments and returns'}. Click a bill, receipt or credit note to open it.</p></>}
+      {printing ? <StPrint D={D} L={acc ? L : null} span={lspan} onClose={() => setPrinting(false)} /> : null}
     </>
   );
 }
 
-/** Print view of a statement (prototype psPrint). */
-function StPrint({ D, onClose }: { D: Statement; onClose: () => void }) {
+/** Accounting view on screen (owner's sample, 17 Dec 2026): payment type and status, running balance, a Print button per bill, and the summary under it. */
+function AccTable({ D, clk, open }: { D: Statement; clk: (t: string) => boolean; open: (r: StRow) => void }) {
+  const amt = (v: number) => (v ? inr2f(v) : '');
+  const S = stSummary(D.rows);
+  const sup = D.party.sup;
+  type R = StRow & { open?: number };
+  return (
+    <><div className="tw pst"><table className="ptt2 psacc"><thead><tr><th>Date</th><th>Txn Type</th><th>Ref No.</th><th>Payment Type</th><th>Payment Status</th><th className="n">Debit</th><th className="n">Credit</th><th className="n">Running Balance</th><th aria-label="Print"></th></tr></thead><tbody>
+      {D.open ? <tr className="psop"><td>{dmyOf(D.from).replace('01/01/2000', '—')}</td><td><b>{txnType('Opening balance', D.open > 0 ? 1 : 0)}</b></td><td></td><td></td><td></td><td className="n">{amt(D.open > 0 ? D.open : 0)}</td><td className="n">{amt(D.open < 0 ? -D.open : 0)}</td><td className="n"><b>{psBal(D.open)}</b></td><td></td></tr> : null}
+      {D.rows.length ? (D.rows as R[]).map((e, i) => {
+        const cx = e.type === 'Sale' && !e.dr && !e.cr;
+        const st = payStatus(e.type, e.dr || e.cr, e.open, cx);
+        return <tr className={clk(e.type) ? 'psclk' : ''} data-pst={e.type} data-psno={e.no} tabIndex={0} key={i} onClick={() => open(e)} onKeyDown={(ev) => { if (ev.key === 'Enter') open(e); }}>
+          <td>{dmy(e.date)}</td><td>{txnType(e.type, e.dr, cx)}</td><td className="mono">{e.no === '—' ? '' : e.no}</td><td>{e.mode ?? ''}</td><td>{st.t ? <span className={`stt ${st.c}`}>{st.t}</span> : null}</td>
+          <td className="n">{amt(e.dr)}</td><td className="n">{amt(e.cr)}</td><td className="n"><b>{psBal(e.run)}</b></td>
+          <td>{clk(e.type) ? <button type="button" className="ib" aria-label={`Open ${e.no} to print`} title="Open to print or share" onClick={(ev) => { ev.stopPropagation(); open(e); }}><RawIcon d={PRINT} /></button> : null}</td></tr>;
+      }) : <tr><td colSpan={9} className="ptempty">No transactions in this period.</td></tr>}
+    </tbody><tfoot><tr><td></td><td colSpan={4}><b>Total</b></td><td className="n"><b>{inr2f(D.dr + (D.open > 0 ? D.open : 0))}</b></td><td className="n"><b>{inr2f(D.cr + (D.open < 0 ? -D.open : 0))}</b></td><td className="n"><b>{psBal(D.close)}</b></td><td></td></tr></tfoot></table></div>
+    <div className="pscard" id="psSum" style={{ marginTop: ui.sp(14) }}><div className="psid"><div><b>Party Statement Summary</b><small>{rangeTxt2(D)}</small></div></div>
+      <div className="psk" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}><div><small>Total Sale <span className="mu">(Sale − Sale Return)</span></small><b>{inr2f(S.sale)}</b></div><div><small>Total Purchase <span className="mu">(Purchase − Purchase Return)</span></small><b>{inr2f(S.purchase)}</b></div>
+        <div><small>Total Money-In</small><b>{inr2f(S.moneyIn)}</b></div><div><small>Total Money-Out</small><b>{inr2f(S.moneyOut)}</b></div>
+        <div className={`pscl ${D.close > 0 && !sup ? 'neg' : D.close < 0 && sup ? 'neg' : 'pos'}`}><small>{D.close >= 0 ? 'Total Receivable' : 'Total Payable'}</small><b>{inr2f(Math.abs(D.close))}</b></div></div></div>
+    <p className="hint" style={{ margin: ui.sp('10px 0 0') }}>Payment Status shows what is still unpaid on a bill, or unused of a payment or note. Print opens the bill, receipt or credit note to print or share.</p></>
+  );
+}
+const rangeTxt2 = (D: Statement) => `${dmyOf(D.from).replace('01/01/2000', 'Start')} to ${dmyOf(D.to).replace('31/12/2099', 'Today')}`;
+
+/** Accounting mode, printed: the Tally ledger page (owner, 17 Dec 2026). */
+function LedgerPaper({ D, L, span }: { D: Statement; L: Ledger; span: string }) {
+  const biz = useBiz().data;
+  const P = D.party;
+  const amt = (v: number) => (v ? inr2f(v) : '');
+  const own = [biz?.address, [biz?.city, biz?.pin].filter(Boolean).join(', ')].filter(Boolean) as string[];
+  const their = [...(P.address ?? '').split('\n'), [P.city, P.pin].filter(Boolean).join(', ')].map((x) => x.trim()).filter(Boolean);
+  return (
+    <div className="tlg">
+      <div className="tlgh"><b>{bzName(biz)}</b>{own.map((x, i) => <small key={i} className={i === own.length - 1 ? 'u' : undefined}>{x}</small>)}</div>
+      <div className="tlgh tlgp"><b>{P.name}</b><small>Ledger Account</small>{their.map((x, i) => <small key={i}>{x}</small>)}</div>
+      <div className="tlgper">{span}</div>
+      <table className="tlgt"><thead><tr><th>Date</th><th></th><th className="b">Particulars</th><th>Vch Type</th><th className="n">Vch No.</th><th className="n b">Debit</th><th className="n b">Credit</th></tr></thead><tbody>
+        {L.rows.map((r, i) => <tr key={i}><td>{dMon(r.date)}</td><td className="dc">{r.dc}</td><td className="pa">{r.part}</td><td className="vt">{r.vch}</td><td className="n">{r.no}</td><td className="n">{amt(r.dr)}</td><td className="n">{amt(r.cr)}</td></tr>)}
+        <tr className="sub"><td colSpan={5}></td><td className="n s">{inr2f(L.dr)}</td><td className="n s">{inr2f(L.cr)}</td></tr>
+        {L.close.dc ? <tr className="cl"><td></td><td className="dc">{L.close.dc}</td><td className="pa" colSpan={3}>Closing Balance</td><td className="n">{L.close.col === 'dr' ? inr2f(L.close.amt) : ''}</td><td className="n">{L.close.col === 'cr' ? inr2f(L.close.amt) : ''}</td></tr> : null}
+        <tr className="gt"><td colSpan={5}></td><td className="n s">{inr2f(L.total)}</td><td className="n s">{inr2f(L.total)}</td></tr>
+      </tbody></table>
+    </div>
+  );
+}
+
+/** Print view of a statement (prototype psPrint); Accounting mode prints the Tally ledger. */
+function StPrint({ D, L, span: lspan, onClose }: { D: Statement; L: Ledger | null; span: string; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const biz = useBiz().data;
   const gst = !!useSettings().data?.gstEnabled;
   useOpenFocus(true, ref);
   useEscape(true, onClose);
   const P = D.party, sup = P.sup;
-  usePrintSource(true, { el: () => document.getElementById('ipvSheet'), title: fileTitle('Party statement', P.name) });
+  usePrintSource(true, { el: () => document.getElementById('ipvSheet'), title: fileTitle(L ? 'Ledger account' : 'Party statement', P.name) });
   const span = `${dmyOf(D.from).replace('01/01/2000', 'Start')} to ${dmyOf(D.to).replace('31/12/2099', 'Today')}`;
   return (
     <div className="ov c" id="ipv" ref={ref} onClick={(e) => { if ((e.target as HTMLElement).id === 'ipv') onClose(); }}>
       <div className="mdl ipvm" role="dialog" aria-modal="true" aria-labelledby="ipvTitle">
-        <div className="ipvbar"><h3 id="ipvTitle" style={{ margin: 0, fontSize: ui.fs(16), flex: 1 }}>Party statement · {P.name}</h3>
+        <div className="ipvbar"><h3 id="ipvTitle" style={{ margin: 0, fontSize: ui.fs(16), flex: 1 }}>{L ? 'Ledger account' : 'Party statement'} · {P.name}</h3>
           <button className="btn sm" type="button" id="ipvLink" hidden style={{ display: 'none' }}><Icon name="phone" />Payment link</button>
           <a className="btn sm" id="ipvWa" href="#" target="_blank" rel="noopener" style={{ textDecoration: 'none', display: 'none' }}><svg className="i" viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: '<path d="M4 5h16v11H9l-5 4z"/>' }} />Share on WhatsApp</a>
           <button className="btn sm" type="button" id="ipvPrint" onClick={printNow}><RawIcon d={PRINT} />Print</button>
           <button className="btn p sm" type="button" id="ipvNew" style={{ display: 'none' }}><Icon name="plus" />New invoice</button>
           <button className="ib" type="button" id="ipvClose" aria-label="Close" onClick={onClose}><RawIcon d={X} /></button></div>
-        <div className="ivsheet" id="ipvSheet"><div className="dch"><div className="dchh"><div><b>{bzName(biz)}</b><small>{bzLine(biz)}</small>{gst && biz?.gstin ? <small>GSTIN {biz.gstin}</small> : null}</div><div className="dcht"><span>PARTY STATEMENT</span><small>{span}</small></div></div>
+        {L ? <div className="ivsheet" id="ipvSheet"><LedgerPaper D={D} L={L} span={lspan} /></div> : <div className="ivsheet" id="ipvSheet"><div className="dch"><div className="dchh"><div><b>{bzName(biz)}</b><small>{bzLine(biz)}</small>{gst && biz?.gstin ? <small>GSTIN {biz.gstin}</small> : null}</div><div className="dcht"><span>PARTY STATEMENT</span><small>{span}</small></div></div>
           <div className="dchp"><span>Statement of</span><b>{P.name}</b><small>{[P.phone && '+91 ' + P.phone, P.city, P.gstin && 'GSTIN ' + P.gstin].filter(Boolean).join(' · ')}</small></div>
           <table className="ivtab"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th className="n">Debit</th><th className="n">Credit</th><th className="n">Balance</th></tr></thead><tbody><tr><td></td><td colSpan={4}><b>Opening balance</b></td><td className="n">{psBal(D.open)}</td></tr>
             {D.rows.map((e, i) => <tr key={i}><td>{dmy(e.date)}</td><td>{e.kind}</td><td>{e.no === '—' ? '' : e.no}</td><td className="n">{e.dr ? inr2f(e.dr) : ''}</td><td className="n">{e.cr ? inr2f(e.cr) : ''}</td><td className="n">{psBal(e.run)}</td></tr>)}
             <tr className="dchtot"><td></td><td colSpan={2}>Total</td><td className="n">{inr2f(D.dr)}</td><td className="n">{inr2f(D.cr)}</td><td className="n">{psBal(D.close)}</td></tr></tbody></table>
-          <p className="ivdesc"><b>Closing balance: {inr2f(Math.abs(D.close))} {D.close > 0 ? 'Dr' : D.close < 0 ? 'Cr' : ''}</b> — {psWord(D.close, sup)}.</p></div></div>
+          <p className="ivdesc"><b>Closing balance: {inr2f(Math.abs(D.close))} {D.close > 0 ? 'Dr' : D.close < 0 ? 'Cr' : ''}</b> — {psWord(D.close, sup)}.</p></div></div>}
       </div>
     </div>
   );

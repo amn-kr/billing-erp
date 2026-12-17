@@ -34,6 +34,14 @@ describe('party reports', () => {
     expect(st.rows.map((r: { kind: string; no: string }) => `${r.kind} ${r.no}`)).toEqual([
       'Opening balance —', 'Sale INV-0101', 'Payment received PI-0620', 'Sale INV-0107', 'Payment received PI-0626', 'Sale (cancelled) INV-0104', 'Credit note CN-0001', 'Credit note CN-0002', 'Payment received PI-0625',
     ]);
+    // Accounting view: payment mode on receipts, what is still open on each bill (none on the cancelled one)
+    type Row = { type: string; kind: string; dr: number; cr: number; mode?: string; open?: number };
+    for (const r of st.rows as Row[]) {
+      if (r.type === 'Payment-In') expect(typeof r.mode, r.kind).toBe('string');
+      if (r.type === 'Sale' && r.dr) { expect(typeof r.open).toBe('number'); expect(r.open!).toBeLessThanOrEqual(r.dr); }
+      if (r.kind === 'Sale (cancelled)') expect(r.open).toBeUndefined();
+    }
+    expect(typeof st.party.address).toBe('string');
     // this month: opening carried forward
     const oct = (await http().get(`/api/reports/statement/${mehta.id}?from=2026-10-01&to=2026-10-31`).set(auth(o)).expect(200)).body;
     expect(oct).toMatchObject({ open: 27348, dr: 0, cr: 5598.6, close: 21749.4 });

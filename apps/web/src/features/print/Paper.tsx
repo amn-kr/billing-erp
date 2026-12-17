@@ -12,6 +12,7 @@ import { batchPrintLine, effectiveMrp, loosePrice, money, netLines, type BatchVi
 import { dmy, inr2f, timeIst } from '../../lib/format';
 import { qfmt } from '../items/ItemsPage';
 import type { SaleDoc } from '../sales/model';
+import { Tally } from './Tally';
 import { COLDEF, MARGIN_PX, NAME_PX, PAPER, TEXT_PX, type Bot, type ColKey, type PrintOpts, type Top } from './opts';
 
 export interface Biz { name: string; phone: string; address: string; city: string; pin: string; stateCode: string; gstin: string; email?: string }
@@ -20,7 +21,11 @@ export interface PLine { /** Settings › Items › Batch No.: printed under the
 export interface PDoc {
   kind: 'invoice' | 'quotation' | 'challan' | 'credit_note';
   number: string; date: string; dueDate: string | null; mode: 'credit' | 'cash'; taxMode: 'gst' | 'bos' | 'none'; placeOfSupply: string; cancelled: boolean;
-  party: { name: string; city: string; phone: string; gstin: string };
+  party: { name: string; city: string; phone: string; gstin: string; /** Tally layout: billing address line, PIN and state code */ address?: string; pin?: string; state?: string };
+  /** Tally layout: Consignee (Ship to). Missing: the same as Bill to. */
+  ship?: { name: string; address: string; gstin: string; state: string } | null;
+  /** Tally layout: the order and dispatch boxes (empty boxes still print, as in Tally) */
+  tl?: { challanNo: string; poNo: string; poDate: string; quote: string; ewb: string; transport: string; vehicle: string; deliveryDate: string; deliveryTerms: string };
   /** printed references (Challan no., PO, transport, …) */
   refs: [string, string][]; description: string; notes: string;
   lines: PLine[];
@@ -60,7 +65,9 @@ export function fromSale(v: SaleDoc, o: { batches?: boolean; mrp?: boolean; view
   return {
     mrpWord: o.view?.word('mrp', 'MRP'), hideCols: o.hideCols,
     kind: isDc ? 'challan' : v.kind, number: v.number, date: v.date, dueDate: v.dueDate, mode: v.mode, taxMode: v.taxMode, placeOfSupply: v.placeOfSupply, cancelled: v.cancelled,
-    party: { name: billTo ? v.billName : v.partyName, city: v.party?.city ?? '', phone: v.party?.phone || v.cashPhone, gstin: v.party?.gstin ?? '' },
+    party: { name: billTo ? v.billName : v.partyName, city: v.party?.city ?? '', phone: v.party?.phone || v.cashPhone, gstin: v.party?.gstin ?? '', address: v.party?.address ?? '', pin: v.party?.pin ?? '', state: v.party?.state ?? '' },
+    ship: shipOf(v, billTo ? v.billName : v.partyName),
+    tl: { challanNo: s('challanNo'), poNo: s('poNo'), poDate: s('poDate'), quote: qs.map((q) => q.no).join(', '), ewb: g ? s('ewb') : '', transport: s('transport'), vehicle: s('vehicle'), deliveryDate: s('deliveryDate'), deliveryTerms: s('deliveryTerms') },
     refs, description: s('description'), notes: v.notes,
     hideNo: o.txn?.showNo === false, time: o.txn?.time && v.savedAt && !v.legacy ? timeIst(v.savedAt) : '',
     lines: v.lines.map((l) => {
@@ -75,6 +82,14 @@ export function fromSale(v: SaleDoc, o: { batches?: boolean; mrp?: boolean; view
       ? { no: `DC-${v.number.replace(/^\D+/, '')}`, sub: [`DC-${v.number.replace(/^\D+/, '')} · ${dmy(v.date)}`, `Against invoice ${v.number}`], transport: '' }
       : { no: v.number, sub: [`${v.number} · ${dmy(v.date)}`, ...(s('invoiceNo') ? [`Billed in ${s('invoiceNo')}`] : [])], transport: s('transport') || s('vehicle') ? `Transport: ${[s('transport'), s('vehicle')].filter(Boolean).join(' · ')}` : '' }) : undefined,
   };
+}
+
+/** Consignee (Ship to): this bill's own Ship to, else the party's shipping address, else none (same as Bill to). */
+function shipOf(v: SaleDoc, name: string): PDoc['ship'] {
+  const x = (v.extra as { shipTo?: { name?: string; address?: string; gstin?: string; state?: string } }).shipTo;
+  if (x && (x.name || x.address || x.gstin)) return { name: x.name || name, address: x.address ?? '', gstin: x.gstin ?? '', state: x.state || v.party?.state || '' };
+  if (v.party?.shipping) return { name, address: v.party.shipping, gstin: v.party.gstin, state: v.party.state };
+  return null;
 }
 
 /** Taxable value and tax by GST rate, after the bill discount, so the table adds up to the bill's own tax. */
@@ -142,6 +157,10 @@ export function Paper({ d, o, biz, states, copy }: { d: PDoc; o: PrintOpts; biz?
   const [pw, ph] = o.landscape ? [PAPER[o.paper][1], PAPER[o.paper][0]] : PAPER[o.paper];
   const phmm = `${(o.landscape ? PAPER_MM[o.paper][0] : PAPER_MM[o.paper][1]) - 1}mm`;
   const c = copy ?? copiesOf(o)[0] ?? '';
+  if (o.theme === 'tally') {
+    const style = { '--ivc': o.color, '--ivfs': `${TEXT_PX[o.textSize]}px`, '--ivcn': `${NAME_PX[o.nameSize]}px`, '--phmm': phmm } as CSSProperties;
+    return <Tally d={d} o={o} biz={biz} states={states} copy={c} style={style} w={pw} h={ph} pad={MARGIN_PX[o.margin]} />;
+  }
   if (o.theme === 'simple') {
     // the prototype's sizes; it flows with its content and takes the width of its window
     const style = { '--ivc': o.color, '--ivfs': `${SIMPLE_TEXT[o.textSize]}px`, '--ivcn': `${SIMPLE_NAME[o.nameSize]}px`, '--pm': `${MARGIN_PX[o.margin]}px`, '--phmm': phmm } as CSSProperties;
