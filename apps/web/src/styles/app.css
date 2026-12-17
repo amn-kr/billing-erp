@@ -1369,3 +1369,32 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px s
 .rpbar{display:inline-block;width:60px;height:6px;border-radius:99px;background:var(--sf2);margin-right:8px;vertical-align:middle;overflow:hidden}.rpbar i{display:block;height:100%;background:var(--ac);border-radius:99px}
 .rpw.rpfull{grid-template-columns:minmax(0,1fr)}.rpw.rpfull>.rpl{display:none}.rptg{flex:none;margin-top:4px}
 .rpt th,.rpt td{padding:9px 10px!important}.rpt td{font-size:13px}
+
+/* Home dashboard (owner, 17 Dec 2026: "Sample A"): three columns of cards under the tiles, theme colours only */
+#vDash .dg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
+#vDash .dg .w2{grid-column:span 2}
+#vDash .hd h3 .st{margin-left:6px;vertical-align:1px}
+#vDash .hd+.row{border-top:0;padding-top:0}
+.dkey{display:flex;gap:14px;font-size:12px;color:var(--t2)}.dkey i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}.dkey i.ly{background:color-mix(in srgb,var(--t2) 28%,transparent)}
+.dsum{display:flex;gap:24px;flex-wrap:wrap;margin-bottom:16px}.dsum small{display:block;color:var(--t2);font-size:12px}.dsum b{font-size:22px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.sch{display:flex;align-items:flex-end;gap:12px;height:210px;border-bottom:1px solid var(--bd);padding:0 4px}
+.sch>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%;min-width:0}
+.sch>div>span{font-size:11px;font-weight:700;white-space:nowrap}
+.sch .bp{display:flex;gap:3px;align-items:flex-end;width:100%;max-width:64px}
+.sch .bp i{flex:1;border-radius:6px 6px 2px 2px;background:color-mix(in srgb,var(--ac) 55%,transparent)}
+.sch .bp i.ly{background:color-mix(in srgb,var(--t2) 28%,transparent)}.sch .bp i.top{background:var(--ac)}
+.schx{display:flex;gap:12px;padding:6px 4px 0}.schx span{flex:1;text-align:center;font-size:11.5px;color:var(--t2);white-space:nowrap}
+.dnote{display:block;margin-top:10px;color:var(--t2);font-size:11.5px}
+.donut{width:124px;height:124px;border-radius:50%;display:grid;place-items:center;flex:none}
+.donut>div{width:86px;height:86px;border-radius:50%;background:var(--sf);display:grid;place-items:center;text-align:center}
+.donut b{display:block;font-size:16px;font-weight:800}.donut small{color:var(--t2);font-size:11.5px}
+.legend .dname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.legend .dp{width:30px;text-align:right;color:var(--t2);flex:none}
+#vDash #stockCat .flex{gap:16px;flex-wrap:nowrap}
+#vDash .row b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drk{width:20px;font-weight:800;color:var(--t2);flex:none}
+.dini{font-size:12px;font-weight:700}
+.dmix{display:flex;height:14px;border-radius:8px;overflow:hidden;gap:2px;margin-bottom:14px}
+.dtot{display:flex;justify-content:space-between;gap:10px;margin-top:14px;padding:10px 12px;border-radius:12px;background:var(--sf2);border:1px solid var(--bd);font-size:13px}.dtot span{color:var(--t2)}
+.dnone{font-size:13px;margin:0}
+@media (max-width:1400px){#vDash .dg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){#vDash .dg{grid-template-columns:minmax(0,1fr)}#vDash .dg .w2{grid-column:auto}.sch{gap:6px}.schx{gap:6px}}

@@ -1,30 +1,30 @@
 /**
- * Home (#vDash, prototype homeLive / bkDash / exDash): the greeting and hero actions, seven
- * tiles, recent invoices, receivables by age, top selling items, quick actions, cash & bank,
- * this month's GST and low stock. Every figure comes from the books; markup as the prototype.
+ * Home (#vDash): the business at a glance, laid out as the owner's chosen "Sample A" (17 Dec 2026): greeting
+ * and hero actions, six tiles, sales this financial year by month against last year, stock value by category,
+ * low stock, highest dues, top parties by turnover, top selling items, cash & bank and "needs a look".
+ * Every figure comes from the books, with the same rules as before (prototype homeLive / bkDash / exDash);
+ * the new ones are plain sums of invoices, stock values and balances. Nothing here is a guess.
  */
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useFeature } from '../../lib/features';
 import { expirySummary, useExpiry } from '../reports/expiry';
 import { useNavigate, useOutletContext } from 'react-router-dom';
-import { can, gstChoices, gstDues, type MeResponse } from '@billing/shared';
+import { can, gstChoices, gstDues, sum, type MeResponse } from '@billing/shared';
 import { useSettings } from '../../lib/settings';
 import { api } from '../../lib/api';
 import { inr } from '../../lib/format';
 import { greeting, today } from '../../lib/time';
-import { useFitTables } from '../../lib/useFitTables';
 import { Icon } from '../../components/Icon';
 import type { IconName } from '../../components/icon-paths';
 import { soon } from '../shell/store';
-import { bkCol, bkMask, tint, useAccounts } from '../banking/model';
+import { tint, useAccounts } from '../banking/model';
 import { useExpenses } from '../expenses/ExpensesPage';
 import type { Item } from '../items/ItemsPage';
 import type { Party } from '../parties/PartiesPage';
 import type { SaleRow } from '../sales/model';
 import type { PurchaseRow } from '../purchases/model';
 import { dt } from '../reports/periods';
-import { ui } from '../../styles/uiSize';
 
 interface Home {
   today: number; todayBills: number; yesterday: number; gst: { out: number; inp: number }; top: [string, number][]; cashToday: number;
@@ -32,13 +32,19 @@ interface Home {
 }
 interface Chq { dir: 'in' | 'out'; status: string; amount: string }
 
-const STS: Record<string, string> = { Paid: 'g', 'Partly paid': 'b', Due: 'a', Overdue: 'r' };
 const pdi = (iso: string) => { const [y, m, d] = iso.split('-').map(Number) as [number, number, number]; return new Date(y, m - 1, d); };
 const days = (a: string, b: string) => Math.round((pdi(b).getTime() - pdi(a).getTime()) / 864e5);
-const hmLong = (iso: string) => { const d = pdi(iso); return d.getDate() + ' ' + d.toLocaleString('en-IN', { month: 'short' }) + ' ' + d.getFullYear(); };
-const hmL = (n: number) => (n >= 1e5 ? '₹' + (n / 1e5).toFixed(2) + 'L' : inr(n));
+const longDate = (iso: string) => pdi(iso).toLocaleDateString('en-IN', { weekday: 'long' }) + ', ' + pdi(iso).getDate() + ' ' + pdi(iso).toLocaleString('en-IN', { month: 'short' }) + ' ' + pdi(iso).getFullYear();
+const dm = (iso: string) => pdi(iso).getDate() + ' ' + pdi(iso).toLocaleString('en-IN', { month: 'short' });
+const hmL = (n: number) => (Math.abs(n) >= 1e5 ? '₹' + (n / 1e5).toFixed(2) + 'L' : inr(n));
+/** chart labels: 12.4L, 86K, 900 */
+const short = (n: number) => (n >= 1e5 ? (n / 1e5).toFixed(1) + 'L' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(Math.round(n)));
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const tot = (xs: (string | number)[]) => sum(xs).toNumber();
 const opt = <T,>(path: string, key: unknown[]) => ({ queryKey: key, queryFn: () => api<T>(path), retry: false });
+/** the theme's chart colours, in order */
+const PAL = ['--ac', '--green', '--amber', '--blue', '--pink', '--slate'];
+const MONTHS = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
 
 function Stat({ icon, color, label, value, em, emc, sub, cls = '', view, soonOf, onGo }: { icon: IconName; color: string; label: string; value: string; em: string; emc: string; sub: ReactNode; cls?: string; view?: string; soonOf?: string; onGo: () => void }) {
   return (
@@ -48,8 +54,15 @@ function Stat({ icon, color, label, value, em, emc, sub, cls = '', view, soonOf,
   );
 }
 
+function Look({ icon, color, title, sub, value, cls, view, onGo }: { icon: IconName; color: string; title: string; sub: string; value: string; cls?: string; view?: string; onGo: () => void }) {
+  return (
+    <a href="#" className={`row ${cls ?? ''}`} data-view={view} style={{ textDecoration: 'none', color: 'inherit' }} onClick={(e) => { e.preventDefault(); onGo(); }}>
+      <div className="ico" style={tint(color)}><Icon name={icon} /></div><div style={{ minWidth: 0 }}><b>{title}</b><small>{sub}</small></div><div className="v">{value}</div>
+    </a>
+  );
+}
+
 export function HomePage() {
-  useFitTables();
   const me = useOutletContext<MeResponse>();
   const nav = useNavigate();
   const first = (me.user.name || '').trim().split(/\s+/)[0];
@@ -68,7 +81,7 @@ export function HomePage() {
   const gstSet = useSettings().data?.data;
   const hero = (
     <div className="hero">
-      <div><h1>{greeting()}{first ? ', ' + first : ''}</h1></div>
+      <div><h1>{greeting()}{first ? ', ' + first : ''}</h1><p>{longDate(today())} · Here is how your business is doing</p></div>
       <div className="acts" id="heroActs">
         <button className="btn" data-soon="Purchases" onClick={() => nav(`/purchases/new?kind=bill&n=${Date.now()}`)}><Icon name="cart" />Add purchase</button>
         <button className="btn" data-soon="Payments" onClick={() => nav('/payments-received?party=')}><Icon name="dn" />Receive payment</button>
@@ -83,131 +96,150 @@ export function HomePage() {
   const S = (sales.data ?? []).filter((s) => !s.cancelled);
   // tiles
   const tv = H.today, yv = H.yesterday;
-  const C = parties.data!.filter((p) => p.kind !== 'supplier').map((p) => Number(p.balance)).filter((b) => b > 0), rec = C.reduce((a, b) => a + b, 0);
-  const od = S.filter((s) => Number(s.balance) > 0 && s.dueDate && s.dueDate < T).reduce((a, s) => a + Number(s.balance), 0);
-  const Sp = parties.data!.filter((p) => p.kind === 'supplier').map((p) => -Number(p.balance)).filter((b) => b > 0), pay = Sp.reduce((a, b) => a + b, 0);
-  const wk = (bills.data ?? []).filter((b) => !b.cancelled && Number(b.balance) > 0 && b.dueDate && days(T, b.dueDate) <= 7).reduce((a, b) => a + Number(b.balance), 0);
-  const A = accts.data ?? [], banks = A.filter((a) => a.kind === 'bank');
-  const cashTot = A.reduce((a, x) => a + Number(x.balance), 0), ct = H.cashToday;
+  const mSales = S.filter((s) => s.date >= D.mS && s.date <= D.mE), mv = tot(mSales.map((s) => s.total));
+  const lmv = tot(S.filter((s) => s.date >= D.lS && s.date <= D.lS.slice(0, 8) + T.slice(8)).map((s) => s.total));
+  const Cust = parties.data!.filter((p) => p.kind !== 'supplier' && Number(p.balance) > 0), rec = tot(Cust.map((p) => p.balance));
+  const od = tot(S.filter((s) => Number(s.balance) > 0 && s.dueDate && s.dueDate < T).map((s) => s.balance));
+  const Sp = parties.data!.filter((p) => p.kind === 'supplier' && Number(p.balance) < 0), pay = -tot(Sp.map((p) => p.balance));
+  const wkB = (bills.data ?? []).filter((b) => !b.cancelled && Number(b.balance) > 0 && b.dueDate && days(T, b.dueDate) <= 7), wk = tot(wkB.map((b) => b.balance));
+  const A = accts.data ?? [];
+  const cashTot = tot(A.map((x) => x.balance)), ct = H.cashToday;
   const net = Math.round((H.gst.out - H.gst.inp) * 100) / 100;
   const dues = gstDues(T, { composition: gstSet?.reg === 'composition', quarterly: gstChoices(gstSet).quarterly, state: me.business?.state ?? '' });
-  const lastDue = dues[dues.length - 1]!, nm = pdi(lastDue.date);
-  const M = (exps.data ?? []).filter((x) => x.date >= D.mS && x.date <= D.mE), xt = M.reduce((a, x) => a + Number(x.total), 0);
-  const byCat = new Map<string, number>();
-  M.forEach((x) => byCat.set(x.category, (byCat.get(x.category) ?? 0) + Number(x.total)));
-  const topCats = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0].toLowerCase()).join(', ');
-  const st = (items.data ?? []).filter((i) => i.kind === 'goods' && Number(i.minStock) > 0).map((i) => [i, Number(i.stock ?? 0)] as const);
+  const lastDue = dues[dues.length - 1]!;
+  const M = (exps.data ?? []).filter((x) => x.date >= D.mS && x.date <= D.mE), xt = tot(M.map((x) => x.total));
+  // stock
+  const goods = (items.data ?? []).filter((i) => i.kind === 'goods');
+  const stockVal = tot(goods.map((i) => i.value ?? 0));
+  const st = goods.filter((i) => Number(i.minStock) > 0).map((i) => [i, Number(i.stock ?? 0)] as const);
   const low = st.filter((x) => x[1] <= Number(x[0].minStock)), crit = low.filter((x) => x[1] <= 0);
-  // recent invoices
-  const R = H.recent.map((s) => {
-    const paid = Math.round((s.total - s.balance) * 100) / 100, late = s.balance > 0 && s.due && s.due < T ? days(s.due, T) : 0;
-    const status = s.balance <= 0 ? 'Paid' : paid > 0 ? 'Partly paid' : late ? 'Overdue' : 'Due';
-    return { ...s, paid, status, late: late ? plural(late, 'day late', 'days late') : '', mode: paid > 0 ? s.payMode : 'Credit' };
+  const LW = low.slice().sort((a, b) => a[1] / (Number(a[0].minStock) || 1) - b[1] / (Number(b[0].minStock) || 1)).slice(0, 5);
+  const byCat = new Map<string, (string | number)[]>();
+  goods.forEach((i) => { if (Number(i.value ?? 0) > 0) { const k = i.category || 'No category'; byCat.set(k, [...(byCat.get(k) ?? []), i.value ?? 0]); } });
+  let cats = [...byCat.entries()].map(([n, v]) => ({ n, v: tot(v) })).sort((a, b) => b.v - a.v);
+  if (cats.length > 6) cats = [...cats.slice(0, 5), { n: 'Others', v: tot(cats.slice(5).map((c) => c.v)) }];
+  let acc = 0;
+  const cone = cats.length && stockVal > 0 ? `conic-gradient(${cats.map((c, i) => { const a = acc; acc += (c.v / stockVal) * 100; return `var(${PAL[i]}) ${a.toFixed(2)}% ${acc.toFixed(2)}%`; }).join(',')})` : 'var(--bd)';
+  // sales this financial year by month, against the same months last year
+  const fy = Number(D.fyS.slice(0, 4)), nowM = (Number(T.slice(5, 7)) + 8) % 12;
+  const mIdx = (iso: string, y: number) => { const yy = Number(iso.slice(0, 4)), mm = Number(iso.slice(5, 7)); return (yy - y) * 12 + mm - 4; };
+  const cur = Array.from({ length: 12 }, () => [] as string[]), ly = Array.from({ length: 12 }, () => [] as string[]);
+  const lyT = String(fy - 1 + (Number(T.slice(5, 7)) >= 4 ? 0 : 1)) + T.slice(4);
+  S.forEach((s) => { const i = mIdx(s.date, fy), j = mIdx(s.date, fy - 1); if (i >= 0 && i <= nowM && s.date <= T) cur[i]!.push(s.total); else if (j >= 0 && j < 12) ly[j]!.push(s.total); });
+  const CV = cur.slice(0, nowM + 1).map(tot), LV = ly.slice(0, nowM + 1).map(tot), mx = Math.max(1, ...CV, ...LV);
+  const fyTot = tot(CV), lyTot = tot(S.filter((s) => s.date >= `${fy - 1}-04-01` && s.date <= lyT).map((s) => s.total));
+  const best = CV.reduce((b, v, i) => (v > CV[b]! ? i : b), 0);
+  const vsLy = lyTot > 0 ? ((fyTot - lyTot) / lyTot) * 100 : null;
+  // parties: highest dues (oldest unpaid bill) and top turnover this year
+  const unpaid = S.filter((s) => Number(s.balance) > 0 && s.party);
+  const DU = Cust.slice().sort((a, b) => Number(b.balance) - Number(a.balance)).slice(0, 5).map((p) => {
+    const U = unpaid.filter((s) => s.party!.id === p.id), old = U.reduce((o, s) => (s.date < o ? s.date : o), T);
+    const age = U.length ? days(old, T) : 0;
+    return { p, n: U.length, age, c: age > 60 ? 'var(--red)' : age > 30 ? 'var(--amber)' : 'var(--t2)' };
   });
-  // receivables by age
-  const ages = [0, 0, 0, 0];
-  S.filter((s) => Number(s.balance) > 0).forEach((s) => { const d = days(s.date, T); ages[d <= 30 ? 0 : d <= 60 ? 1 : d <= 90 ? 2 : 3]! += Number(s.balance); });
-  const seg: [number, string, string][] = [[ages[0]!, 'var(--green)', '0–30 days'], [ages[1]!, 'var(--amber)', '31–60 days'], [ages[2]!, 'var(--pink)', '61–90 days'], [ages[3]!, 'var(--red)', '90+ days']];
-  const size = 150, sw = 18, r = (size - sw) / 2, Cc = 2 * Math.PI * r, tot = ages.reduce((a, x) => a + x, 0);
-  let off = 0;
-  const arcs = tot ? seg.flatMap((x, i) => { if (!x[0]) return []; const l = (x[0] / tot) * Cc; const c = <circle key={i} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={x[1]} strokeWidth={sw} strokeDasharray={`${Math.max(0, l - 3)} ${Cc - l + 3}`} strokeDashoffset={-off} />; off += l; return [c]; }) : [];
-  const ageParties = new Set(S.filter((s) => Number(s.balance) > 0).map((s) => s.party?.id)).size;
+  const turn = new Map<string, { name: string; v: string[] }>();
+  S.filter((s) => s.party && s.date >= D.fyS && s.date <= T).forEach((s) => { const o = turn.get(s.party!.id) ?? { name: s.party!.name, v: [] }; o.v.push(s.total); turn.set(s.party!.id, o); });
+  const TO = [...turn.entries()].map(([id, o]) => ({ id, name: o.name, n: o.v.length, v: tot(o.v) })).sort((a, b) => b.v - a.v).slice(0, 5), tmx = TO[0]?.v || 1;
   const TP = H.top, tm = TP.length ? TP[0]![1] : 1;
-  const LW = low.slice().sort((a, b) => a[1] / (Number(a[0].minStock) || 1) - b[1] / (Number(b[0].minStock) || 1)).slice(0, 4);
+  // cash & bank, cheques
+  const pos = A.filter((a) => Number(a.balance) > 0), posT = tot(pos.map((a) => a.balance)) || 1;
   const pc = (chq.data ?? []).filter((c) => c.dir === 'in' && c.status === 'pending');
-  const dueLeft = (date: string) => Math.ceil((pdi(date).getTime() - pdi(T).getTime()) / 864e5);
-  const QA: [IconName, string, () => void][] = [
-    ['receipt', 'Sales invoice', () => nav(`/sales/new?n=${Date.now()}`)], ['cart', 'Purchase bill', () => nav(`/purchases/new?kind=bill&n=${Date.now()}`)], ['wallet', 'Expense', () => nav(`/expenses?new=${Date.now()}`)],
-    ['dn', 'Receive payment', () => nav('/payments-received?party=')], ['box', 'Add item', () => soon('Add item')], ['users', 'Add party', () => soon('Add party')],
-  ];
+  const ini = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
+  const odCount = S.filter((s) => Number(s.balance) > 0 && s.dueDate && s.dueDate < T).length;
 
   return (
     <section id="vDash">
       {hero}
       <div className="stats" id="stats">
-        <Stat icon="receipt" color="--ac" label="Today’s sales" value={inr(tv)} em={yv ? (tv >= yv ? '+' : '') + (((tv - yv) / yv) * 100).toFixed(1) + '%' : plural(H.todayBills, 'bill', 'bills')} emc={tv >= yv ? 'g' : 'r'} sub={yv ? ' vs yesterday' : ' today'} view="sales" onGo={() => nav('/sales')} />
-        <Stat icon="up" color="--blue" label="Receivables" value={inr(rec)} em={plural(C.length, 'party', 'parties')} emc="a" sub={od ? ` · ${inr(od)} overdue` : ' · nothing overdue'} view="parties" onGo={() => nav('/parties')} />
-        <Stat icon="dn" color="--violet" label="Payables" value={inr(pay)} em={plural(Sp.length, 'supplier', 'suppliers')} emc="b" sub={wk ? ` · ${inr(wk)} due this week` : ' · nothing due this week'} view="parties" onGo={() => nav('/parties')} />
-        <Stat icon="wallet" color="--green" label="Cash & bank" value={inr(cashTot)} em={(ct >= 0 ? '+' : '−') + inr(Math.abs(ct))} emc={ct >= 0 ? 'g' : 'r'} sub=" today" soonOf="Banking" onGo={() => nav('/bank-accounts')} />
-        <Stat icon="pct" color="--pink" label={'GST payable · ' + D.monName} value={inr(Math.max(0, net))} em={'Due ' + nm.getDate() + ' ' + nm.toLocaleString('en-IN', { month: 'short' })} emc="a" sub={net < 0 ? ` · ${inr(-net)} credit carried` : ' · ' + lastDue.form} cls="needs-gst" soonOf="GST" onGo={() => soon('GST')} />
-        <Stat icon="wallet" color="--pink" label={'Expenses · ' + D.monName} value={inr(xt)} em={plural(M.length, 'entry', 'entries')} emc="b" sub={topCats || 'nothing yet'} cls="no-gst" view="exp" onGo={() => nav('/expenses')} />
-        {expiry && expiry.expired + expiry.soon > 0 ? <Stat icon="alert" color="--red" label="Expiring stock" value={inr(Number(expiry.value))} em={plural(expiry.expired, 'batch', 'batches') + ' expired'} emc={expiry.expired ? 'r' : 'a'} sub={` · ${expiry.soon} within 90 days`} view="exp-stock" onGo={() => nav('/reports?r=expiry')} /> : null}
-        <Stat icon="alert" color="--red" label="Low stock" value={plural(low.length, 'item', 'items')} em={`${crit.length} out of stock`} emc={crit.length ? 'r' : 'g'} sub=" · at or below reorder level" view="items" onGo={() => nav('/items')} />
+        <Stat icon="receipt" color="--ac" label="Today’s sales" value={inr(tv)} em={yv ? (tv >= yv ? '▲ ' : '▼ ') + Math.abs(((tv - yv) / yv) * 100).toFixed(1) + '%' : plural(H.todayBills, 'bill', 'bills')} emc={tv >= yv ? 'g' : 'r'} sub={yv ? ' vs yesterday' : ' today'} view="sales" onGo={() => nav('/sales')} />
+        <Stat icon="cal" color="--ac2" label={'Sales · ' + D.monName} value={hmL(mv)} em={lmv ? (mv >= lmv ? '▲ ' : '▼ ') + Math.abs(((mv - lmv) / lmv) * 100).toFixed(1) + '%' : plural(mSales.length, 'bill', 'bills')} emc={mv >= lmv ? 'g' : 'r'} sub={lmv ? ' vs last month' : ' this month'} view="sales" onGo={() => nav('/sales')} />
+        <Stat icon="box" color="--amber" label="Stock value" value={hmL(stockVal)} em={low.length ? plural(low.length, 'low', 'low') : 'All good'} emc={low.length ? 'r' : 'g'} sub={' · ' + plural(goods.length, 'item', 'items')} view="items" onGo={() => nav('/items')} />
+        <Stat icon="up" color="--blue" label="Receivables" value={hmL(rec)} em={od ? hmL(od) : 'None'} emc={od ? 'r' : 'g'} sub=" overdue" view="parties" onGo={() => nav('/parties')} />
+        <Stat icon="dn" color="--pink" label="Payables" value={hmL(pay)} em={wkB.length ? plural(wkB.length, 'bill', 'bills') : 'None'} emc={wkB.length ? 'a' : 'g'} sub=" due this week" view="parties" onGo={() => nav('/parties')} />
+        <Stat icon="wallet" color="--green" label="Cash & bank" value={hmL(cashTot)} em={(ct >= 0 ? '+' : '−') + inr(Math.abs(ct))} emc={ct >= 0 ? 'g' : 'r'} sub=" today" soonOf="Banking" onGo={() => nav('/bank-accounts')} />
       </div>
 
-      <div className="grid">
-        <div className="left">
-          <section className="card s2">
-            <div className="hd"><h3>Recent invoices</h3><button className="lnk" data-soon="Sales" onClick={() => nav('/sales')}>View all sales →</button></div>
-            <div className="tw"><table>
-              <thead><tr><th>Invoice</th><th>Party</th><th>Date</th><th className="n">Amount</th><th>Status</th></tr></thead>
-              <tbody id="inv">{R.length ? R.map((v, i) => (
-                <tr tabIndex={0} data-i={i} key={v.id} onClick={() => nav('/sales', { state: { preview: v.id } })} onKeyDown={(e) => { if (e.key === 'Enter') nav('/sales', { state: { preview: v.id } }); }}>
-                  <td><b>{v.number}</b><small>{plural(v.items, 'item', 'items')}</small></td>
-                  <td><b style={{ fontWeight: 600 }}>{v.party}</b><small>{v.city}</small></td>
-                  <td>{hmLong(v.date).split(' ').slice(0, 2).join(' ')}<small>{v.mode}</small></td>
-                  <td className="n">{inr(v.total)}{v.status === 'Partly paid' ? <small>{inr(v.total - v.paid)} left</small> : null}</td>
-                  <td><span className={`st ${STS[v.status]}`}>{v.status}{v.late ? ' · ' + v.late : ''}</span></td>
-                </tr>
-              )) : <tr><td colSpan={5} className="ptempty">No invoices yet. Make your first sale with New invoice.</td></tr>}</tbody>
-            </table></div>
-          </section>
+      <div className="dg">
+        <section className="card w2" id="salesChart">
+          <div className="hd"><h3>Sales this year <span>· {D.fyL.replace(/^This year \(|\)$/g, '')}, by month</span></h3>
+            <div className="dkey"><span><i style={{ background: 'var(--ac)' }}></i>This year</span><span><i className="ly"></i>Last year</span></div></div>
+          <div className="dsum">
+            <div><small>Total sales</small><b>{inr(fyTot)}</b></div>
+            <div><small>Vs last year, same days</small><b style={{ color: vsLy === null ? 'var(--t2)' : vsLy >= 0 ? 'var(--green)' : 'var(--red)' }}>{vsLy === null ? 'No sales last year' : (vsLy >= 0 ? '▲ ' : '▼ ') + Math.abs(vsLy).toFixed(1) + '%'}</b></div>
+            {fyTot > 0 ? <div><small>Best month</small><b>{MONTHS[best]} · {hmL(CV[best]!)}</b></div> : null}
+          </div>
+          <div className="sch" role="img" aria-label="Sales by month this year and last year">{CV.map((v, i) => (
+            <div key={MONTHS[i]}><span>{v ? short(v) : ''}</span>
+              <div className="bp" style={{ height: `${(Math.max(v, LV[i]!) / mx) * 100}%` }}>
+                <i className="ly" style={{ height: `${Math.max(v, LV[i]!) ? (LV[i]! / Math.max(v, LV[i]!)) * 100 : 0}%` }}></i>
+                <i className={i === best && v ? 'top' : ''} style={{ height: `${Math.max(v, LV[i]!) ? (v / Math.max(v, LV[i]!)) * 100 : 0}%` }}></i>
+              </div></div>
+          ))}</div>
+          <div className="schx">{CV.map((_, i) => <span key={MONTHS[i]}>{MONTHS[i]}{i === nowM ? ' *' : ''}</span>)}</div>
+          <small className="dnote">* {MONTHS[nowM]} till {dm(T)}. Last year’s bars are the whole month.</small>
+        </section>
 
-          <section className="card">
-            <div className="hd"><h3>Receivables ageing</h3><span className="pill">{ageParties} parties</span></div>
-            <div className="flex" id="ageing">
-              <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ flex: 'none' }} role="img" aria-label="Receivables by age"><g transform={`rotate(-90 ${size / 2} ${size / 2})`}><circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--bd,#e2e8f0)" strokeWidth={sw} />{arcs}</g>
-                <text x="50%" y="47%" textAnchor="middle" fill="var(--t1)" fontWeight="800" fontSize="19">{hmL(tot)}</text><text x="50%" y="62%" textAnchor="middle" fill="var(--t2)" fontSize="11">To collect</text></svg>
-              <div className="legend">{seg.map((x) => <div key={x[2]}><i style={{ background: x[1] }}></i>{x[2]}<b>{hmL(x[0])}</b></div>)}</div>
-            </div>
-          </section>
+        <section className="card" id="stockCat">
+          <div className="hd"><h3>Stock value by category</h3><button className="lnk" onClick={() => nav('/items')}>Items &amp; stock →</button></div>
+          <div className="flex">
+            <div className="donut" style={{ background: cone }}><div><span><b>{hmL(stockVal)}</b><small>{plural(goods.length, 'item', 'items')}</small></span></div></div>
+            <div className="legend">{cats.length ? cats.map((c, i) => <div key={c.n}><i style={{ background: `var(${PAL[i]})` }}></i><span className="dname" title={c.n}>{c.n}</span><b>{hmL(c.v)}</b><span className="dp">{Math.round((c.v / stockVal) * 100)}%</span></div>) : <small className="mu">Stock value will show here once items have stock.</small>}</div>
+          </div>
+        </section>
 
-          <section className="card">
-            <div className="hd"><h3>Top selling items</h3><span className="pill">This year</span></div>
-            <div id="top">{TP.length ? TP.map((t, i) => (
-              <div style={{ marginBottom: ui.sp(13) }} key={t[0]}><div style={{ display: 'flex', justifyContent: 'space-between', gap: ui.sp(10), fontSize: ui.fs(12.5) }}><span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t[0]}</span><b>{hmL(t[1])}</b></div><div className="bar"><i style={{ width: `${(t[1] / tm) * 100}%`, background: 'var(--ac)', opacity: 1 - i * 0.14 }}></i></div></div>
-            )) : <p className="mu" style={{ fontSize: ui.fs(13), margin: 0 }}>Sales this year will show here.</p>}</div>
-          </section>
-        </div>
-        <div className="rail">
-          <section className="card">
-            <div className="hd"><h3>Quick actions</h3></div>
-            <div className="qa" id="qa">{QA.map(([ic, t, go]) => <button data-soon={t} key={t} onClick={go}><Icon name={ic} />{t}</button>)}</div>
-          </section>
+        <section className="card" id="low">
+          <div className="hd"><h3>Low stock {low.length ? <span className="st r">{plural(low.length, 'item', 'items')}</span> : null}</h3><button className="lnk" onClick={() => nav('/items')}>Items &amp; stock →</button></div>
+          {LW.length ? LW.map(([i, q]) => {
+            const m = Number(i.minStock) || 1, p = Math.max(3, Math.min(100, (q / m) * 100)), out = q <= 0, c = out ? 'var(--red)' : 'var(--amber)';
+            return <div className="row" key={i.id}><div style={{ flex: 1, minWidth: 0 }}><b>{i.name}</b><small>{q} {i.unit || ''} left · reorder at {m}</small><div className="bar"><i style={{ width: `${p}%`, background: c }}></i></div></div><div className="v"><span className={`st ${out ? 'r' : 'a'}`}>{out ? 'Out' : 'Low'}</span></div></div>;
+          }) : <p className="mu dnone">All items are above their reorder level.</p>}
+        </section>
 
-          <section className="card">
-            <div className="hd"><h3>Cash &amp; bank</h3><button className="lnk" data-soon="Banking" onClick={() => nav('/bank-accounts')}>Banking →</button></div>
-            <b style={{ fontSize: ui.fs(28), fontWeight: 800, letterSpacing: '-.02em' }}>{inr(cashTot)}</b>
-            <small style={{ display: 'block', color: 'var(--t2)', marginBottom: ui.sp(14) }}>Total across {plural(A.length, 'account', 'accounts')}</small>
-            <div id="bank">
-              {A.map((a) => (
-                <a href="#" className="row" data-view={a.kind === 'cash' ? 'cash' : 'bks'} data-bksel={a.kind === 'bank' ? a.id : undefined} style={{ textDecoration: 'none', color: 'inherit' }} key={a.id} onClick={(e) => { e.preventDefault(); nav(a.kind === 'cash' ? '/cash-in-hand' : `/bank-accounts?sel=${a.id}`); }}>
-                  <div className="ico" style={tint(bkCol(a, banks))}><Icon name={a.kind === 'cash' ? 'cash' : 'bank'} /></div><div><b>{a.name}</b><small>{a.kind === 'cash' ? a.sub || 'Shop counter' : (a.sub || '') + (a.accountNo ? ' ' + bkMask(a.accountNo) : '')}</small></div><div className="v">{inr(Number(a.balance))}</div>
-                </a>
-              ))}
-              {pc.length ? <a href="#" className="row" data-view="chq" style={{ textDecoration: 'none', color: 'inherit' }} onClick={(e) => { e.preventDefault(); nav('/cheques'); }}><div className="ico" style={tint('--amber')}><Icon name="doc" /></div><div><b>Cheques to deposit</b><small>{pc.length} pending</small></div><div className="v">{inr(pc.reduce((s, c) => s + Number(c.amount), 0))}</div></a> : null}
-            </div>
-          </section>
+        <section className="card" id="dues">
+          <div className="hd"><h3>Highest dues</h3><button className="lnk" onClick={() => nav('/parties')}>All parties →</button></div>
+          {DU.length ? DU.map((d) => (
+            <a href="#" className="row" key={d.p.id} style={{ textDecoration: 'none', color: 'inherit' }} onClick={(e) => { e.preventDefault(); nav(`/parties?sel=${d.p.id}`); }}>
+              <div className="ico" style={tint('--ac')}><b className="dini">{ini(d.p.name)}</b></div>
+              <div style={{ flex: 1, minWidth: 0 }}><b>{d.p.name}</b><small>{d.n ? plural(d.n, 'bill', 'bills') + ' unpaid' : 'Opening balance'}</small></div>
+              <div className="v">{inr(d.p.balance)}{d.n ? <small style={{ color: d.c, fontWeight: 600 }}>{plural(d.age, 'day', 'days')}</small> : null}</div>
+            </a>
+          )) : <p className="mu dnone">No party owes you money.</p>}
+        </section>
 
-          <section className="card needs-gst">
-            <div className="hd"><h3>GST · {D.monName}</h3><button className="lnk" data-soon="GST" onClick={() => soon('GST')}>GST reports →</button></div>
-            <div className="gst">
-              <div><span>Output tax</span><b>{inr(H.gst.out)}</b></div>
-              <div><span>Input credit</span><b>{inr(H.gst.inp)}</b></div>
-              <div className="tot"><span>{net < 0 ? 'Credit carried forward' : 'Net GST payable'}</span><b>{inr(net)}</b></div>
-            </div>
-            {dues.map((d, i) => <div className="due" key={d.form}><div className="dt">{pdi(d.date).getDate()}<small>{pdi(d.date).toLocaleString('en-IN', { month: 'short' }).toUpperCase()}</small></div><div><b>{d.form}</b><small>{d.what}</small></div><span className={i ? 'st b' : 'st a'}>{plural(dueLeft(d.date), 'day left', 'days left')}</span></div>)}
-          </section>
+        <section className="card" id="turnover">
+          <div className="hd"><h3>Top parties by sales <span>· this year</span></h3><button className="lnk" onClick={() => nav('/parties')}>All parties →</button></div>
+          {TO.length ? TO.map((t, i) => (
+            <div className="row" key={t.id}><span className="drk">{i + 1}</span><div style={{ flex: 1, minWidth: 0 }}><b>{t.name}</b><div className="bar"><i style={{ width: `${(t.v / tmx) * 100}%`, background: 'var(--ac)' }}></i></div></div><div className="v">{hmL(t.v)}<small>{plural(t.n, 'bill', 'bills')}</small></div></div>
+          )) : <p className="mu dnone">Sales to parties this year will show here.</p>}
+        </section>
 
-          <section className="card">
-            <div className="hd"><h3>Low stock</h3><span className="st r">{plural(low.length, 'item', 'items')}</span></div>
-            <div id="low">{LW.length ? LW.map(([i, q]) => {
-              const m = Number(i.minStock) || 1, p = Math.max(0, Math.min(100, (q / m) * 100)), c = p < 30 ? 'var(--red)' : 'var(--amber)';
-              return <div className="row" style={{ display: 'block' }} key={i.id}><div style={{ display: 'flex', justifyContent: 'space-between', gap: ui.sp(10) }}><b>{i.name}</b><span style={{ fontSize: ui.fs(12.5), fontWeight: 700, color: c, whiteSpace: 'nowrap' }}>{q} {i.unit || ''}</span></div><small>Reorder at {m} {i.unit || ''}</small><div className="bar"><i style={{ width: `${p}%`, background: c }}></i></div></div>;
-            }) : <p className="mu" style={{ fontSize: ui.fs(13), margin: 0 }}>All items are above their reorder level.</p>}</div>
-            <button className="lnk" data-soon="Items & stock" style={{ marginTop: ui.sp(10) }} onClick={() => soon('Items & stock')}>View stock report →</button>
-          </section>
-        </div>
+        <section className="card" id="top">
+          <div className="hd"><h3>Top selling items</h3><span className="pill">This year</span></div>
+          {TP.length ? TP.map((t, i) => (
+            <div className="row" key={t[0]}><span className="drk">{i + 1}</span><div style={{ flex: 1, minWidth: 0 }}><b>{t[0]}</b><div className="bar"><i style={{ width: `${(t[1] / tm) * 100}%`, background: 'var(--green)' }}></i></div></div><div className="v">{hmL(t[1])}</div></div>
+          )) : <p className="mu dnone">Sales this year will show here.</p>}
+        </section>
+
+        <section className="card" id="bank">
+          <div className="hd"><h3>Cash &amp; bank</h3><button className="lnk" data-soon="Banking" onClick={() => nav('/bank-accounts')}>Banking →</button></div>
+          {pos.length ? <div className="dmix">{pos.map((a, i) => <i key={a.id} style={{ width: `${(Number(a.balance) / posT) * 100}%`, background: `var(${PAL[i % PAL.length]})` }}></i>)}</div> : null}
+          <div className="legend">{A.map((a) => { const i = pos.indexOf(a); return (
+            <div key={a.id} role="link" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => nav(a.kind === 'cash' ? '/cash-in-hand' : `/bank-accounts?sel=${a.id}`)} onKeyDown={(e) => { if (e.key === 'Enter') nav(a.kind === 'cash' ? '/cash-in-hand' : `/bank-accounts?sel=${a.id}`); }}>
+              <i style={{ background: i >= 0 ? `var(${PAL[i % PAL.length]})` : 'var(--bd)' }}></i><span className="dname">{a.name}</span><b>{inr(a.balance)}</b><span className="dp">{i >= 0 ? Math.round((Number(a.balance) / posT) * 100) + '%' : ''}</span>
+            </div>); })}</div>
+          <div className="dtot"><span>Total across {plural(A.length, 'account', 'accounts')}</span><b>{inr(cashTot)}</b></div>
+        </section>
+
+        <section className="card" id="look">
+          <div className="hd"><h3>Needs a look</h3></div>
+          <Look cls="needs-gst" icon="pct" color="--ac" title={net < 0 ? 'GST credit carried' : 'GST to pay · ' + D.monName} sub={`${lastDue.form} · due ${dm(lastDue.date)}`} value={inr(Math.abs(net))} onGo={() => soon('GST')} />
+          {crit.length ? <Look icon="alert" color="--red" title="Out of stock" sub={crit.slice(0, 2).map((x) => x[0].name).join(', ') + (crit.length > 2 ? ` and ${crit.length - 2} more` : '')} value={plural(crit.length, 'item', 'items')} onGo={() => nav('/items')} /> : null}
+          {od ? <Look icon="clock" color="--red" title="Overdue invoices" sub={plural(odCount, 'invoice', 'invoices') + ' past due date'} value={hmL(od)} onGo={() => nav('/sales')} /> : null}
+          {wk ? <Look icon="dn" color="--amber" title="Bills to pay this week" sub={plural(wkB.length, 'purchase bill', 'purchase bills')} value={hmL(wk)} onGo={() => nav('/purchases')} /> : null}
+          {pc.length ? <Look icon="doc" color="--blue" title="Cheques to deposit" sub={plural(pc.length, 'cheque', 'cheques') + ' pending'} value={hmL(tot(pc.map((c) => c.amount)))} onGo={() => nav('/cheques')} /> : null}
+          {expiry && expiry.expired + expiry.soon > 0 ? <Look icon="alert" color="--amber" view="exp-stock" title="Expiring stock" sub={`${plural(expiry.expired, 'batch', 'batches')} expired · ${expiry.soon} within 90 days`} value={hmL(Number(expiry.value))} onGo={() => nav('/reports?r=expiry')} /> : null}
+          <Look icon="wallet" color="--pink" title={'Expenses · ' + D.monName} sub={plural(M.length, 'entry', 'entries')} value={hmL(xt)} onGo={() => nav('/expenses')} />
+        </section>
       </div>
     </section>
   );
