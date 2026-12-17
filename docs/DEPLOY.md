@@ -52,7 +52,8 @@ repository › Actions › *Daily database backup* › *Run workflow*). It uses 
 1. checks row-level security on the live database as `erp_app` (read-only: no shop's rows are visible without choosing that shop);
 2. takes a full backup with `pg_dump` as `neondb_owner`;
 3. restores that backup into an empty throwaway database on GitHub's machine and checks it: every migration and table is there, row-level security is still on, and shop by shop no shop can see another shop's rows. The live database is never written to;
-4. locks the tested backup with **age** using a public key (only the owner's private key, kept off GitHub, can open it) and uploads `daily/billing-erp-<date>.dump.age` to the private **Cloudflare R2** bucket `billingo-backups`. R2 deletes each file after **30 days**; bucket lock stops anyone deleting one within 7 days.
+4. cuts **one file per shop** from that tested copy: that shop's row in `businesses`, every row with its `business_id`, its members' accounts in `users`, `plans` and `_prisma_migrations`; never another shop's rows or the platform's own tables (owner panel, super admins, password resets, recovery codes, sessions). Each file is restored into an empty copy of the schema and its rows are counted against the full copy before it counts as made. A new table without a shop column stops the run until it is decided whether it belongs in a shop's file (`infra/db/backup/shop-files.sh`);
+5. locks everything with **age** using a public key (only the owner's private key, kept off GitHub, can open it) and uploads it to the private **Cloudflare R2** bucket `billingo-backups`: `daily/billing-erp-<date>.dump.age` (every shop) and `shops/<shop code>/billing-erp-<shop code>-<date>.dump.age` (one shop, e.g. `shops/BE-1001/…`). R2 deletes each file after **30 days**; bucket lock stops anyone deleting one within 7 days.
 
 If a run fails, GitHub emails the owner and the run shows red under Actions.
 
@@ -77,6 +78,14 @@ Needs `age` and `postgresql@16` on the Mac (`brew install age postgresql@16`).
 3. In Neon, create a **new branch** (or a new project) to restore into — never restore over the live branch while the app is running.
 4. Restore: `pg_restore --no-owner --dbname="<connection string of the new branch, neondb_owner>" db.dump`, then create the `erp_app` role there if it is a new project, and point Render's `DATABASE_URL` / `MIGRATE_DATABASE_URL` at it.
 5. `db.dump` is **unlocked** books of every shop: delete it the same day.
+
+### Giving one shop its books back
+For a shop whose data was lost or damaged, without touching any other shop. Claude does this with the owner; never straight into the live database without a copy first.
+1. Cloudflare › R2 › `billingo-backups` › `shops/<shop code>/` › download the file from the day wanted, and open it with the private key as in step 2 above (`-o shop.dump`).
+2. Check it first in a throwaway database on the Mac: an empty schema (`pnpm db:migrate` on a new local database), then `pg_restore --data-only -f shop.sql shop.dump` and `psql … --single-transaction -c "SET session_replication_role = replica" -f shop.sql`. Count the shop's bills and entries, and open the shop in the local app.
+3. Then in a **new Neon branch** of the live database (never the live branch first): remove the shop's damaged rows, load `shop.sql` the same way, and check. Only after that do the same on the live branch, in one transaction, with the owner's yes. The shop's users who still exist are left as they are (their rows in the file are skipped).
+4. Or give the shop its file as books of its own: restored into a fresh database, as in *Restoring* above.
+5. `shop.dump` and `shop.sql` are **unlocked** books: delete them the same day.
 
 Neon itself can also go back in time on its own, but on the free plan only a few hours back (see *Limits*). The nightly backups go back 30 days.
 

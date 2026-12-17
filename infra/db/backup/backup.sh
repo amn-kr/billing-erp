@@ -33,4 +33,4 @@ fi
 
 rows=$($PG psql "$BACKUP_DATABASE_URL" -tAX -c "SELECT count(*) || ' shops, ' || (SELECT count(*) FROM sales_documents) || ' sales documents, ' || (SELECT count(*) FROM journal_entries) || ' journal entries' FROM businesses")
 echo "Backup written: $(basename "$file") ($(du -h "$file" | cut -f1), $tables tables) — $rows"
-echo "file=$file" >> "${GITHUB_OUTPUT:-/dev/null}"
+printf "file=%s\nstamp=%s\n" "$file" "$stamp" >> "${GITHUB_OUTPUT:-/dev/null}"

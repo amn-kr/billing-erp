@@ -10,9 +10,12 @@ Since Dec 2026 the backup works like SchoolOS and HotelFlex: every night at 03:0
 2. takes a full `pg_dump` as `neondb_owner`,
 3. restores it into an empty throwaway database on GitHub's machine and checks it (tables, row-level
    security, no shop sees another shop's rows),
-4. locks it with [age](https://age-encryption.org) using a **public** key (only the owner's private key,
-   kept off GitHub and off R2, can open it) and uploads `daily/billing-erp-<date>.dump.age` to the private
-   Cloudflare R2 bucket `billingo-backups`.
+4. cuts **one file per shop** from that tested copy (only that shop's rows and its members' accounts; each
+   file is restored again and its rows counted before it counts as made),
+5. locks everything with [age](https://age-encryption.org) using a **public** key (only the owner's private
+   key, kept off GitHub and off R2, can open it) and uploads it to the private Cloudflare R2 bucket
+   `billingo-backups`: the whole database as `daily/billing-erp-<date>.dump.age`, and each shop as
+   `shops/<shop code>/billing-erp-<shop code>-<date>.dump.age` (for example `shops/BE-1001/…`).
 
 Nothing unlocked is kept anywhere: the unlocked file lives only on GitHub's machine during the run and
 is deleted at its end, also when a step fails. R2 deletes each file after 30 days.
@@ -33,9 +36,10 @@ file from the Mac (after step 4). Without it no backup can be opened. Never put 
 
 ### 2. R2 bucket (Cloudflare dashboard, sandparc account)
 - R2 › **Create bucket** `billingo-backups` (location: Asia-Pacific). Keep public access **off**.
-- Bucket › Settings › **Object lifecycle rules** › delete objects with prefix `daily/` after **30 days**.
-- Bucket › Settings › **Bucket lock** › keep objects with prefix `daily/` for **7 days** (nobody can
-  delete them earlier, not even with a stolen token).
+- Bucket › Settings › **Object lifecycle rules** › two rules: delete objects with prefix `daily/` after
+  **30 days**, and the same for prefix `shops/`.
+- Bucket › Settings › **Bucket lock** › two rules: keep objects with prefix `daily/` for **7 days**, and the
+  same for prefix `shops/` (nobody can delete them earlier, not even with a stolen token).
 - R2 › **Manage API tokens** › Create token: **Object Read & Write**, only bucket `billingo-backups`
   (not the SchoolOS or HotelFlex bucket). Note the Access Key ID, Secret Access Key and Account ID.
 
@@ -60,16 +64,16 @@ files (`db-backup-…` under Actions), the `BACKUP_PASSPHRASE` secret, and the p
    the whole of `infra/backup-repo/db-backup.yml` from `main` › **Commit changes** (Claude can do this
    for you once you say yes).
 2. **Actions › Daily database backup › Run workflow**. Wait for green (about 2–3 minutes). The log shows
-   the tables, the restore test, `Uploaded daily/billing-erp-<date>.dump.age` and the total in R2.
-3. Cloudflare › R2 › `billingo-backups` › `daily/`: the file is there. Download it and open it once on the
+   the tables, the restore test, one line per shop file, `Uploaded daily/…` and the totals in R2.
+3. Cloudflare › R2 › `billingo-backups` › `daily/` and `shops/`: the files are there. Download it and open it once on the
    Mac (*Restoring* in `docs/DEPLOY.md`, step 2) to be sure the private key works.
 
 Keep 2FA on for GitHub and Cloudflare.
 
 ## Good to know
-- **Cost:** free. A run takes about 2–3 minutes, so about 1.5 hours a month of the 2,000 free
+- **Cost:** free. A run takes about 2–3 minutes plus about 1 second per shop, so about 1.5 hours a month (today) of the 2,000 free
   private-repository minutes (shared with the other private repositories: when they run out late in a
-  month, runs stop until the allowance resets, as in Nov 2026). The files are about 0.5 MB each; R2 is free
+  month, runs stop until the allowance resets, as in Nov 2026). The whole-database file is about 0.5–1.5 MB and a shop file about 50 KB today; R2 is free
   up to 10 GB for the whole Cloudflare account, SchoolOS and HotelFlex included.
 - **Restoring:** `docs/DEPLOY.md` › *Restoring*.
 - **Safety:** each run uses the scripts on the app's `main` branch with these secrets, so only merge

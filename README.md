@@ -342,7 +342,7 @@ node saas.js      # website version (needs: cd ../firebase-site/public && python
 
 - **Live (free plans, set up by the owner 5 Oct 2026):** screens on a Render Static Site, server on a Render Web Service (Singapore), database on Neon PostgreSQL 16. **Anything merged into `main` goes live within minutes.** Steps and limits: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 - **Windows release:** raise `version` in `apps/desktop/package.json`, merge, tag `main` (for example `git tag v0.1.2 && git push origin v0.1.2`), and GitHub builds, checks and publishes the installer to [billing-erp-releases](https://github.com/amn-kr/billing-erp-releases). Installed apps update themselves. A release is public, so the owner says yes first.
-- **Backups, three layers:** nightly encrypted whole-database backup with a restore test (private repo `amn-kr/billing-erp-backups`, files to Cloudflare R2, kept 30 days); each shop's real-time copy to Google Drive, a pen drive or a folder; and on the Windows PC a pen drive or folder plus Google Drive with a printed recovery key.
+- **Backups, three layers:** nightly encrypted whole-database backup with a restore test (private repo `amn-kr/billing-erp-backups`, files to Cloudflare R2, the whole database and one file per shop, kept 30 days); each shop's real-time copy to Google Drive, a pen drive or a folder; and on the Windows PC a pen drive or folder plus Google Drive with a printed recovery key.
 
 ## Progress
 
