@@ -70,7 +70,7 @@ _Last updated: 17 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 
 ### Parties
 - Customers and suppliers with groups, addresses, contacts, credit limits and credit days
-- Party statement with opening and closing balance and overdue amounts, in two views: Billingo, and Accounting (payment status, running balance and a summary on screen; a Tally ledger when printed)
+- Party statement with opening and closing balance and overdue amounts, in two views: the app's own, and Accounting (payment status, running balance and a summary on screen; a Tally ledger when printed)
 - Import Parties from Excel or CSV, or by bulk entry (up to 1,000 at once)
 
 ### Items, stock and prices

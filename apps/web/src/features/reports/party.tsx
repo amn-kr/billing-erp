@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../lib/brand';
 /** Party reports (prototype RPT.pstmt / ppl / allp / pitem / spp / spg): same markup, wording and maths. */
 import { isAgentGroup } from '@billing/shared';
 import { useItemFields } from '../../lib/features';
@@ -39,7 +40,7 @@ const useParties = () => useQuery({ queryKey: ['reports', 'parties'], queryFn: (
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 /* the report filters are remembered while the app is open, as in the prototype (PSV / RPF) */
-const PSV: { pid: string | null; p: PeriodState; detail: boolean; mode: 'billingo' | 'accounting' | null } = { pid: null, p: choosePer('fy'), detail: false, mode: null };
+const PSV: { pid: string | null; p: PeriodState; detail: boolean; mode: 'app' | 'accounting' | null } = { pid: null, p: choosePer('fy'), detail: false, mode: null };
 const RPF = { pplGrp: 'all', apType: 'all', apGrp: 'all', apBal: 'all', piParty: null as string | null, spType: 'all' };
 function useRpf<K extends keyof typeof RPF>(k: K): [(typeof RPF)[K], (v: (typeof RPF)[K]) => void] {
   const [v, setV] = useState(RPF[k]);
@@ -62,11 +63,11 @@ function PStmt({ onToggle }: RpProps) {
   const [p, setPs] = useState(PSV.p);
   const [detail, setDetail] = useState(PSV.detail);
   const [printing, setPrinting] = useState(false);
-  // Billingo or Accounting (Tally ledger): Settings › Print & invoice chooses, the switch here changes it while the app is open
+  // the app's own view or Accounting (Tally ledger): Settings › Print & invoice chooses, the switch here changes it while the app is open
   const stmtDef = usePrintOpts().stmt;
   const [modeS, setModeS] = useState(PSV.mode);
   const acc = (modeS ?? stmtDef) === 'accounting';
-  const setMode = (v: 'billingo' | 'accounting') => { PSV.mode = v; setModeS(v); };
+  const setMode = (v: 'app' | 'accounting') => { PSV.mode = v; setModeS(v); };
   const all = (parties.data ?? []).slice().sort(byName);
   const pid = pidS && all.some((x) => x.id === pidS) ? pidS : (all.find((x) => !x.sup && x.entries) ?? all[0])?.id ?? null;
   const st = useQuery({ queryKey: ['reports', 'statement', pid, qs(p)], queryFn: () => api<Statement>(`/reports/statement/${pid}?${qs(p)}`), enabled: !!pid });
@@ -133,7 +134,7 @@ function PStmt({ onToggle }: RpProps) {
         <PeriodFields p={p} set={setP} ids={['psPer', 'psFrom', 'psTo']} />
         {acc ? null : <label className="cb2 psdet"><input type="checkbox" id="psDet" checked={detail} onChange={(e) => { PSV.detail = e.target.checked; setDetail(e.target.checked); }} /> Show items</label>}</div>
       <div className="psview" role="radiogroup" aria-label="Statement view" style={{ display: 'flex', alignItems: 'center', gap: ui.sp(16), margin: ui.sp('-4px 0 12px') }}><span className="mu">View :</span>
-        {([['billingo', 'Billingo'], ['accounting', 'Accounting']] as const).map(([k, t]) => <label className="cb2" key={k}><input type="radio" name="psView" id={`psMode_${k}`} checked={acc === (k === 'accounting')} onChange={() => setMode(k)} /> {t}</label>)}</div>
+        {([['app', APP_NAME], ['accounting', 'Accounting']] as const).map(([k, t]) => <label className="cb2" key={k}><input type="radio" name="psView" id={`psMode_${k}`} checked={acc === (k === 'accounting')} onChange={() => setMode(k)} /> {t}</label>)}</div>
       <div className="pscard"><div className="psid"><span className="psav">{P.name.trim().charAt(0).toUpperCase()}</span><div><b>{P.name}</b><small>{[P.phone && '+91 ' + P.phone, P.city, P.group, P.gstin && 'GSTIN ' + P.gstin].filter(Boolean).join(' · ')}</small></div></div>
         {acc ? null : <div className="psk"><div><small>Opening balance</small><b>{psBal(D.open)}</b></div><div><small>{sup ? 'Payments & returns' : 'Bills & charges'} <span className="mu">(Dr)</span></small><b>{inr2f(D.dr)}</b></div><div><small>{sup ? 'Bills' : 'Payments & returns'} <span className="mu">(Cr)</span></small><b>{inr2f(D.cr)}</b></div>
           <div className={`pscl ${D.close > 0 && !sup ? 'neg' : D.close < 0 && sup ? 'neg' : 'pos'}`}><small>Closing balance · {psWord(D.close, sup)}</small><b>{psBal(D.close)}</b>{D.overdue > 0 ? <em>{inr2f(D.overdue)} overdue</em> : null}</div></div>}</div>

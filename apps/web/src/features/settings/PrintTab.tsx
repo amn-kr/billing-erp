@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../lib/brand';
 /**
  * Settings › Print & invoice (Regular printer; Thermal shows "Coming soon").
  * Choices save on their own into the shop settings (data.print) and drive the one
@@ -224,8 +225,8 @@ export function PrintCards() {
       <section className="card" id="cPrStmt">
         <H first t="Party statement" d="How the Party Statement shows and prints. You can also switch on the statement itself." />
         <div className="two" role="radiogroup" aria-label="Party statement mode">
-          {([['billingo', 'Billingo', 'Type, details and the balance after every entry, with overdue amount.'], ['accounting', 'Accounting', 'The Tally ledger: Particulars, Vch Type, Vch No., Debit and Credit, closing balance.']] as const).map(([k, t, d]) => (
-            <button className="po" type="button" role="radio" aria-checked={o.stmt === k} key={k} id={`pStmt_${k}`} onClick={() => set({ stmt: k })}><span><b>{t}{k === 'billingo' && <span className="rec g">Default</span>}</b><small>{d}</small></span></button>
+          {([['app', APP_NAME, 'Type, details and the balance after every entry, with overdue amount.'], ['accounting', 'Accounting', 'The Tally ledger: Particulars, Vch Type, Vch No., Debit and Credit, closing balance.']] as const).map(([k, t, d]) => (
+            <button className="po" type="button" role="radio" aria-checked={o.stmt === k} key={k} id={`pStmt_${k}`} onClick={() => set({ stmt: k })}><span><b>{t}{k === 'app' && <span className="rec g">Default</span>}</b><small>{d}</small></span></button>
           ))}
         </div>
       </section>
