@@ -1,12 +1,12 @@
 /**
- * The invoice extras pop-up (#siPop, prototype dgPopBody / plBody): transport details,
+ * The invoice extras pop-up (#siPop, prototype dgPopBody / plBody): order & dispatch details (with Ship To),
  * terms & conditions, description, attachments and profit & loss on this bill.
  */
 import { useItemFields } from '../../../lib/features';
 import { useEditorData } from './data';
 import { saleAllocs } from './batches';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { formatQty, money, profitRows, type LineCost } from '@billing/shared';
+import { STATES, formatQty, money, profitRows, type LineCost } from '@billing/shared';
 import { Icon } from '../../../components/Icon';
 import { api } from '../../../lib/api';
 import { inr2f } from '../../../lib/format';
@@ -28,13 +28,28 @@ function Field({ id, label, value, type, on, onInput }: { id: string; label: str
 
 /** What the pop-up shows for one tool. `up` marks the bill as changed. */
 export function ToolBody({ k, s, ctx, up, onFiles, toast }: { k: ToolKey; s: SI; ctx: Ctx; up: (fn: (x: SI) => void) => void; onFiles: (names: string[]) => void; toast: (m: string) => void }) {
-  if (k === 'tr') return (
-    <><div className="dgph"><b>Transport details</b></div><div className="dgpl">
-      <Field id="siTrans" label="Transport name" value={s.transport} onInput={(v) => up((x) => { x.transport = v; })} />
-      <Field id="siVeh" label="Vehicle / bilty no." value={s.vehicle} onInput={(v) => up((x) => { x.vehicle = v; })} />
-      <Field id="siDeliv" label="Delivery date" value={s.delivDate} type="date" on onInput={(v) => up((x) => { x.delivDate = v; })} />
-    </div></>
-  );
+  if (k === 'tr') {
+    const g = ctx.mode === 'gst';
+    const sh = (f: keyof SI['ship']) => (v: string) => up((x) => { x.ship = { ...x.ship, [f]: v }; });
+    const own = s.party?.shipping ? `Party's shipping address: ${s.party.shipping.split('\n')[0]}` : 'Same as Bill to';
+    return (
+      <><div className="dgph"><b>Order &amp; Dispatch details</b></div><div className="dgpl" style={{ maxHeight: 'calc(100vh - 200px)', overflowY: 'auto' }}>
+        <div className="dg2"><Field id="siPoNo" label="Buyer's order no." value={s.poNo} onInput={(v) => up((x) => { x.poNo = v; })} />
+          <Field id="siPoDate" label="Order date" value={s.poDate} type="date" on onInput={(v) => up((x) => { x.poDate = v; })} /></div>
+        <div className="dg2"><Field id="siTrans" label="Transport name" value={s.transport} onInput={(v) => up((x) => { x.transport = v; })} />
+          <Field id="siVeh" label="Vehicle / bilty no." value={s.vehicle} onInput={(v) => up((x) => { x.vehicle = v; })} /></div>
+        <div className="dg2"><Field id="siDeliv" label="Delivery date" value={s.delivDate} type="date" on onInput={(v) => up((x) => { x.delivDate = v; })} />
+          {g ? <Field id="siEwb" label="E-way bill no." value={s.ewb} onInput={(v) => up((x) => { x.ewb = v; })} /> : <span></span>}</div>
+        <Field id="siDTerms" label="Terms of delivery" value={s.dterms} onInput={(v) => up((x) => { x.dterms = v; })} />
+        <div className="dgph" style={{ marginTop: 4 }}><b>Ship To</b><small className="mu">{own}</small></div>
+        <div className="dg2"><Field id="siShName" label="Name" value={s.ship.name} onInput={sh('name')} />
+          {g ? <Field id="siShGst" label="GSTIN" value={s.ship.gstin} onInput={sh('gstin')} /> : <span></span>}</div>
+        <label className="ff"><textarea className="fi ta" id="siShAddr" rows={2} placeholder=" " defaultValue={s.ship.address} onInput={(e) => sh('address')((e.target as HTMLTextAreaElement).value)}></textarea><span>Address</span></label>
+        {g ? <label className="ff on"><select className="fi" id="siShState" defaultValue={s.ship.state} onChange={(e) => sh('state')(e.target.value)}><option value="">Same as Bill to</option>{STATES.map((x) => <option value={x[0]} key={x[0]}>{x[0]} · {x[1]}</option>)}</select><span>State</span></label> : null}
+        <small className="mu">Printed by the Tally layout. Leave Ship To empty to use {s.party?.shipping ? 'the party’s shipping address' : 'the Bill to party'}.</small>
+      </div></>
+    );
+  }
   if (k === 'te') {
     const sel = (Object.keys(SI_TT) as (keyof typeof SI_TT)[]).find((x) => SI_TT[x] === s.notes) ?? 'custom';
     return (

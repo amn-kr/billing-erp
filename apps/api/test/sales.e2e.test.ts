@@ -44,6 +44,15 @@ describe('sale invoice', () => {
     expect(list[0]).toMatchObject({ number: 'INV-0001', partyName: 'Verma Traders', total: '5717.00', balance: '5717.00', cancelled: false });
   });
 
+  it('Tally layout: the bill carries the party address, shipping address, Terms of Delivery and its own Ship to', async () => {
+    const { o, fan } = await shop();
+    const p = (await http().post('/api/parties').set(auth(o)).send({ name: 'ABC Traders', billing: { line: 'Shop No. 1, Sample Market', city: 'City', pin: '110001' }, shipping: 'Godown 2, Sample Road' }).expect(201)).body;
+    const r = await sale(o, { partyId: p.id, lines: [line(fan, '1', '1890')], extra: { poNo: 'PO-001', poDate: D, deliveryTerms: 'Door delivery', shipTo: { name: 'XYZ Stores', address: 'Site office', gstin: '', state: '09' } }, total: '1' }).expect(201);
+    const inv = (await http().get(`/api/sales/${r.body.id}`).set(auth(o)).expect(200)).body;
+    expect(inv.party).toMatchObject({ address: 'Shop No. 1, Sample Market', city: 'City', pin: '110001', shipping: 'Godown 2, Sample Road' });
+    expect(inv.extra).toMatchObject({ poNo: 'PO-001', deliveryTerms: 'Door delivery', shipTo: { name: 'XYZ Stores', address: 'Site office', state: '09' } });
+  });
+
   it('keeps the sale price when the final rate is far above it (owner, 21 Nov 2026)', async () => {
     const { o, bulb, verma } = await shop();
     // LED bulb's sale price is 95; sold at 9,600 (over 100 × the price), kept as a minus discount

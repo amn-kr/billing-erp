@@ -25,6 +25,8 @@ export interface EParty {
   id: string; name: string; phone: string; gstin: string; city: string; state: string; group: string; days: number; limit: number; supplier: boolean; balance: number;
   /** GST type as on the party ('SEZ' and 'Overseas' always pay IGST) */
   gstType?: string;
+  /** shipping address saved on the party (the Tally layout's Ship to) */
+  shipping?: string;
   /** printed under Bill To instead of the name (Settings › Transactions) */
   billingName?: string;
 }
@@ -53,7 +55,10 @@ export interface SI {
   mode: 'credit' | 'cash'; party: EParty | null; cashName: string; cashPhone: string; billName: string; pos: string; incl: boolean;
   lines: Line[]; pays: Pay[]; recvTouched: boolean;
   notes: string; roundOff: boolean; warnOk: boolean; err: string; chgOk: boolean;
-  challan: string; poNo: string; poDate: string; ewb: string; transport: string; vehicle: string; delivDate: string; desc: string; showDesc: boolean; attach: string[];
+  challan: string; poNo: string; poDate: string; ewb: string; transport: string; vehicle: string; delivDate: string;
+  /** Tally layout: Terms of Delivery and this bill's own Consignee (Ship to); empty = the party's shipping address */
+  dterms: string; ship: { name: string; address: string; gstin: string; state: string };
+  desc: string; showDesc: boolean; attach: string[];
   bdisc: string | number; bdiscP: string; chTr: string | number; chLab: string | number; chBank: string | number;
   /** a saved document being edited keeps the choice it was made with */
   chGst?: boolean;
@@ -198,7 +203,7 @@ export function newSI(c: Ctx, o: { no: string; date: string; doc?: 'sale' | 'quo
     doc: o.doc ?? 'sale', autoNo: true, no: o.no, date: o.date, due: o.date, dueTouched: false, valid: addDaysIso(o.date, 15),
     mode: o.doc !== 'quote' && c.txn?.cashDefault ? 'cash' : 'credit', party: null, cashName: '', cashPhone: '', billName: '', pos: c.state, incl: true,
     lines: [blankLine()], pays: [], recvTouched: o.doc === 'quote', notes: o.doc === 'quote' ? SI_TT.est : SI_TT.sale, roundOff: true, warnOk: false, err: '', chgOk: false,
-    challan: '', poNo: '', poDate: '', ewb: '', transport: '', vehicle: '', delivDate: '', desc: '', showDesc: false, attach: [],
+    challan: '', poNo: '', poDate: '', ewb: '', transport: '', vehicle: '', delivDate: '', dterms: '', ship: { name: '', address: '', gstin: '', state: '' }, desc: '', showDesc: false, attach: [],
     bdisc: 0, bdiscP: '', chTr: 0, chLab: 0, chBank: 0, ref: '', crOv: null, qrefs: [], fromChallanId: null, editId: null, editOf: null, editBal: 0, dirty: false,
   };
 }

@@ -93,6 +93,10 @@ export const saleExtraSchema = z
     description: opt(2000), attachments: z.array(trim.max(200)).max(20).optional().default([]),
     quoteRefs: z.array(z.object({ no: trim.max(40), date: opt(10), cust: opt(160), brand: opt(80) })).max(20).optional().default([]),
     validTill: opt(10),
+    /** Tally layout: printed in the Terms of Delivery box */
+    deliveryTerms: opt(200),
+    /** Tally layout: Consignee (Ship to) for this bill only; empty fields mean the party's shipping address, else the Bill to party */
+    shipTo: z.object({ name: opt(160), address: opt(300), gstin: opt(15), state: opt(2) }).optional(),
     /** referral rules changed for this bill only, per item category name */
     commByCategory: z.record(z.string(), commRuleSchema).optional().default({}),
   })

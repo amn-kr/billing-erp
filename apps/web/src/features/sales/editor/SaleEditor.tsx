@@ -44,7 +44,7 @@ import { ui } from '../../../styles/uiSize';
 const BACK = '<path d="M15 6l-6 6 6 6"/>';
 const CHG = '<path d="M19 5L5 19M7.5 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM16.5 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/>';
 const PRINT = '<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/>';
-const TOOLS: [string, string, string][] = [['tr', '<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>', 'Transport details'], ['te', '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/>', 'Terms & conditions'], ['de', '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>', 'Description'], ['at', '<path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/>', 'Attachments'], ['pl', '<path d="M4 20V4M4 20h16M8 16v-5M13 16V8M18 16v-3"/>', 'Profit & loss on this bill']];
+const TOOLS: [string, string, string][] = [['tr', '<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>', 'Order & Dispatch details'], ['te', '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/>', 'Terms & conditions'], ['de', '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>', 'Description'], ['at', '<path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/>', 'Attachments'], ['pl', '<path d="M4 20V4M4 20h16M8 16v-5M13 16V8M18 16v-3"/>', 'Profit & loss on this bill']];
 const fmtPhone = (p: string) => `+91 ${p.slice(0, 5)} ${p.slice(5)}`;
 
 const nextNo = (doc: SI['doc'], date: string) => ({
@@ -216,6 +216,7 @@ function fillFrom(d: EditorData, s: SI, v: SaleDoc, how: 'edit' | 'copy' | 'chal
   s.pays = v.payment ? v.payment.splits.map((p) => ({ mode: p.mode, amt: Number(p.amount), ref: p.ref, acct: p.accountId ?? '' })) : [{ mode: 'UPI', amt: 0, ref: '' }];
   s.recvTouched = true;
   s.challan = x.challanNo ?? ''; s.poNo = x.poNo ?? ''; s.poDate = x.poDate ?? ''; s.ewb = x.ewb ?? ''; s.transport = x.transport ?? ''; s.vehicle = x.vehicle ?? ''; s.delivDate = x.deliveryDate ?? '';
+  s.dterms = x.deliveryTerms ?? ''; { const sh = (v.extra as { shipTo?: Partial<SI['ship']> }).shipTo; s.ship = { name: sh?.name ?? '', address: sh?.address ?? '', gstin: sh?.gstin ?? '', state: sh?.state ?? '' }; }
   s.desc = x.description ?? ''; s.showDesc = !!x.description; s.attach = [...((x.attachments as unknown as string[]) ?? [])];
   s.qrefs = ((x.quoteRefs as unknown as SI['qrefs']) ?? []).map((q) => ({ ...q }));
   s.bdisc = Number(v.billDiscount) || 0; s.bdiscP = ''; s.chTr = Number(v.transport) || 0; s.chLab = Number(v.labour) || 0; s.chBank = Number(v.bankCharge) || 0;
@@ -341,7 +342,7 @@ function Editor({ d, ops }: { d: EditorData; ops: TabOps }) {
       lines: lines.map((l) => ({ itemId: l.item!.id, name: l.name, hsn: l.hsn, qty: String(l.qty), unit: l.unit, price: String(l.price), discPct: String(l.disc || 0), gstRate: String(l.gst || 0), basePrice: l.bp !== undefined ? String(l.bp) : null, commOverride: l.cmO ?? null, ...(allocs[s.lines.indexOf(l)]?.length ? { batches: allocs[s.lines.indexOf(l)]! } : {}) })),
       payments: quote ? [] : s.pays.filter((p) => Number(p.amt) > 0).map((p) => ({ mode: p.mode as SaleInput['payments'][number]['mode'], amount: String(p.amt), ref: p.ref, accountId: bankFor(bp, p.mode, p.acct) })),
       notes: s.notes,
-      extra: { challanNo: s.challan, poNo: s.poNo, poDate: s.poDate, ewb: s.ewb, transport: s.transport, vehicle: s.vehicle, deliveryDate: s.delivDate, description: s.desc, attachments: s.attach, quoteRefs: s.qrefs.map((q) => ({ no: q.no, date: q.date, cust: q.cust, brand: q.brand })), validTill: quote ? s.valid : '', commByCategory: s.crOv ?? {} },
+      extra: { challanNo: s.challan, poNo: s.poNo, poDate: s.poDate, ewb: s.ewb, transport: s.transport, vehicle: s.vehicle, deliveryDate: s.delivDate, deliveryTerms: s.dterms, ...(s.ship.name || s.ship.address || s.ship.gstin ? { shipTo: { ...s.ship } } : {}), description: s.desc, attachments: s.attach, quoteRefs: s.qrefs.map((q) => ({ no: q.no, date: q.date, cust: q.cust, brand: q.brand })), validTill: quote ? s.valid : '', commByCategory: s.crOv ?? {} },
       referrerId: s.ref || null, fromQuotationIds: s.qrefs.flatMap((q) => (q.id ? [q.id] : [])), fromChallanId: s.fromChallanId, confirmOverLimit: s.warnOk, ...(sellExpired ? { confirmExpired: true } : {}), ...(overMrp ? { confirmAboveMrp: true } : {}),
     };
     setBusy(true);
@@ -420,7 +421,7 @@ function Editor({ d, ops }: { d: EditorData; ops: TabOps }) {
   const ch = (Number(s.chTr) || 0) + (Number(s.chLab) || 0) + (Number(s.chBank) || 0);
   const termsD = daysDiff(s.date, s.due);
   const hit = DG_TERMS.find((x) => x[0] === termsD);
-  const st = { tr: !!(s.transport || s.vehicle || s.delivDate), te: !!s.notes.trim(), de: !!s.desc.trim(), at: s.attach.length };
+  const st = { tr: !!(s.transport || s.vehicle || s.delivDate || s.poNo || s.ewb || s.dterms || s.ship.name || s.ship.address), te: !!s.notes.trim(), de: !!s.desc.trim(), at: s.attach.length };
   const comm = s.ref ? r2(s.lines.reduce((a, l) => a + lineComm(l, s.incl && G), 0)) : 0;
   const modes = [...new Set(s.pays.filter((x) => Number(x.amt) > 0).map((x) => x.mode))];
   const xp = !quote && rec > t.total ? r2(rec - t.total) : 0;
@@ -464,7 +465,7 @@ function Editor({ d, ops }: { d: EditorData; ops: TabOps }) {
 
       <div className="card dggrid"><div className="tw dgw"><table className="dgt"><Grid d={d} c={c} rk={rk} full={full} toast={toast} onAddItem={(q, then) => setAddItem({ q, then })} /></table></div></div>
       <div className="dgb"><div className="dgbl2"><div className="dgx" id="siExtra" aria-label="Added details">
-        {st.tr ? <button type="button" className="dgxc" data-dgt="si:tr" onClick={() => tool('tr')}><RawIcon d={TOOLS[0]![1]} /><span>{[s.transport, s.vehicle, s.delivDate ? s.delivDate.split('-').reverse().join('/') : ''].filter(Boolean).join(' · ')}</span></button> : null}
+        {st.tr ? <button type="button" className="dgxc" data-dgt="si:tr" onClick={() => tool('tr')}><RawIcon d={TOOLS[0]![1]} /><span>{[s.poNo, s.transport, s.vehicle, s.delivDate ? s.delivDate.split('-').reverse().join('/') : '', s.ship.name || s.ship.address ? 'Ship to ' + (s.ship.name || s.ship.address.split('\n')[0]) : ''].filter(Boolean).join(' · ')}</span></button> : null}
         {st.de ? <button type="button" className="dgxc" data-dgt="si:de" onClick={() => tool('de')}><RawIcon d={TOOLS[2]![1]} /><span>{s.desc.trim().split('\n')[0]!.slice(0, 40)}</span></button> : null}
         {st.at ? (() => { const ph = s.attach.filter((n) => DGIMG.test(n)).length, dc = s.attach.length - ph; return <button type="button" className="dgxc" data-dgt="si:at" onClick={() => tool('at')}><RawIcon d={TOOLS[3]![1]} /><span>{[ph ? `${ph} photo${ph > 1 ? 's' : ''}` : '', dc ? `${dc} document${dc > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')}</span></button>; })() : null}
       </div></div><div className="card sitot dgtot" hidden style={{ display: 'none' }}></div></div>
@@ -543,7 +544,7 @@ function Editor({ d, ops }: { d: EditorData; ops: TabOps }) {
         setAddParty(null);
         const L = await qc.fetchQuery({ queryKey: ['parties'], queryFn: () => api<Party[]>('/parties'), staleTime: 0 });
         const np = L.find((x) => x.id === id);
-        if (np) { pickParty({ id: np.id, name: np.name, phone: np.phone, gstin: np.gstin, city: np.billing?.city ?? '', state: np.state, group: np.group, days: np.creditDays ?? 0, limit: Number(np.creditLimit ?? 0), supplier: np.kind === 'supplier', balance: Number(np.balance), gstType: np.gstType }); full(); }
+        if (np) { pickParty({ id: np.id, name: np.name, phone: np.phone, gstin: np.gstin, city: np.billing?.city ?? '', state: np.state, group: np.group, days: np.creditDays ?? 0, limit: Number(np.creditLimit ?? 0), supplier: np.kind === 'supplier', balance: Number(np.balance), gstType: np.gstType, shipping: np.shipping ?? '' }); full(); }
       }} />
       <AddItemDialog open={!!addItem} onClose={() => setAddItem(null)} onSaved={async (id) => {
         const then = addItem?.then; setAddItem(null);

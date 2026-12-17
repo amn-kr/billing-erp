@@ -52,7 +52,7 @@ export function useEditorData() {
   }));
   const PT: EParty[] = parties.data.map((p) => ({
     id: p.id, name: p.name, phone: p.phone, gstin: p.gstin, city: p.billing?.city ?? '', state: p.state, group: p.group, days: p.creditDays ?? 0,
-    limit: Number(p.creditLimit ?? 0), supplier: p.kind === 'supplier', balance: Number(p.balance), billingName: p.billingName ?? '', gstType: p.gstType,
+    limit: Number(p.creditLimit ?? 0), supplier: p.kind === 'supplier', balance: Number(p.balance), billingName: p.billingName ?? '', gstType: p.gstType, shipping: p.shipping ?? '',
   }));
   const gstRates = settings.data.taxes.filter((t) => t.kind === 'GST').map((t) => Number(t.rate));
   return { ctx, IT, PT, gstRates, refs: refs.data, gstOn: settings.data.gstEnabled, batches: batchOn ? batches.data : undefined, mrpOn, packOn, rcmOn: mode === 'gst' && !!data.rcm };

@@ -401,7 +401,7 @@ export class SalesService {
     return this.db.scoped(this.scope(ctx), async (tx) => {
       const d = await tx.salesDocument.findFirst({
         where: { id },
-        include: { party: { include: { addresses: { where: { kind: 'billing' } } } }, lines: { orderBy: { position: 'asc' } } },
+        include: { party: { include: { addresses: true } }, lines: { orderBy: { position: 'asc' } } },
       });
       if (!d || d.deletedAt) throw new NotFoundException({ message: 'That document was not found.' });
       const items = new Map((await tx.item.findMany({ where: { id: { in: d.lines.flatMap((l) => (l.itemId ? [l.itemId] : [])) } }, include: { unit: true, brand: true, category: true, itemGroup: true } })).map((i) => [i.id, i]));
@@ -415,7 +415,12 @@ export class SalesService {
       const total = money(d.total.toString());
       return {
         id: d.id, kind: d.kind, number: d.number, date: isoOf(d.date), dueDate: isoOf(d.dueDate), mode: d.mode, status: d.status,
-        party: d.party ? { id: d.party.id, name: d.party.name, phone: d.party.phone, gstin: d.party.gstin, city: d.party.addresses[0]?.city ?? '', state: d.party.stateCode, gstType: d.party.gstType } : null,
+        party: d.party ? (() => {
+          const b = d.party.addresses.find((a) => a.kind === 'billing');
+          const sh = d.party.addresses.find((a) => a.kind === 'shipping');
+          // address, pin and shipping: printed in full by the Tally layout (Bill to, Ship to)
+          return { id: d.party.id, name: d.party.name, phone: d.party.phone, gstin: d.party.gstin, city: b?.city ?? '', address: b?.line ?? '', pin: b?.pin ?? '', shipping: sh?.line ?? '', state: d.party.stateCode, gstType: d.party.gstType };
+        })() : null,
         partyName: d.party?.name ?? d.cashName, cashName: d.cashName, cashPhone: d.cashPhone, billName: d.billName,
         taxMode: d.taxMode, chargeGst: d.chargeGst, pricesInclTax: d.pricesInclTax, placeOfSupply: d.placeOfSupply, roundOff: d.roundOff,
         billDiscPct: d2(d.billDiscPct), billDiscAmt: d2(d.billDiscAmt), transport: d2(d.transport), labour: d2(d.labour), bankCharge: d2(d.bankCharge), tcsRate: d2(d.tcsRate),

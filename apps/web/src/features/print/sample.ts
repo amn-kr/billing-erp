@@ -30,7 +30,8 @@ export function sampleDoc(gst: boolean, stateCode = '09'): PDoc {
   const balance = total.minus(SAMPLE_RECEIVED);
   return {
     kind: 'invoice', number: 'SAMPLE-001', date: '2026-04-01', dueDate: null, mode: 'cash', taxMode: gst ? 'gst' : 'none', placeOfSupply: stateCode, cancelled: false,
-    party: { name: 'ABC Traders', city: 'Sample address, City', phone: '', gstin: gst ? '00AAAAA0000A0Z0' : '' },
+    party: { name: 'ABC Traders', city: 'Sample address, City', phone: '', gstin: gst ? '00AAAAA0000A0Z0' : '', address: 'Sample address', pin: '000000', state: stateCode },
+    tl: { challanNo: '001', poNo: 'PO-001', poDate: '2026-03-30', quote: '', ewb: '', transport: 'Sample Transport', vehicle: '', deliveryDate: '2026-04-02', deliveryTerms: '' },
     refs: [['Challan no.', '001']], description: 'Sample description.', notes: '',
     lines, billDiscount: '0.00', taxable: toDb(taxable), cgst: toDb(half), sgst: toDb(tax.minus(half)), igst: '0.00', tcs: '0.00', transport: '0.00', labour: '0.00', bankCharge: '0.00',
     roundAmount: toDb(total.minus(exact)), total: toDb(total), words: amountInWords(total),
