@@ -40,14 +40,14 @@ Web · Windows (works offline) · Android and iPhone (coming)
 
 ## Latest
 
-_Last updated: 16 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
+_Last updated: 17 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 
 | | |
 |---|---|
 | **Where we are** | Phases 0 to 4 are done. The Windows app (Phase 6) is built. Real-PC checks are under way: install (Windows 10 and 11), This PC only, printing, restore and update passed (18 Nov 2026). Left: backups, cloud move, connect to cloud and uninstall, then a two-week trial in the owner's shop, after the phone app is launched. Web and Windows now use the **Inter** font, like the phone app (owner, 19 Nov 2026); installed Windows apps get it with the next release. The side menu has a new light look with the version, shop, backup status and account menu in it (owner, 16 Dec 2026); installed Windows apps get this with the next release too. The look rule changed (owner, 22 Nov 2026): the look now comes from the app's own theme, and how things work still follows the prototype; all 3 parts are merged (PRs #155, #156, #157): a test fails on any colour or font outside the theme, and nothing runs again after a merge. Since 16 Dec 2026 screens are no longer compared with approved pictures, and the Windows installer is made once for 10 to 15 merges. GST returns: GST Check and GSTR-1 are live since 16 Dec 2026 (PR #176); GSTR-3B is built and waits for its merge; the returns for Composition shops come next. |
 | **Latest Windows release** | **v0.1.1** (13 Nov 2026): adds *Bring online books to this PC*. Installers are on the [releases page](https://github.com/amn-kr/billing-erp-releases/releases). |
 | **Live web app** | https://billing-erp-ynqf.onrender.com (free plans; the first open after 15 idle minutes can take about a minute). |
-| **Needs attention** | Nothing urgent. Nightly database backups stopped from 9 Nov to the end of November 2026 and run again; the 14 and 15 Dec backups succeeded. The GST Excel files have not been tried on the GST portal yet. |
+| **Needs attention** | Nightly database backups run every night (green since 1 Dec 2026). They are moving to Cloudflare R2, like SchoolOS and HotelFlex: the owner makes the key, the bucket and the secrets (`infra/backup-repo/README.md`); until then they run the old way. The GST Excel files have not been tried on the GST portal yet. |
 | **Latest phone release** | **Android app 1.0.13** (23 Nov 2026): Payments Received: the list, the receipt's page (WhatsApp, Edit, Delete like the computer) and Receive Payment (settles the oldest bills first; the rest is kept as advance). On the [releases page](https://github.com/amn-kr/billing-erp-releases/releases); *Check For Update* in the app finds it. |
 | **Next** | Android app (Phase 8) in **Kotlin**. Done and merged: 8.1 (server groundwork), 8.2 (app frame, sign-in, Home, signed APK), 8.3 (Parties), 8.4a (items list, item page, Adjust Stock) 8.4b (add and edit items, variants, new brand and category, barcode scan) and 8.4c (Price Manager with PIN, brands and series, godowns and transfers, bulk active / inactive, stock adjustments list). 8.5 is merged: 8.5a (the bill maths, matching the web on all shared examples), 8.5b (the New Sale screen), 8.5c (batches, last prices, referral, quotation import, bill details) and 8.5d (the invoice PDF, Share On WhatsApp, Share and Print). 8.6 is done in six parts; 8.6a (Sale Bills, the bill's page, Cancel Bill), 8.6b (Edit Bill), 8.6c (Quotations: item-wise and brand-wise, Convert To Bill) 8.6d (Delivery Challans, with the challan PDF) and 8.6e-1 (Payments Received) are merged. Next: 8.6e-2 (Credit Notes). Plan: [`docs/PHASE8-PLAN.md`](docs/PHASE8-PLAN.md). The rest of the Windows trial comes after the phone app is launched (owner, 18 Nov 2026). Selling (Phase 5) starts only when the owner asks. |
 
@@ -135,7 +135,7 @@ There is no two-way sync. A shop can *Move to cloud* once, or *Bring online book
 | Phone app | Kotlin + Jetpack Compose (planned, `apps/android`) |
 | Quality | Vitest, Supertest-style API tests, Playwright (flows and pixel comparison), GitHub Actions, Dependabot |
 | Repo | pnpm 10 workspaces + Turborepo 2, TypeScript 5.7 strict |
-| Live hosting (free plans) | Render (screens and server), Neon (database), GitHub Actions (nightly backup) |
+| Live hosting (free plans) | Render (screens and server), Neon (database), GitHub Actions + Cloudflare R2 (nightly backup) |
 | Planned, not built yet | Redis + BullMQ jobs, S3 files, Socket.IO, Razorpay, MSG91 OTP, AWS Mumbai + Cloudflare Pages, Sentry |
 
 ## Architecture
@@ -181,7 +181,7 @@ apps/android/        Phone app, Kotlin (not created yet)
 packages/shared/     Money, GST and rounding maths, dates, roles, form rules, app name
 packages/importer/   Brings the old prototype's backup file into the new database
 infra/db/            Database roles and test databases, backup and restore-check scripts
-infra/backup-repo/   Workflow for the nightly backup (runs in a separate private repo)
+infra/backup-repo/   Workflow for the nightly backup to R2 (runs in a separate private repo)
 reference/design/    app.html = the prototype: how every screen works, and where the theme came from · mobile.html = phone design
 reference/firebase-site/  Old interim website version
 reference/tests/     Playwright scripts used on the prototype
@@ -301,7 +301,7 @@ All API routes live under `/api`. The first open of the free live server after 1
 - **Rate limits:** sign-in, sign-up, password reset and other sensitive endpoints are limited to 5 to 10 requests a minute per client.
 - **CORS:** the API accepts browser calls only from the addresses listed in `WEB_ORIGINS`, with cookies allowed. The live site serves screens and server under one address (`/api/*` is passed on), so the sign-in cookie works.
 - **Permissions:** checked on the server for every endpoint; four roles: owner, manager, billing staff, accountant.
-- **Backups:** every file is locked with AES-256 using `BACKUP_MASTER_KEY` (each shop with its own derived key). The Windows app adds a printed recovery key. The nightly backup runs only in a private repository, because a public one would let anyone download the files.
+- **Backups:** every file is locked with AES-256 using `BACKUP_MASTER_KEY` (each shop with its own derived key). The Windows app adds a printed recovery key. The nightly backup runs only in a private repository and is locked with an age public key before it goes to Cloudflare R2; only the owner's private key opens it.
 - **Secrets:** never committed; only `.env.example` is in the repository. Dependabot alerts and security updates are on.
 - **Known gaps:** about 23 package advisories are being merged one by one; the Windows installer is not yet code-signed (Windows shows "Unknown publisher" on first install).
 - **Reporting a problem:** use the contact address in `apps/web/privacy.html`.
@@ -342,7 +342,7 @@ node saas.js      # website version (needs: cd ../firebase-site/public && python
 
 - **Live (free plans, set up by the owner 5 Oct 2026):** screens on a Render Static Site, server on a Render Web Service (Singapore), database on Neon PostgreSQL 16. **Anything merged into `main` goes live within minutes.** Steps and limits: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 - **Windows release:** raise `version` in `apps/desktop/package.json`, merge, tag `main` (for example `git tag v0.1.2 && git push origin v0.1.2`), and GitHub builds, checks and publishes the installer to [billing-erp-releases](https://github.com/amn-kr/billing-erp-releases). Installed apps update themselves. A release is public, so the owner says yes first.
-- **Backups, three layers:** nightly encrypted whole-database backup with a restore test (private repo `amn-kr/billing-erp-backups`, currently paused, see **Latest**); each shop's real-time copy to Google Drive, a pen drive or a folder; and on the Windows PC a pen drive or folder plus Google Drive with a printed recovery key.
+- **Backups, three layers:** nightly encrypted whole-database backup with a restore test (private repo `amn-kr/billing-erp-backups`, files to Cloudflare R2, kept 30 days); each shop's real-time copy to Google Drive, a pen drive or a folder; and on the Windows PC a pen drive or folder plus Google Drive with a printed recovery key.
 
 ## Progress
 

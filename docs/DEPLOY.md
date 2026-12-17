@@ -48,34 +48,42 @@ account is unused for now.)
 The workflow **Daily database backup** runs in the separate **private** repository
 `amn-kr/billing-erp-backups`, every night at 03:00 India time, and whenever started by hand (that
 repository › Actions › *Daily database backup* › *Run workflow*). It uses the scripts in
-`infra/db/backup/` on this repository's `main`. Each run:
+`infra/db/backup/` on this repository's `main`. Same setup as SchoolOS and HotelFlex. Each run:
 1. checks row-level security on the live database as `erp_app` (read-only: no shop's rows are visible without choosing that shop);
-2. takes a full backup with `pg_dump` as `neondb_owner`, **encrypted with a passphrase** (AES-256), and keeps it in the run for **30 days**;
-3. restores that backup into an empty throwaway database on GitHub's machine and checks it: every migration and table is there, row-level security is still on, and shop by shop no shop can see another shop's rows. The live database is never written to.
+2. takes a full backup with `pg_dump` as `neondb_owner`;
+3. restores that backup into an empty throwaway database on GitHub's machine and checks it: every migration and table is there, row-level security is still on, and shop by shop no shop can see another shop's rows. The live database is never written to;
+4. locks the tested backup with **age** using a public key (only the owner's private key, kept off GitHub, can open it) and uploads `daily/billing-erp-<date>.dump.age` to the private **Cloudflare R2** bucket `billingo-backups`. R2 deletes each file after **30 days**; bucket lock stops anyone deleting one within 7 days.
 
 If a run fails, GitHub emails the owner and the run shows red under Actions.
 
-**Only in a private repository.** This code repository is public, and anyone can download the files a
-public repository's runs keep, so backups never run here. The backup workflow itself stops (red, before
-it reads the database) if its repository is ever made public.
+**Only in a private repository.** This code repository is public, so backups never run here. The backup
+workflow itself stops (red, before it reads the database) if its repository is ever made public.
 
-### One-time setup (owner, done 20 Oct 2026)
+Until Dec 2026 the file was locked with a passphrase (gpg, `BACKUP_PASSPHRASE`) and kept as a run file in
+the private repository for 30 days; see *Restoring an old passphrase backup* below.
+
+### One-time setup (owner)
 Steps: `infra/backup-repo/README.md` (the workflow to paste is `infra/backup-repo/db-backup.yml`).
-The private repository has three secrets (*its* Settings › Secrets and variables › Actions):
+The private repository's secrets (*its* Settings › Secrets and variables › Actions):
 
 | Secret | Value |
 |---|---|
 | `NEON_BACKUP_URL` | the Neon connection string for **neondb_owner** (Neon › Connect › role `neondb_owner`, pooling off) |
 | `NEON_APP_URL` | the Neon connection string for **erp_app** (the same one as Render's `DATABASE_URL`) |
-| `BACKUP_PASSPHRASE` | a long passphrase you make up (e.g. five random words). **Write it down somewhere safe outside GitHub** — without it the backups cannot be opened. |
-
-Then run the workflow once by hand and check it goes green.
+| `BACKUP_AGE_RECIPIENT` | the age **public** key (`age1...`). The private key stays in the owner's locked note / password manager, never in GitHub |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Cloudflare account ID, the R2 token (Object Read & Write, only this bucket) and `billingo-backups` |
 
 ### Restoring (in an emergency)
-1. `amn-kr/billing-erp-backups` › Actions › *Daily database backup* › pick a green run › download the `db-backup-…` file and unzip it (`billing-erp-YYYY-MM-DD-HHMM.dump.gpg`).
-2. Decrypt: `gpg --decrypt --output db.dump billing-erp-….dump.gpg` (asks for the passphrase).
+Needs `age` and `postgresql@16` on the Mac (`brew install age postgresql@16`).
+1. Cloudflare › R2 › `billingo-backups` › `daily/` › download the newest `billing-erp-YYYY-MM-DD-HHMM.dump.age`.
+2. Open it with the private key (from the locked note, saved for a moment in a file): `age -d -i <key file> -o db.dump billing-erp-….dump.age`, then delete the key file.
 3. In Neon, create a **new branch** (or a new project) to restore into — never restore over the live branch while the app is running.
 4. Restore: `pg_restore --no-owner --dbname="<connection string of the new branch, neondb_owner>" db.dump`, then create the `erp_app` role there if it is a new project, and point Render's `DATABASE_URL` / `MIGRATE_DATABASE_URL` at it.
+5. `db.dump` is **unlocked** books of every shop: delete it the same day.
+
+### Restoring an old passphrase backup (made before the move to R2, kept 30 days)
+1. `amn-kr/billing-erp-backups` › Actions › *Daily database backup* › pick a green run › download the `db-backup-…` file and unzip it (`billing-erp-YYYY-MM-DD-HHMM.dump.gpg`).
+2. Decrypt: `gpg --decrypt --output db.dump billing-erp-….dump.gpg` (asks for the passphrase), then steps 3–5 above.
 
 Neon itself can also go back in time on its own, but on the free plan only a few hours back (see *Limits*). The nightly backups go back 30 days.
 

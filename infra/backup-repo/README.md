@@ -1,40 +1,79 @@
-# Nightly database backup: separate private repository
+# Nightly database backup: separate private repository, files in Cloudflare R2
 
-The app's code repository is public. Anyone can download the files kept by a public repository's
-runs, so the nightly backup of the live database runs from a separate **private** repository instead.
-That repository holds just one file (`db-backup.yml` from this folder) and the three secrets.
-The backup scripts themselves stay in the app's repository (`infra/db/backup/`) and are read from
-`main` on every run, so they always match the app's current tables.
+The app's code repository is public, so the nightly backup of the live database runs from a separate
+**private** repository, `amn-kr/billing-erp-backups`. That repository holds just one file
+(`db-backup.yml` from this folder) and the secrets. The backup scripts stay in the app's repository
+(`infra/db/backup/`) and are read from `main` on every run, so they always match the app's current tables.
 
-## Before you start
-- The app repository `amn-kr/billing-erp` must already be **public**: the backup reads its scripts from there.
-- Have ready: the two Neon connection strings and the backup passphrase (the same ones as the old
-  repository's secrets `NEON_BACKUP_URL`, `NEON_APP_URL`, `BACKUP_PASSPHRASE`). GitHub never shows a
-  saved secret again, so copy them from Neon and from where you wrote the passphrase down.
+Since Dec 2026 the backup works like SchoolOS and HotelFlex: every night at 03:00 India time it
+1. checks row-level security on the live database as `erp_app` (read-only),
+2. takes a full `pg_dump` as `neondb_owner`,
+3. restores it into an empty throwaway database on GitHub's machine and checks it (tables, row-level
+   security, no shop sees another shop's rows),
+4. locks it with [age](https://age-encryption.org) using a **public** key (only the owner's private key,
+   kept off GitHub and off R2, can open it) and uploads `daily/billing-erp-<date>.dump.age` to the private
+   Cloudflare R2 bucket `billingo-backups`.
 
-## Owner steps (about 10 minutes, free)
-1. github.com › **+** › **New repository** › name `billing-erp-backups` › **Private** › tick *Add a README file* › **Create repository**.
-2. In the new repository: **Add file › Create new file** › name `.github/workflows/db-backup.yml` ›
-   paste the whole of `infra/backup-repo/db-backup.yml` › **Commit changes**.
-3. **Settings › Secrets and variables › Actions › New repository secret**, three times:
+Nothing unlocked is kept anywhere: the unlocked file lives only on GitHub's machine during the run and
+is deleted at its end, also when a step fails. R2 deletes each file after 30 days.
 
-   | Secret | Value |
-   |---|---|
-   | `NEON_BACKUP_URL` | Neon › Connect › role `neondb_owner`, pooling off |
-   | `NEON_APP_URL` | Neon › Connect › role `erp_app` (the same as Render's `DATABASE_URL`) |
-   | `BACKUP_PASSPHRASE` | the same passphrase as before, so old and new backups open the same way |
+Before Dec 2026 the backup was locked with a passphrase (`BACKUP_PASSPHRASE`, gpg) and kept as a run
+file in the private repository for 30 days. Those old files still open with that passphrase until they
+expire (*Restoring* in `docs/DEPLOY.md`).
 
-4. **Settings › Actions › General › Workflow permissions**: *Read repository contents and packages permissions*.
-5. **Actions › Daily database backup › Run workflow**. Wait for green (about 3–5 minutes). The run's
-   page shows a `db-backup-…` file under *Artifacts*.
-6. After a green run, tell Claude. Then, in a pull request to the app repository: the old workflow
-   (`.github/workflows/db-backup.yml`) is removed, and you delete the three secrets from
-   `amn-kr/billing-erp` › Settings › Secrets and variables › Actions.
+## Owner steps to move to R2 (about 20 minutes, free)
+
+### 1. Encryption key (on the Mac)
+A **new** key for Billingo, not SchoolOS's or HotelFlex's.
+
+```bash
+age-keygen -o ~/billingo-backup-key.txt
+```
+
+age 1.4 makes a post-quantum key (`age1pq1...`, about 2000 characters); the workflow installs age 1.4 to
+match. The file holds the **private key**: put it in a **locked note** in Apple Notes named
+"Billingo backup key", plus your password manager or an offline copy (USB / printed), then delete the
+file from the Mac (after step 4). Without it no backup can be opened. Never put it in GitHub, the repo or R2.
+
+### 2. R2 bucket (Cloudflare dashboard, sandparc account)
+- R2 › **Create bucket** `billingo-backups` (location: Asia-Pacific). Keep public access **off**.
+- Bucket › Settings › **Object lifecycle rules** › delete objects with prefix `daily/` after **30 days**.
+- Bucket › Settings › **Bucket lock** › keep objects with prefix `daily/` for **7 days** (nobody can
+  delete them earlier, not even with a stolen token).
+- R2 › **Manage API tokens** › Create token: **Object Read & Write**, only bucket `billingo-backups`
+  (not the SchoolOS or HotelFlex bucket). Note the Access Key ID, Secret Access Key and Account ID.
+
+### 3. Secrets in `amn-kr/billing-erp-backups` (Settings › Secrets and variables › Actions)
+
+| Secret | Value |
+|---|---|
+| `NEON_BACKUP_URL` | already there (Neon › Connect › role `neondb_owner`, pooling off) |
+| `NEON_APP_URL` | already there (Neon › Connect › role `erp_app`, the same as Render's `DATABASE_URL`) |
+| `BACKUP_AGE_RECIPIENT` | the `age1...` public key. Set it straight from the key file, not by copying from Notes (Notes adds an invisible character and age then fails with "malformed recipient"), in Terminal: `printf %s "$(grep '^# public key' ~/billingo-backup-key.txt \| cut -d' ' -f4)" \| gh secret set BACKUP_AGE_RECIPIENT -R amn-kr/billing-erp-backups` |
+| `R2_ACCOUNT_ID` | Cloudflare account ID |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | from the R2 token |
+| `R2_BUCKET` | `billingo-backups` |
+
+Keep `BACKUP_PASSPHRASE` (and the passphrase you wrote down) until the last old run file has expired
+(30 days after the move); then the secret can be deleted.
+
+### 4. New workflow and first run
+1. In `amn-kr/billing-erp-backups`: open `.github/workflows/db-backup.yml` › edit › replace everything with
+   the whole of `infra/backup-repo/db-backup.yml` from `main` › **Commit changes** (Claude can do this
+   for you once you say yes).
+2. **Actions › Daily database backup › Run workflow**. Wait for green (about 2–3 minutes). The log shows
+   the tables, the restore test, `Uploaded daily/billing-erp-<date>.dump.age` and the total in R2.
+3. Cloudflare › R2 › `billingo-backups` › `daily/`: the file is there. Download it and open it once on the
+   Mac (*Restoring* in `docs/DEPLOY.md`, step 2) to be sure the private key works.
+
+Keep 2FA on for GitHub and Cloudflare.
 
 ## Good to know
-- **Cost:** free. A run takes about 3–5 minutes, so about 2 hours a month out of the 2,000 free
-  private-repository minutes; 30 backups use about 5 MB of the 500 MB free storage. If this month's
-  free minutes are already used up, runs start again when the allowance resets.
-- **Restoring:** as in `docs/DEPLOY.md` › *Restoring*, but download the file from this private repository.
+- **Cost:** free. A run takes about 2–3 minutes, so about 1.5 hours a month of the 2,000 free
+  private-repository minutes (shared with the other private repositories: when they run out late in a
+  month, runs stop until the allowance resets, as in Nov 2026). The files are about 0.5 MB each; R2 is free
+  up to 10 GB for the whole Cloudflare account, SchoolOS and HotelFlex included.
+- **Restoring:** `docs/DEPLOY.md` › *Restoring*.
 - **Safety:** each run uses the scripts on the app's `main` branch with these secrets, so only merge
   pull requests you trust into `main` (branch protection makes `main` change only through pull requests).
+- The workflow stops (red, before it reads the database) if this repository is ever made public.
