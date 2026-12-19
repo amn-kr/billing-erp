@@ -42,6 +42,10 @@ object BillMaths {
         val chTr: BigDecimal? = null,
         val chLab: BigDecimal? = null,
         val chBank: BigDecimal? = null,
+        /** GST is charged on transport and labour too, at the bill's own rates (the charges are typed before GST) */
+        val chGst: Boolean = false,
+        /** purchases only: reverse charge. The GST is worked out but paid by the shop, not to the supplier */
+        val rcm: Boolean = false,
     )
 
     data class Row(val gross: BigDecimal, val disc: BigDecimal, val taxable: BigDecimal, val tax: BigDecimal, val amount: BigDecimal)
@@ -92,6 +96,43 @@ object BillMaths {
 
     private class Acc { var tv: BigDecimal = ZERO; var tx: BigDecimal = ZERO }
 
+    /** Party "GST type" values that are always inter-state for GST. */
+    private val ALWAYS_INTER = setOf("SEZ", "Overseas")
+
+    /** IGST applies: another state, or a SEZ unit / overseas party whatever its state (web isInterState). */
+    fun isInterState(shopState: String, otherState: String, gstType: String?): Boolean = gstType in ALWAYS_INTER || otherState != shopState
+
+    /**
+     * GST on transport and labour: part of the price of the goods, so each rate on the bill carries
+     * its share. Adds the share to [byRate] and returns the extra tax (web chargeTax).
+     */
+    private fun chargeTax(charges: BigDecimal, taxable: BigDecimal, byRate: Map<String, Acc>): BigDecimal {
+        var extra = ZERO
+        if (charges.signum() <= 0 || taxable.signum() <= 0) return extra
+        for ((rate, b) in byRate) {
+            val share = div(charges.multiply(b.tv, MC), taxable)
+            val tx = pct(share, BigDecimal(rate))
+            b.tv += share; b.tx += tx; extra += tx
+        }
+        return extra
+    }
+
+    /** Splits [total] in proportion to [weights], to the paisa, so the parts always add up to it (web spread). */
+    fun spread(total: BigDecimal, weights: List<BigDecimal>): List<BigDecimal> {
+        val t = round2(total)
+        val sum = weights.fold(ZERO) { a, x -> a + x }
+        if (sum.signum() <= 0) return weights.mapIndexed { i, _ -> if (i == 0) t else ZERO }
+        val exact = weights.map { div(t.multiply(it, MC), sum) }
+        val parts = exact.map { it.setScale(2, RoundingMode.FLOOR) }.toMutableList()
+        var left = (t - parts.fold(ZERO) { a, x -> a + x }).movePointRight(2).toInt()
+        for (i in exact.indices.sortedByDescending { exact[it] - parts[it] }) {
+            if (left < 1) break
+            parts[i] = parts[i] + BigDecimal("0.01")
+            left--
+        }
+        return parts
+    }
+
     /** Sales invoice / quotation / challan totals (web saleTotals). */
     fun sale(d: Bill): Totals {
         val gst = d.mode == Mode.Gst
@@ -125,10 +166,12 @@ object BillMaths {
             taxable = taxable.multiply(f, MC); taxSum = taxSum.multiply(f, MC)
             byRate.values.forEach { it.tv = it.tv.multiply(f, MC); it.tx = it.tx.multiply(f, MC) }
         }
+        val chTr = nz(d.chTr); val chLab = nz(d.chLab); val chBank = nz(d.chBank)
+        val taxedCharges = if (gst && d.chGst) chTr + chLab else ZERO
+        taxSum += chargeTax(taxedCharges, taxable, byRate)
         var total = taxable + taxSum
         var tcs = ZERO
-        if (gst && d.tcsRate != null && d.tcsRate.signum() != 0) { tcs = round2(pct(total, d.tcsRate)); total += tcs }
-        val chTr = nz(d.chTr); val chLab = nz(d.chLab); val chBank = nz(d.chBank)
+        if (gst && d.tcsRate != null && d.tcsRate.signum() != 0) { tcs = round2(pct(total + taxedCharges, d.tcsRate)); total += tcs }
         total = total + chTr + chLab + chBank
         val exact = round2(total)
         val rounded = if (d.roundOff) roundRupee(exact) else exact
@@ -143,6 +186,7 @@ object BillMaths {
     /** Purchase bill / order / debit note totals (web purchaseTotals). */
     fun purchase(d: Bill): Totals {
         val gst = d.mode == Mode.Gst
+        val rcm = gst && d.rcm
         var taxable = ZERO
         var tax = ZERO
         val byRate = linkedMapOf<String, Acc>()
@@ -153,14 +197,14 @@ object BillMaths {
             val net = gross - disc
             val tv: BigDecimal
             val tx: BigDecimal
-            if (d.incl && g.signum() != 0) { tv = div(net, div(g, HUNDRED) + BigDecimal.ONE); tx = net - tv } else { tv = net; tx = pct(net, g) }
+            if (d.incl && !rcm && g.signum() != 0) { tv = div(net, div(g, HUNDRED) + BigDecimal.ONE); tx = net - tv } else { tv = net; tx = pct(net, g) }
             taxable += tv; tax += tx
             if (gst) byRate.getOrPut(rateKey(g)) { Acc() }.let { it.tv += tv; it.tx += tx }
-            Row(gross, round2(disc), round2(tv), round2(tx), round2(tv + tx))
+            Row(gross, round2(disc), round2(tv), round2(tx), round2(if (rcm) tv else tv + tx))
         }
         taxable = round2(taxable)
         tax = round2(tax)
-        val items = round2(taxable + tax)
+        val items = round2(if (rcm) taxable else taxable + tax)
         val want = if (d.bdiscP != null) round2(pct(items, d.bdiscP)) else nz(d.bdisc)
         val bd = want.max(ZERO).min(items)
         if (bd.signum() > 0 && items.signum() > 0) {
@@ -169,7 +213,8 @@ object BillMaths {
             byRate.values.forEach { it.tv = it.tv.multiply(f, MC); it.tx = it.tx.multiply(f, MC) }
         }
         val chTr = nz(d.chTr); val chLab = nz(d.chLab)
-        val raw = taxable + tax + chTr + chLab
+        if (gst && d.chGst) tax = round2(tax + chargeTax(chTr + chLab, taxable, byRate))
+        val raw = taxable + (if (rcm) ZERO else tax) + chTr + chLab
         val total = if (!d.roundOff) round2(raw) else roundRupee(raw)
         val s = split(tax, d.inter && gst)
         return Totals(

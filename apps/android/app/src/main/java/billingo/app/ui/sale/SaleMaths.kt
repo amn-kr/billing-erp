@@ -54,6 +54,8 @@ object SaleMaths {
         val referrers: List<Referrer> = emptyList(),
         /** Settings › Items › Batch No.: item id → its batches (empty with the feature off) */
         val batches: Map<String, List<StockBatch>> = emptyMap(),
+        /** Settings › Taxes & GST › GST on transport and labour, for new documents */
+        val chGst: Boolean = false,
     )
 
     /** A commission rule: n = none, p = % of the sale price, f = ₹ per unit (the server's commRule). */
@@ -78,7 +80,7 @@ object SaleMaths {
             listPrice = prices.items.associate { p -> p.id to p.lists.mapValues { (_, v) -> v.price.toBigDecimalOrNull() ?: BigDecimal.ZERO } },
             packOn = "pack_loose" in features, cashDefault = flag("txnCash"),
             items = items.filter { !it.archived }, parties = parties.filter { !it.archived },
-            rules = rules.associate { it.category to rule(it) }, referrers = referrers, batches = batches,
+            rules = rules.associate { it.category to rule(it) }, referrers = referrers, batches = batches, chGst = mode == BillMaths.Mode.Gst && flag("chGst"),
         )
     }
 
@@ -130,6 +132,8 @@ object SaleMaths {
         val notes: String,
         val extra: JsonObject,
         val bal: BigDecimal,
+        /** GST on transport and labour as the document was saved: it keeps its own choice, as on the server */
+        val chGst: Boolean = false,
     )
 
     data class Draft(
@@ -253,11 +257,12 @@ object SaleMaths {
     }
 
     fun bill(c: Ctx, d: Draft): BillMaths.Bill = BillMaths.Bill(
-        mode = c.mode, incl = d.edit?.incl ?: true, inter = pos(c, d) != c.state, roundOff = d.roundOff,
+        mode = c.mode, incl = d.edit?.incl ?: true, inter = BillMaths.isInterState(c.state, pos(c, d), party(c, d)?.gstType), roundOff = d.roundOff,
         lines = d.lines.map { BillMaths.Line(num(it.qty), it.price, it.disc, if (c.mode == BillMaths.Mode.Gst) it.gst else BigDecimal.ZERO) },
         bdiscP = d.bdiscP.takeIf { it.isNotBlank() && num(it).signum() != 0 }?.let(::num),
         bdisc = d.bdisc.takeIf { it.isNotBlank() }?.let(::num),
         tcsRate = c.tcsRate, chTr = num(d.chTr), chLab = num(d.chLab), chBank = num(d.chBank),
+        chGst = d.edit?.chGst ?: c.chGst,
     )
 
     fun totals(c: Ctx, d: Draft): BillMaths.Totals = BillMaths.sale(bill(c, d))
@@ -493,7 +498,7 @@ object SaleMaths {
             transport = str("transport"), vehicle = str("vehicle"), description = str("description"),
             edit = Edit(
                 id = v.id, number = v.number, partyId = if (cash) null else pId, dueDate = v.dueDate, cashName = v.cashName, cashPhone = v.cashPhone,
-                billName = v.billName, pos = v.placeOfSupply, incl = v.pricesInclTax, notes = v.notes, extra = rest, bal = num(v.balance),
+                billName = v.billName, pos = v.placeOfSupply, incl = v.pricesInclTax, notes = v.notes, extra = rest, bal = num(v.balance), chGst = v.chargeGst,
             ),
         )
         return draft to emptyList()

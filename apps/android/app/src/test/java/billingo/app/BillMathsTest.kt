@@ -34,6 +34,7 @@ class BillMathsTest {
         roundOff = o["roundOff"]!!.jsonPrimitive.boolean,
         bdiscP = num(o, "bdiscP"), bdisc = num(o, "bdisc"), tcsRate = num(o, "tcsRate"),
         chTr = num(o, "chTr"), chLab = num(o, "chLab"), chBank = num(o, "chBank"),
+        chGst = o["chGst"]?.jsonPrimitive?.boolean ?: false, rcm = o["rcm"]?.jsonPrimitive?.boolean ?: false,
         lines = o["lines"]!!.jsonArray.map { e ->
             val l = e.jsonObject
             BillMaths.Line(

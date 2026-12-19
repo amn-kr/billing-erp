@@ -163,6 +163,18 @@ class InvoicePaperTest {
         assertEquals(listOf("12%", "18%", "2.5%"), words.filter { it.endsWith("%") })
     }
 
+    /** the same cases as the web's rate-table.test.ts */
+    @Test
+    fun `the printed GST table adds up to the bill's own tax`() {
+        fun table(more: String) = billingo.app.ui.print.rateTable(fromSale(doc("""{"id":"s4","number":"INV-0110","taxMode":"gst",$more,"lines":[
+            {"name":"A","qty":"1","gstRate":"18.00","taxable":"1000.00","tax":"180.00"},{"name":"B","qty":"1","gstRate":"5.00","taxable":"100.00","tax":"5.00"}]}"""))).mapValues { (_, v) -> "${v.first} ${v.second}" }
+        assertEquals(mapOf("5" to "100.00 5.00", "18" to "1000.00 180.00"), table(""""taxable":"1100.00","cgst":"92.50","sgst":"92.50""""))
+        // a 10% bill discount comes off every rate
+        assertEquals(mapOf("5" to "90.00 4.50", "18" to "900.00 162.00"), table(""""taxable":"990.00","cgst":"83.25","sgst":"83.25""""))
+        // transport with GST is part of the value taxed
+        assertEquals(mapOf("5" to "110.00 5.50", "18" to "1100.00 198.00"), table(""""taxable":"1100.00","cgst":"101.75","sgst":"101.75","transport":"110.00","chargeGst":true"""))
+    }
+
     @Test
     fun `the time a bill was saved, in India time`() {
         assertEquals("1:35 pm", billingo.app.ui.print.PFmt.timeIst("2026-11-21T08:05:13.123Z"))

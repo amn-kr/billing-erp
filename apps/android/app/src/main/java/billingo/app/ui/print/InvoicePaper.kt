@@ -326,15 +326,7 @@ private fun classic(d: PDoc, o: PrintOpts, biz: Biz, ink: Ink, copy: String): Li
             left += 4f to L.para(d.words, fs, true, lw)
         }
         if (g && o.taxTable) {
-            val sums = linkedMapOf<String, Pair<BigDecimal, BigDecimal>>()
-            for (l in d.lines) {
-                val k = dec(l.gst).stripTrailingZeros().toPlainString()
-                val r = sums[k] ?: (BigDecimal.ZERO to BigDecimal.ZERO)
-                sums[k] = (r.first + dec(l.taxable)) to (r.second + dec(l.tax))
-            }
-            // the web keeps them in a JavaScript object: whole-number rates come first, smallest first, then the others as they came
-            val whole = sums.keys.filter { it.all(Char::isDigit) }.sortedBy { it.toLong() }
-            val rates = (whole + sums.keys.filter { it !in whole }).associateWith { sums.getValue(it) }
+            val rates = rateTable(d)
             val heads = listOf("GST rate", "Taxable") + if (inter) listOf("IGST") else listOf("CGST", "SGST")
             val data = rates.map { (r, x) ->
                 listOf(PFmt.pct(r), m(PFmt.r2(x.first).toPlainString())) + if (inter) listOf(m(PFmt.r2(x.second).toPlainString())) else listOf(m(PFmt.r2(x.second.divide(BigDecimal(2))).toPlainString()), m(PFmt.r2(x.second.divide(BigDecimal(2))).toPlainString()))
@@ -704,16 +696,7 @@ private fun simple(d: PDoc, o: PrintOpts, biz: Biz, ink: Ink, copy: String): Lis
     val lw = W - totW - 24
     val left = mutableListOf<Pair<Float, Blk>>()
     if (g && o.taxTable) {
-        val sums = linkedMapOf<String, Pair<BigDecimal, BigDecimal>>()
-        for (l in d.lines) {
-            val k = dec(l.gst).stripTrailingZeros().toPlainString()
-            val r = sums[k] ?: (BigDecimal.ZERO to BigDecimal.ZERO)
-            sums[k] = (r.first + dec(l.taxable)) to (r.second + dec(l.tax))
-        }
-        // one rate: the bill's own totals (they include the bill discount)
-        if (sums.size == 1) sums[sums.keys.first()] = dec(d.taxable) to (dec(d.cgst) + dec(d.sgst) + dec(d.igst))
-        val whole = sums.keys.filter { it.all(Char::isDigit) }.sortedBy { it.toLong() }
-        val rates = (whole + sums.keys.filter { it !in whole }).associateWith { sums.getValue(it) }
+        val rates = rateTable(d)
         val heads = listOf("GST rate", "Taxable") + if (inter) listOf("IGST") else listOf("CGST", "SGST")
         val half = { v: BigDecimal -> m(PFmt.r2(v.divide(BigDecimal(2))).toPlainString()) }
         val data = rates.map { (r, x) -> listOf(PFmt.pct(r), m(PFmt.r2(x.first).toPlainString())) + if (inter) listOf(m(PFmt.r2(x.second).toPlainString())) else listOf(half(x.second), half(x.second)) }

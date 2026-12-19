@@ -285,7 +285,7 @@ What GSTR-1 and GSTR-3B need from the books. A shop that changes no setting gets
 | Reverse charge | A tick on purchase bills and expenses (shown when the setting is on). The supplier is owed the value without GST; the GST is a liability (`rcm_payable`) and an input credit. A debit note follows its bill. |
 | Filed months | GST › GST Check: the owner marks a month as filed. Invoices, credit notes, purchase bills, debit notes and expenses with GST dated in it can't be added, changed, cancelled or deleted until the owner reopens it. Importing an old backup is not blocked. |
 
-**Not done yet:** the Composition returns (CMP-08, GSTR-4), SEZ with or without payment of tax (LUT), blocked input credit, and the phone app's screens: its preview does not know GST on charges, SEZ or reverse charge, while the server's saved total is right.
+**Not done yet:** the Composition returns (CMP-08, GSTR-4), SEZ with or without payment of tax (LUT), blocked input credit, and the phone app's screens for the new GST fields. The phone's sale bill now works out GST on transport and labour, and IGST for SEZ and overseas parties, exactly like the server (19 Dec 2026), and its printed GST table counts the bill discount and taxed charges like the web's. Reverse charge and GST on charges for purchases are in the phone's maths too; their screens come with 8.7.
 
 ### GSTR-1 (Dec 2026)
 GST › GSTR-1, `GET /gst/gstr1?month=`, worked out by `gstr1()` in `packages/shared/src/gstr1.ts`.
