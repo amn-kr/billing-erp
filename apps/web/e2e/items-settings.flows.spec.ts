@@ -1,55 +1,47 @@
 /**
- * Settings › Items (owner's request, 3 Nov 2026): one page for every item switch. Coming soon rows can't be
- * ticked; unticking asks first and keeps the data; staff don't see the page; the old Features address opens it.
+ * Settings › Items (owner's request, 3 Nov 2026): one page for every item switch. Unticking asks first and keeps the data; staff don't see the page; the old Features address opens it.
  */
 import { expect, test } from '@playwright/test';
 import { addStaff } from './staff-reset.data';
 import { batchShop, ITEM } from './batch.data';
 import { APP, freshShop, newPage, openItemSettings, signInAs, untick } from './setup';
 
-test('the four tabs: real boxes work, Coming soon rows can’t be ticked, locked boxes stay locked', async ({ browser, request }) => {
+test('every item switch is on one page; a needed box is locked; unticking asks first', async ({ browser, request }) => {
   const owner = await freshShop(request);
   const page = await newPage(browser, 1366);
   await signInAs(page, owner);
   await openItemSettings(page);
-  await expect(page.locator('#setH')).toHaveText('Items');
-  await expect(page.locator('#itTabs button')).toHaveText(['Item settings', 'Price & units', 'Batch & serial tracking', 'Custom fields']);
+  await expect(page.locator('#subnav button.on')).toHaveText('Items');
 
   // what every shop starts with
   for (const id of ['f_category', 'f_brand', 'f_series', 'f_location']) await expect(page.locator('#' + id)).toBeChecked();
   await expect(page.locator('#sItemPrefix')).toBeVisible();
-  const soon = page.locator('#cItemSet .tgl:has(.st.q)');
-  await expect(soon).toHaveCount(5);
-  for (const box of await soon.locator('input').all()) await expect(box).toBeDisabled();
-
-  await page.click('[data-ittab="1"]');
   await expect(page.locator('#f_mrp')).not.toBeChecked();
   await expect(page.locator('#f_pack_loose')).not.toBeChecked();
-  await expect(page.locator('#f_unit')).toBeDisabled();
-  await expect(page.locator('#f_unit')).toBeChecked();
-  await expect(page.locator('#f_default_unit')).toBeDisabled();
-  await expect(page.locator('#f_default_unit')).toBeChecked();
   await expect(page.locator('#dfUnit')).toHaveValue('PCS');
-  await expect(page.locator('#cPlSet .tgl')).not.toHaveCount(0);
-  await expect(page.locator('#cPriceUnit .tgl:has(.st.q)')).toHaveCount(7);
+  await expect(page.locator('#cPlSet .st-row')).not.toHaveCount(0);
+  // what doesn't exist yet is only named
+  for (const w of ['Barcode scan', 'Serial No.', 'Custom fields']) await expect(page.locator('#setSoon')).toContainText(w);
 
-  // a date ticks Batch No. and locks it; it comes free when both dates are off
-  await page.click('[data-ittab="2"]');
+  // MRP in the item lists only, then MRP everywhere, which takes its place
+  await page.click('#sMrp');
+  await expect(page.locator('#toast')).toHaveText('MRP shown');
+  await expect(page.locator('body')).not.toHaveClass(/nomrp/);
+  await page.click('#f_mrp');
+  await expect(page.locator('#f_mrp')).toBeChecked();
+  await expect(page.locator('#sMrp')).toHaveCount(0);
+  await untick(page, 'f_mrp');
+  await expect(page.locator('#sMrp')).toBeChecked();
+
   await page.click('#f_exp_date');
   await expect(page.locator('#f_batch_no')).toBeChecked();
   await expect(page.locator('#f_batch_no')).toBeDisabled();
   await expect(page.locator('#toast')).toHaveText('Exp Date turned on, with Batch No.');
-  await expect(page.locator('#cBatch .tgl:has(.st.q) input[type="checkbox"]')).toHaveCount(3);
   await untick(page, 'f_exp_date');
   await expect(page.locator('#f_batch_no')).toBeEnabled();
   await expect(page.locator('[data-box="f_batch_no"] small')).toContainText('selling uses the oldest batch first');
 
-  await page.click('[data-ittab="3"]');
-  await expect(page.locator('#itCustom')).toBeDisabled();
-  await expect(page.locator('#cCustom .st.q')).toHaveText('Coming soon');
-
   // "Keep it on" changes nothing; Brand takes Series with it; Series brings Brand back; it stays after a reload
-  await page.click('[data-ittab="0"]');
   await page.click('#f_brand');
   await expect(page.locator('#cfmT')).toHaveText('Turn off Brand?');
   await expect(page.locator('#cfm p')).toContainText('Series turns off with it');
@@ -150,7 +142,7 @@ test('labels, date formats and the default unit show on the item card, the Add i
   await batchShop(owner, { bills: true, invoice: true });
   const page = await newPage(browser, 1366);
   await signInAs(page, owner);
-  await openItemSettings(page, 2);
+  await openItemSettings(page);
   await page.fill('#lb_batch', 'Lot');
   await page.press('#lb_batch', 'Enter');
   await expect(page.locator('#toast')).toHaveText('Label changed to Lot');
@@ -159,7 +151,6 @@ test('labels, date formats and the default unit show on the item card, the Add i
   await expect(page.locator('#toast')).toHaveText('Label changed to Best before');
   await page.selectOption('#fmt_expFormat', 'mm/yy');
   await expect(page.locator('#toast')).toHaveText('Date format changed to mm/yy');
-  await page.click('[data-ittab="1"]');
   await page.selectOption('#dfUnit', 'BOX');
   await expect(page.locator('#toast')).toHaveText('New items will start with BOX');
 
@@ -183,7 +174,7 @@ test('labels, date formats and the default unit show on the item card, the Add i
   await page.keyboard.press('Escape');
 
   // a cleared label goes back to the usual word
-  await openItemSettings(page, 2);
+  await openItemSettings(page);
   await page.fill('#lb_batch', '');
   await page.press('#lb_batch', 'Enter');
   await expect(page.locator('#toast')).toHaveText('Label back to Batch no.');
@@ -196,7 +187,7 @@ test('with Exp Date off the item card and Item Batch Report have no expiry, and 
   await batchShop(owner, { bills: true });
   const page = await newPage(browser, 1366);
   await signInAs(page, owner);
-  await openItemSettings(page, 2);
+  await openItemSettings(page);
   await untick(page, 'f_exp_date');
   await page.goto(APP + '/items');
   await page.click(`.ptr:has-text("${ITEM}")`);
@@ -217,7 +208,7 @@ test('staff don’t see the Items row or page, and the old Features address open
   const page = await newPage(browser, 1366);
   await signInAs(page, owner);
   await page.goto(APP + '/settings/features');
-  await expect(page.locator('#setH')).toHaveText('Items');
+  await expect(page.locator('#subnav button.on')).toHaveText('Items');
   await expect(page).toHaveURL(APP + '/settings');
   await expect(page.locator('#subnav button:has-text("Features")')).toHaveCount(0);
 
@@ -232,10 +223,10 @@ test('staff don’t see the Items row or page, and the old Features address open
   await page.waitForSelector('#app');
   await page.click('aside a:has-text("Settings")');
   await page.waitForSelector('#subnav');
-  await expect(page.locator('#subnav button:has-text("Items")')).toBeHidden();
-  await expect(page.locator('#itTabs')).toHaveCount(0);
+  await expect(page.locator('#subnav button:has-text("Items")')).toHaveCount(0);
+  await expect(page.locator('#cItemSet')).toHaveCount(0);
   await page.goto(APP + '/settings/features');
-  await expect(page.locator('#setH')).toHaveText('Taxes & GST');
+  await expect(page.locator('#subnav button.on')).toHaveText('Business');
 
   // and the server refuses, whatever the screen shows
   const status = await page.evaluate(async () => {

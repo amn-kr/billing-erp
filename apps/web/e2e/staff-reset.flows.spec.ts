@@ -9,7 +9,7 @@ import { addStaff, inviteOnly, STAFF_PASSWORD, TEMP_RE } from './staff-reset.dat
 
 const openTeam = async (page: Page) => {
   await page.goto(APP + '/settings');
-  await page.click('#subnav [data-settab="gen"]');
+  await page.click('#subnav [data-settab="team"]');
   await page.waitForSelector('#tmList b');
 };
 const row = (page: Page, name: string) => page.locator('#tmList > div', { has: page.locator(`b:text-is("${name}")`) });

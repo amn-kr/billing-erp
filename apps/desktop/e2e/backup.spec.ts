@@ -25,7 +25,7 @@ const pickFolder = (app: ElectronApplication, folder: string) =>
 
 async function openBackupCard(win: Page) {
   await win.evaluate(() => { history.pushState({}, '', '/settings'); dispatchEvent(new PopStateEvent('popstate')); });
-  await win.click('#subnav [data-settab="gen"]');
+  await win.click('#subnav [data-settab="backup"]');
   await win.waitForSelector('#bkpDest input:not(:disabled)');
 }
 
@@ -63,7 +63,7 @@ test('pen drive backups, the printed recovery key, and the books back on another
     // the pen drive is pulled out: the app waits quietly (no red line), and says so in the card
     fs.renameSync(pen, pen + '-out');
     await a.win.reload();
-    await a.win.click('#subnav [data-settab="gen"]');
+    await a.win.click('#subnav [data-settab="backup"]');
     await a.win.waitForSelector('#bkpLocal');
     await expect(a.win.locator('#bkpLocalWait')).toContainText('Plug in the pen drive', { timeout: 30_000 });
     await expect(a.win.locator('#bkpBar')).toHaveCount(0);

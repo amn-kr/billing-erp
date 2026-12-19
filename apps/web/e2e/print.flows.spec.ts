@@ -42,6 +42,7 @@ test('a change in Settings › Print shows in the Sales invoice preview', async 
   let s = saved(page);
   await page.click('#tnmSave');
   await s;
+  await page.click('[data-prsub="what"]');
   await page.click('#pColsBtn');
   await page.fill('#ictm input[aria-label="Heading for Billed Qty"]', 'Qty Billed');
   await page.check('#ictm input[aria-label="Print Brand"]');
@@ -58,8 +59,9 @@ test('a change in Settings › Print shows in the Sales invoice preview', async 
 
   // switch to the Simple layout: the preview window follows
   await openPrintSettings(page);
+  await page.click('[data-prsub="look"]');
   s = saved(page);
-  await page.click('#cPrLayout button.po:has-text("Simple")');
+  await page.click('#cPrLayout button:has-text("Simple")');
   await s;
   await previewInvoice(page, 'INV-0101');
   await expect(page.locator('#ipvSheet .ivpg')).toBeVisible();

@@ -301,7 +301,7 @@ test('import upload: the old app’s backup is checked, then imported into empty
   const page = await newPage(browser, 1366);
   await signInAs(page, await freshShop(request));
   await page.goto(APP + '/settings');
-  await page.click('#subnav [data-settab="gen"]');
+  await page.click('#subnav [data-settab="backup"]');
   await page.setInputFiles('#bkpFile', path.join(FIXTURES, 'fresh-shop.backup.json'));
   await expect(page.locator('#rsm')).toBeVisible();
   await expect(page.locator('#rsmSub')).toHaveText('From file · fresh-shop.backup.json');
@@ -317,7 +317,7 @@ test('import upload: the old app’s backup is checked, then imported into empty
   await expect(page.locator('#ptList .ptr')).toHaveCount(4);
   // a second import is refused in plain words (it would enter everything twice)
   await page.goto(APP + '/settings');
-  await page.click('#subnav [data-settab="gen"]');
+  await page.click('#subnav [data-settab="backup"]');
   await page.setInputFiles('#bkpFile', path.join(FIXTURES, 'fresh-shop.backup.json'));
   await expect(page.locator('#rsmErr')).toContainText('already has parties or items');
   await page.click('#rsmCancel');
@@ -330,7 +330,7 @@ test('download backup gives this shop’s books; start fresh keeps the old books
   const page = await newPage(browser, 1366);
   await signInAs(page, await freshShop(request, 'fresh-shop'));
   await page.goto(APP + '/settings');
-  await page.click('#subnav [data-settab="gen"]');
+  await page.click('#subnav [data-settab="backup"]');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#bkpDlBtn')]);
   const data = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
   expect(data).toMatchObject({ app: 'billing-erp-cloud', biz: 'Gupta Electricals & Hardware', counts: { parties: 4, items: 4 } });

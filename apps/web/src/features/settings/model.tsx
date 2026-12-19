@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { ITEM_PREFIX_DEFAULT } from '@billing/shared';
 import { api } from '../../lib/api';
 import { useSettings, type ShopSettings } from '../../lib/settings';
+import type { PrintSub, SetTab } from './search';
 
 export type Tax = ShopSettings['taxes'][number] & { used: number };
 /** prototype DEF: what a shop starts with */
@@ -31,9 +32,14 @@ export function useSaveS() {
   };
 }
 
-/** Which Settings tab is open (kept while moving around the app, like the prototype's SETTAB). */
-export type SetTab = 'tax' | 'txn' | 'items' | 'gen' | 'print';
-export const useSetTab = create<{ tab: SetTab; set: (t: SetTab) => void }>((set) => ({ tab: 'tax', set: (tab) => set({ tab }) }));
+/** Which Settings tab is open (kept while moving around the app), the Print tab's half, and the card the search jumped to. */
+export type { PrintSub, SetTab };
+export const useSetTab = create<{ tab: SetTab; sub: PrintSub; hl: string; set: (t: SetTab) => void; setSub: (s: PrintSub) => void; go: (tab: SetTab, card: string, sub?: PrintSub) => void }>((set) => ({
+  tab: 'biz', sub: 'look', hl: '',
+  set: (tab) => set({ tab, hl: '' }),
+  setSub: (sub) => set({ sub, hl: '' }),
+  go: (tab, hl, sub) => set((s) => ({ tab, hl, sub: sub ?? s.sub })),
+}));
 
 export const pct = (n: number | string) => Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 }) + '%';
 /** prototype inr2: ₹ with paise only when there are paise */

@@ -1,5 +1,5 @@
 /**
- * Settings › General › Cloud sync, in the Windows app's single-PC mode: "Move to cloud" (Phase 6,
+ * Settings › Backup & data › Cloud sync, in the Windows app's single-PC mode: "Move to cloud" (Phase 6,
  * step 7). The books on this PC go into the online app once, under the owner's online account (signed
  * in to, or made here); the counts on both sides are compared; then this PC opens the online app. The
  * books on the PC are kept, unchanged. Built from the prototype's own pieces (synccard, rad, fl/fi,
@@ -93,7 +93,7 @@ function MoveWindow({ open, onClose }: { open: boolean; onClose: () => void }) {
                 <li>The whole books are copied into the online app as a shop of this account, and the counts are checked on both sides.</li>
                 <li>Then this computer opens the online app: sign in there with this email. It needs internet from then on.</li>
                 <li>The books on this computer are kept as they are, but no longer used.</li>
-                <li>Staff accounts made on this computer are invited again online (Settings › Team).</li>
+                <li>Staff accounts made on this computer are invited again online (Settings › Team &amp; safety).</li>
               </ul>
               <label className="cb2" style={{ alignItems: 'flex-start' }}><input type="checkbox" id="mvUnderstand" style={{ marginTop: ui.sp(3) }} checked={ok} disabled={busy} onChange={(e) => setOk(e.target.checked)} /> <span><b>I understand</b> from now on the books are kept online, and this computer works online.</span></label>
               {busy && <p className="hint" id="mvWait" style={{ margin: ui.sp('10px 0 0') }}>Moving the books… The online app may take a minute to wake up. Don’t close the app.</p>}

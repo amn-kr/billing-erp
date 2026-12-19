@@ -32,7 +32,7 @@ interface ShellState {
   /** waiting to be shown; the Toast takes it out once it shows it */
   toast: ToastMsg | null;
   pop: PopId | null;
-  /** colour combination, remembered on this device (Settings › General › Display) */
+  /** colour combination, remembered on this device (Settings › Display) */
   palId: PalId;
   sideOpen: boolean;
   mini: boolean;
@@ -73,7 +73,7 @@ export const useShell = create<ShellState>((set, get) => ({
 /** Prototype wording for screens that are not rebuilt yet. */
 export const soon = (what: string) => useShell.getState().showToast(`${what} screen is coming next`);
 
-/** Whether this device is online (header "Offline" label, Settings › General › Cloud sync status). */
+/** Whether this device is online (header "Offline" label, Settings › Backup & data › Cloud sync status). */
 export function useOnline(): boolean {
   const [online, setOnline] = useState(() => navigator.onLine);
   useEffect(() => {

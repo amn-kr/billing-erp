@@ -134,9 +134,9 @@ test('sidebar groups, collapse and colours are remembered', async ({ browser }) 
   // collapsed: hovering a group shows its flyout
   await page.click('#miniBtn');
   await expect(page.locator('.grp[data-g="Items & stock"]')).toHaveClass(/open/);
-  // colours: chosen in Settings › General (owner moved them there from the top bar) and kept after a reload
+  // colours: chosen in Settings › Display (owner moved them there from the top bar) and kept after a reload
   await page.goto(APP + '/settings');
-  await page.click('#subnav [data-settab="gen"]');
+  await page.click('#subnav [data-settab="display"]');
   await page.click('#setPal .po[data-p="navy"]');
   await expect(page.locator('#toast')).toHaveText('Navy & gold applied');
   await expect(page.locator('html')).toHaveAttribute('data-pal', 'navy');

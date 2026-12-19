@@ -1,6 +1,6 @@
 /**
- * Settings › General › Team (#tmCard): the prototype website's team section (saas-ui.js teamSection),
- * placed just above Backup & restore like there. Invite staff, Remove and Cancel invite as in the
+ * Settings › Team & safety › Team (#tmCard): the prototype website's team section (saas-ui.js teamSection),
+ * Invite staff, Remove and Cancel invite as in the
  * prototype; "Reset password" (owner's request, 25 Oct 2026) gives a temporary password, shown once,
  * for staff whose account is used in this shop only.
  */
@@ -11,6 +11,7 @@ import { api, ApiError } from '../../lib/api';
 import { useMe } from '../../lib/me';
 import { useShell } from '../shell/store';
 import { SlModal, type SlModalProps } from '../sales/SlModal';
+import { Card, Name } from './cards';
 import { ui } from '../../styles/uiSize';
 
 interface Team { members: TeamMember[]; invites: { id: string; email: string }[] }
@@ -106,13 +107,13 @@ export function TeamCard() {
   const members = (team.data?.members ?? []).filter((m) => m.status === 'active');
   return (
     <>
-      <div id="tmCard"><h3 style={{ margin: ui.sp('26px 0 4px'), fontSize: ui.fs(16) }}>Team</h3><p className="mu" style={{ margin: ui.sp('0 0 12px'), fontSize: ui.fs(13) }}>People who can open these books. Each person signs in with their own email.</p>
-        {owner && (
-          <div className="synccard"><div className="sx"><b>Invite staff</b><span>They sign in at this website with the same email and join your shop.</span>
-            <div style={{ display: 'flex', gap: ui.sp(8), marginTop: ui.sp(8), flexWrap: 'wrap' }}><input className="fi" id="tmEmail" type="email" placeholder="staff@email.com" autoComplete="off" style={{ margin: 0, flex: 1, minWidth: 200 }} value={email} onChange={(e) => { setEmail(e.target.value); setErr(''); }} onKeyDown={(e) => e.key === 'Enter' && void invite()} /><button className="btn p" type="button" id="tmInvite" disabled={busy} onClick={() => void invite()}>Send invite</button></div>
-            <div className="msg bad" id="tmErr" role="alert">{err}</div></div></div>
-        )}
-        <div className="synccard"><div className="sx"><b>Members</b><div id="tmList" style={{ marginTop: ui.sp(6) }}>
+      <Card id="tmCard" title="Team" help="People who can open these books. Each person signs in with their own email.">
+        {owner && <>
+          <div className="st-row"><Name t="Invite staff" help="They sign in at this website with the same email and join your shop." /><input className="fi" id="tmEmail" type="email" placeholder="staff@email.com" aria-label="Staff email" autoComplete="off" style={{ margin: 0, flex: 2, minWidth: 0, height: ui.h(32) }} value={email} onChange={(e) => { setEmail(e.target.value); setErr(''); }} onKeyDown={(e) => e.key === 'Enter' && void invite()} />
+            <button className="btn p st-btn" type="button" id="tmInvite" disabled={busy} onClick={() => void invite()}>Send invite</button></div>
+          <div className="msg bad" id="tmErr" role="alert">{err}</div>
+        </>}
+        <div id="tmList">
           {team.isError ? 'Couldn’t load the team right now.' : (
             <>
               {members.map((m) => {
@@ -130,8 +131,8 @@ export function TeamCard() {
               ))}
             </>
           )}
-        </div></div></div>
-      </div>
+        </div>
+      </Card>
       <SlModal m={modal} onClose={() => setModal(null)} />
     </>
   );

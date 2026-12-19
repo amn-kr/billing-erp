@@ -16,7 +16,7 @@ export function useSettings() {
   return useQuery({ queryKey: ['settings', owner], queryFn: () => api<ShopSettings>('/settings'), enabled: !!token, staleTime: 60_000 });
 }
 
-/** Whether MRP shows: the Show MRP switch (Settings › General), and always with Settings › Items › MRP on. */
+/** Whether MRP shows: the Show MRP switch (Settings › Items), and always with Settings › Items › MRP on. */
 export function useMrpOn(): boolean {
   const on = !!useSettings().data?.data?.mrp;
   return useFeature('mrp') || on;

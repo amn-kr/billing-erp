@@ -31,7 +31,7 @@ No approved picture changes with a rename.
 - the sign-in page: the name next to the logo, and the browser tab title;
 - after signing in: the name at the top of the sidebar, and the browser tab title;
 - `/privacy.html` and `/terms.html`: the name at the top, in the text and at the bottom;
-- Settings › General › Backup & restore, if Google Drive is connected: the folder name **stays the old one**. This is expected (see below).
+- Settings › Backup & data, if Google Drive is connected: the folder name **stays the old one**. This is expected (see below).
 
 ## Google Drive backups
 

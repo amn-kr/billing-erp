@@ -28,7 +28,7 @@ interface Props {
   /** the Reports section on screen */
   rsec?: string;
   lowStock: number;
-  /** Settings › General › Modules › Accounting */
+  /** Settings › Business › Modules › Accounting */
   acct?: boolean;
   onView: (view: string, link?: NavLink) => void;
   onSoon: (what: string) => void;

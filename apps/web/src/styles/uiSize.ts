@@ -1,5 +1,5 @@
 /**
- * Density and text size, chosen by each person (owner's request, 31 Oct 2026): Settings › General › Display,
+ * Density and text size, chosen by each person (owner's request, 31 Oct 2026): Settings › Display,
  * or Display in the account menu. The prototype's CSS stays an exact copy (styles.test). This makes a second
  * sheet from it that repeats only the size declarations, multiplied by variables, under :root[data-ui]:
  *

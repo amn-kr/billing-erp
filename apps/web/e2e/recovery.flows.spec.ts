@@ -9,10 +9,10 @@ import { APP, freshShop, newPage, signInAs } from './setup';
 const CODE_RE = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
 const openCard = async (page: Page) => {
   await page.goto(APP + '/settings');
-  await page.click('#subnav [data-settab="gen"]');
+  await page.click('#subnav [data-settab="team"]');
   await page.waitForSelector('#rcMake:not([disabled])');
 };
-/** the window on screen (Settings › General also has the Team card's own, hidden one) */
+/** the window on screen (Settings › Team & safety also has the Team card's own, hidden one) */
 const win = (page: Page, sel: string) => page.locator(`#slm:not([hidden]) ${sel}`);
 const loginStatus = async (who: { email: string; password: string }) => {
   const api = await playwrightRequest.newContext();

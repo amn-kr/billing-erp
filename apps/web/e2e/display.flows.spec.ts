@@ -1,6 +1,6 @@
 /**
  * Density and text size (owner's request, 31 Oct 2026): each person picks Comfortable or Compact and Small,
- * Normal or Large text, in the account menu or in Settings › General › Display. Comfortable + Normal is the
+ * Normal or Large text, in the account menu or in Settings › Display. Comfortable + Normal is the
  * prototype's look and adds nothing to the page; printed paper never changes.
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -54,9 +54,9 @@ test('Display: Compact and Large text from the account menu and Settings, kept o
   expect(await sizes(other)).toEqual({ row: 31, head: 28, top: 54, btn: 34 });
   await other.close();
 
-  // Settings › General › Display shows the same choice; Large text there
+  // Settings › Display shows the same choice; Large text there
   await page.goto(APP + '/settings');
-  await page.click('[data-settab="gen"]');
+  await page.click('[data-settab="display"]');
   await expect(page.locator('#setDen [data-v="compact"]')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('#setTxt [data-v="normal"]')).toHaveAttribute('aria-checked', 'true');
   await page.click('#setTxt [data-v="large"]');

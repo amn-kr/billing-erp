@@ -62,7 +62,7 @@ function AppFrame() {
   useStyles([...APP_STYLES, toastCss, rowMenuCss, rowHeightCss, gridFitCss], 'app');
   const token = useSession((s) => s.accessToken);
   const me = useMe();
-  // this person's density and text size (Settings › General › Display); the default changes nothing
+  // this person's density and text size (Settings › Display); the default changes nothing
   const display = { density: me.data?.user.density ?? 'comfortable', textSize: me.data?.user.textSize ?? 'normal' } as const;
   useDisplayStyles(display);
   const settings = useSettings();
@@ -84,7 +84,7 @@ function AppFrame() {
     }
     document.title = APP_NAME + ' – Dashboard';
   }, [pal, business]);
-  // Settings › General: currency symbol and MRP switches (body classes + the prototype's ₹ remover)
+  // Settings › Display and Items: currency symbol and MRP switches (body classes + the prototype's ₹ remover)
   const sdata = settings.data?.data as { showCurrency?: boolean; mrp?: boolean; acct?: boolean } | undefined;
   const curOn = !!sdata?.showCurrency;
   const mrpOn = useMrpOn();

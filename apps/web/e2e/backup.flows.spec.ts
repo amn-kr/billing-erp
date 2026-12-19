@@ -1,5 +1,5 @@
 /**
- * Settings › General › Backup & restore: choosing where backups go (real server), the red banner after
+ * Settings › Backup & data: choosing where backups go (real server), the red banner after
  * 15 minutes of failing, test restore before restore, and the Download backup button for Safari/Firefox.
  * Google Drive and the folder on this computer are connected in later steps, so their working states
  * come from a filled-in server answer (backup.data.ts).
@@ -10,7 +10,7 @@ import { APP, freshShop, newPage, signInAs } from './setup';
 
 const openCard = async (page: import('@playwright/test').Page) => {
   await page.goto(APP + '/settings');
-  await page.click('#subnav [data-settab="gen"]');
+  await page.click('#subnav [data-settab="backup"]');
   await page.waitForSelector('#bkpDest input:not(:disabled)');
 };
 
@@ -37,7 +37,7 @@ test('the owner chooses where backups go; places not connected yet say so', asyn
   await expect(page.locator('#bkpSnapTxt')).toContainText('The first full copy is made as soon as a place is connected.');
   // kept on the server
   await page.reload();
-  await page.click('#subnav [data-settab="gen"]');
+  await page.click('#subnav [data-settab="backup"]');
   await expect(page.locator('#bkpDest input[value="both"]')).toBeChecked();
   await expect(page.locator('#bkpDest label.on')).toHaveText(/Both/);
 });
@@ -55,13 +55,13 @@ test('a red banner on every screen after 15 minutes of failing, leading to the b
   await expect(page.locator('#bkpBar')).toContainText('Can’t reach Google Drive.');
   await page.click('#bkpBar .lnk2');
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.locator('#subnav [data-settab="gen"], #subnav button.on')).toContainText('General');
+  await expect(page.locator('#subnav [data-settab="backup"], #subnav button.on')).toContainText('Backup & data');
   await expect(page.locator('#bkpDrive .st.r')).toHaveText('Not working');
   await expect(page.locator('#bkpDrive')).toContainText('3 changes waiting');
   // under 15 minutes: "Trying again", no banner
   fake.set(BKP.retrying);
   await page.reload();
-  await page.click('#subnav [data-settab="gen"]');
+  await page.click('#subnav [data-settab="backup"]');
   await expect(page.locator('#bkpDrive .st.a')).toHaveText('Trying again');
   await expect(page.locator('#bkpBar')).toHaveCount(0);
   // space nearly gone: an amber line on every screen
@@ -119,7 +119,7 @@ test('Connect Google Drive goes to Google and comes back to the backup settings'
   await expect(page.locator('#toast')).toHaveText('Google Drive connected. The first full copy goes there within a minute.');
   expect(asked).toBe(1);
   await expect(page).toHaveURL(APP + '/settings');
-  await expect(page.locator('#subnav button.on')).toContainText('General');
+  await expect(page.locator('#subnav button.on')).toContainText('Backup & data');
   await expect(page.locator('#bkpDrive')).toContainText('Connected to pooja.verma@gmail.com; the first full copy goes there within a minute.');
   await expect(page.locator('#bkpDrive')).toBeInViewport();
   // cancelled at Google

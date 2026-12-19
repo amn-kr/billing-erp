@@ -197,7 +197,7 @@ test('a save the server refuses is red with its words; any other message stays b
 
   // any other message keeps its words and its black
   await page.goto(APP + '/settings');
-  await page.click('#subnav [data-settab="gen"]');
+  await page.click('#subnav [data-settab="display"]');
   await page.click('#setPal .po[data-p="navy"]');
   await expect(toast(page)).toHaveText('Navy & gold applied');
   await atTopCentre(page, 'black');
@@ -208,7 +208,7 @@ for (const width of [1280, 1366, 1920]) {
     const page = await newPage(browser, width);
     await signInAs(page, await freshShop(request, 'sales-shop'));
     await page.goto(APP + '/settings');
-    await page.click('#subnav [data-settab="gen"]');
+    await page.click('#subnav [data-settab="display"]');
     await page.click('#setPal .po[data-p="navy"]');
     await atTopCentre(page, 'black');
     // the full-screen editors: an empty bill can't be saved, so the reason shows in red

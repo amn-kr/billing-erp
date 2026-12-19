@@ -1,6 +1,6 @@
 /**
  * Density and text size (owner's request, 31 Oct 2026). Each person picks their own; it is kept on their
- * account (PATCH /me/display) and comes back with /me at sign-in. Changed in Settings › General › Display
+ * account (PATCH /me/display) and comes back with /me at sign-in. Changed in Settings › Display
  * or in Display in the account menu (billing staff can't open Settings). See styles/uiSize.ts for how the
  * sizes change; Comfortable + Normal text is the prototype's look and adds nothing to the page.
  */
@@ -23,17 +23,18 @@ import sheetGridCss from '../../components/sheet-grid.css?inline';
 import searchSelectCss from '../../components/search-select.css?inline';
 import itemFiguresCss from '../items/item-figures.css?inline';
 import rateTableCss from '../items/rate-table.css?inline';
+import settingsCss from '../settings/settings.css?inline';
 import { useShell } from './store';
 
 export interface Display { density: Density; textSize: TextSize }
 
 const ROWS = '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>';
 const TEXT = '<path d="M4 7V5h10v2M9 5v14M7 19h4M14 13v-1h6v1M17 12v7M15.5 19h3"/>';
-/** the icon tile of a Settings row (as in Settings › General) */
+/** the icon tile of a Settings row (as in Settings) */
 const tile = (c: string) => ({ background: `color-mix(in srgb,${c} 14%,transparent)`, color: c });
 
 /** Every screen stylesheet, in the order they reach the page (print.css is paper only, so not here). */
-const SHEETS = [...APP_STYLES, toastCss, rowMenuCss, rowHeightCss, gridFitCss, entryFrameCss, editGridCss, sheetGridCss, searchSelectCss, itemFiguresCss, rateTableCss];
+const SHEETS = [...APP_STYLES, toastCss, rowMenuCss, rowHeightCss, gridFitCss, entryFrameCss, editGridCss, sheetGridCss, searchSelectCss, itemFiguresCss, rateTableCss, settingsCss];
 
 export const isDefault = (d: Display) => d.density === 'comfortable' && d.textSize === 'normal';
 export const displayLabel = (d: Display) => `${DENSITIES.find((x) => x[0] === d.density)![1]} · ${TEXT_SIZES.find((x) => x[0] === d.textSize)![1]} text`;

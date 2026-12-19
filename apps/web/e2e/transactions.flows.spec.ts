@@ -7,7 +7,8 @@ test('prefixes: add one, used ones are locked, switch back, delete an unused one
   await signInAs(page, await freshShop(request, 'sales-shop'));
   await page.goto(APP + '/settings');
   await page.click('#subnav button:has-text("Transactions")');
-  await expect(page.locator('#setH')).toHaveText('Transactions');
+  await expect(page.locator('#subnav button.on')).toHaveText('Transactions');
+  await page.click('#cTxPre .st-help');
   await expect(page.locator('#pxBiz')).not.toBeEmpty();
   await expect(page.locator('[data-px="invoice"] td').nth(2)).toHaveText('INV-0107');
   await page.click('[data-px="invoice"] button');

@@ -105,10 +105,10 @@ test('the purchase row takes the MRP, the card shows and edits it; MRP shows wha
   await page.click('#bxSave');
   await expect(page.locator('#itBatchRows tr[data-batch="C789"]')).toContainText('140.00');
 
-  await page.goto(APP + '/settings');
-  await page.click('#subnav [data-settab="gen"]');
-  await expect(page.locator('#sMrp')).toBeChecked();
-  await expect(page.locator('#sMrp')).toBeDisabled();
+  // with MRP on, the smaller choice (item lists only) isn't offered
+  await openItemSettings(page);
+  await expect(page.locator('#f_mrp')).toBeChecked();
+  await expect(page.locator('#sMrp')).toHaveCount(0);
   await expect(page.locator('body')).not.toHaveClass(/nomrp/);
   await page.goto(APP + '/reports?r=batch');
   await expect(page.locator('#rpMain thead')).toContainText('MRP');
@@ -120,7 +120,7 @@ test('with the feature off the sale, purchase, card and report show no new MRP, 
   await batchShop(owner, { bills: true, mrp: true });
   const page = await newPage(browser, 1366);
   await signInAs(page, owner);
-  await openItemSettings(page, 1);
+  await openItemSettings(page);
   await untick(page, 'f_mrp');
 
   await newSale(page);
