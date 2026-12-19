@@ -109,7 +109,7 @@ _Last updated: 19 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 
 ### Coming
 - Android app (iPhone later): everything above except a few computer-only items, plus fingerprint unlock, camera barcode scan and picking parties from phone contacts. See [`docs/MOBILE-PLAN.md`](docs/MOBILE-PLAN.md) on `main`.
-- On hold until the owner asks: Razorpay payments and the SaaS launch (Phase 5), e-invoice and e-way bill, sale orders, loans, thermal receipts.
+- On hold until the owner asks: Cashfree payments and the SaaS launch (Phase 5), e-invoice and e-way bill, sale orders, loans, thermal receipts.
 
 ## Ways to use it
 
@@ -136,7 +136,7 @@ There is no two-way sync. A shop can *Move to cloud* once, or *Bring online book
 | Quality | Vitest, Supertest-style API tests, Playwright (flows and pixel comparison), GitHub Actions, Dependabot |
 | Repo | pnpm 10 workspaces + Turborepo 2, TypeScript 5.7 strict |
 | Live hosting (free plans) | Render (screens and server), Neon (database), GitHub Actions + Cloudflare R2 (nightly backup) |
-| Planned, not built yet | Redis + BullMQ jobs, S3 files, Socket.IO, Razorpay, MSG91 OTP, AWS Mumbai + Cloudflare Pages, Sentry |
+| Planned, not built yet | Redis + BullMQ jobs, S3 files, Socket.IO, Cashfree, MSG91 OTP, AWS Mumbai + Cloudflare Pages, Sentry |
 
 ## Architecture
 
@@ -353,7 +353,7 @@ node saas.js      # website version (needs: cd ../firebase-site/public && python
 | 2 | Masters: parties, items, prices, godowns, settings, importer | ✅ Done |
 | 3 | Transactions: sales, purchases, payments, banking, expenses, commission | ✅ Done |
 | 4 | Reports and Home | ✅ Done |
-| 5 | SaaS and launch: Razorpay, admin console, onboarding, beta | ⏸ On hold until the owner asks |
+| 5 | SaaS and launch: Cashfree, admin console, onboarding, beta | ⏸ On hold until the owner asks |
 | 6 | Windows app and single-PC offline mode | 🔄 Built; real-PC checks half done (18 Nov), trial pending |
 | 7 | Mobile design | ✅ Done (17 Nov 2026): colours, building blocks, app map and every screen (7.4a to 7.4j) approved |
 | 8 | Android app | 🔄 In progress: 8.1–8.5, 8.6a–8.6d and 8.6e-1 merged; phone app 1.0.13 released (23 Nov 2026) |
