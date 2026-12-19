@@ -165,3 +165,25 @@ it must lift it on `change_log` too, or the trigger's insert is refused. A new s
   **New repository secret** `RELEASES_TOKEN` = the token. Renew it before it expires (GitHub e-mails a reminder).
 - **Not signed yet:** Windows SmartScreen says "Windows protected your PC" → *More info* › *Run anyway* on first install. A code-signing certificate (about ₹15–30k a year, owner decision) removes this.
 - The installed app keeps its sign-in in `%APPDATA%\billing-erp-desktop` (kept when the app is uninstalled).
+
+## Phone app releases (Android)
+The [releases page](https://github.com/amn-kr/billing-erp-releases/releases) holds both Windows and phone releases. **The "Latest" mark must always stay on the newest Windows release:** installed Windows apps look for their update only there. If a phone release has the mark, Windows apps can't find updates.
+
+1. Tag the commit on `main`: `git tag android-v1.0.14 && git push origin android-v1.0.14`. The workflow *Phone app* builds the APK into a hidden draft release.
+2. Get the owner's go-ahead (a release is public, and phones are offered it).
+3. Publish the draft with this command (the run's summary page shows it with the right version):
+
+   ```bash
+   gh release edit android-v1.0.14 -R amn-kr/billing-erp-releases --draft=false --latest=false
+   ```
+
+   Never leave out `--latest=false`: GitHub gives the mark to every newly published release unless told not to, and a draft can't remember the choice. On the GitHub website, untick **Set as the latest release** before *Publish release*.
+4. Check that this prints the newest Windows version (`v…`, not `android-v…`):
+
+   ```bash
+   gh api repos/amn-kr/billing-erp-releases/releases/latest --jq .tag_name
+   ```
+
+   If it prints a phone version, give the mark back (use the newest Windows version): `gh release edit v0.1.2 -R amn-kr/billing-erp-releases --latest`.
+
+Check For Update on the phone does not use the mark: the server looks for the highest `android-v…` version in the list of releases.
