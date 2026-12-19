@@ -390,7 +390,7 @@ export function LoginPage() {
             <div id="bDone">
               <h2>Your books are on this PC</h2>
               <p className="mu">{bDone.name} ({bDone.code}) is now on this computer, with the same counts as online: {countsText(bDone.here)}. Online, the shop is view-only from now on.</p>
-              <div className="note" style={{ marginTop: ui.sp(14) }}>Next: in Settings › General › Backup &amp; restore, choose a pen drive or Google Drive for backups, and print the recovery key. Staff can be added again in Settings › Team.</div>
+              <div className="note" style={{ marginTop: ui.sp(14) }}>Next: in Settings › Backup &amp; data, choose a pen drive or Google Drive for backups, and print the recovery key. Staff can be added again in Settings › Team &amp; safety.</div>
               <button className="btn p" id="bOpen" type="button" onClick={() => goToApp()}>Open my books</button>
             </div>
           )}

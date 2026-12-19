@@ -1,4 +1,4 @@
-/** <header class="top"> — the prototype's top bar, without Quick sale, colours and sync (moved to Settings › General) and the shop and account menus (moved to the sidebar, ShellMenus.tsx). */
+/** <header class="top"> — the prototype's top bar, without Quick sale, colours and sync (moved to Settings) and the shop and account menus (moved to the sidebar, ShellMenus.tsx). */
 import { Fragment, type MouseEvent as RMouseEvent, type ReactNode } from 'react';
 import { daysBetween, formatInr2, formatLongDate, gstChoices, gstDues, monthName, type MeResponse } from '@billing/shared';
 import { Icon, RawIcon } from '../../components/Icon';
@@ -140,7 +140,7 @@ export function TopBar({ me, today, lowItems = 0, overdue, online, onView, onSoo
         <input id="q" placeholder="Search invoice, party, item…" autoComplete="off" onKeyDown={(e) => { const v = e.currentTarget.value.trim(); if (e.key === 'Enter' && v) onSearch(v); }} />
       </label>
       <div className="sp"></div>
-      {/* owner's change: Quick sale (Alt+N), colour combination and sync moved to Settings › General; only an Offline label shows here, and only while offline */}
+      {/* owner's change: Quick sale (Alt+N), colour combination and sync moved to Settings; only an Offline label shows here, and only while offline */}
       {online ? null : <span className="st r" id="offChip" role="status" title={SYNC_LABEL.off}>Offline</span>}
       <div className="rel" hidden style={{ display: 'none' }}>
         <button className="ib plus" id="qcBtn" aria-label="Create new" aria-haspopup="true" aria-expanded={pop === 'qcPop'} onClick={toggle('qcPop')}><Icon name="plus" /></button>

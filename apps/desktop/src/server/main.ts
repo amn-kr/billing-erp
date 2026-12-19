@@ -61,7 +61,7 @@ async function main() {
     // plain http on this computer: the sign-in cookie cannot be "secure"
     COOKIE_SECURE: 'false',
     DEMO_ENABLED: 'false',
-    // backups (Settings › General › Backup & restore), locked with this PC's recovery key; folders and
+    // backups (Settings › Backup & data), locked with this PC's recovery key; folders and
     // pen drives on this computer (the live server never has them)
     BACKUP_MASTER_KEY: env('BILLING_LOCAL_BACKUP_KEY'),
     BACKUP_WORKER: 'on',

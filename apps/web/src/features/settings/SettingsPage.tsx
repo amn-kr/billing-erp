@@ -1,32 +1,36 @@
 /**
- * Settings (#vSet) — the prototype's hero, sub-menu (SUB / SETTABS / setTab) and
- * its three working tabs: Taxes & GST, Items (price lists) and General.
+ * Settings (#vSet; owner, 19 Dec 2026, "Design 2"): eight tabs on top, each with small cards side by side, and
+ * a search that opens the right tab and rings the card. The explanations are behind (i) buttons (cards.tsx).
  */
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Icon } from '../../components/Icon';
+import { Icon, RawIcon } from '../../components/Icon';
 import type { IconName } from '../../components/icon-paths';
 import { soon, useShell } from '../shell/store';
 import { useMe } from '../../lib/me';
-import { GeneralTab } from './GeneralTab';
-import { ItemCards } from './ItemsTab';
-import { showCard } from './BackupCard';
+import { useStyles } from '../../lib/useStyles';
+import css from './settings.css?inline';
+import { BackupTab } from './BackupTab';
+import { BusinessTab } from './BusinessTab';
+import { DisplayTab } from './DisplayTab';
+import { ItemsTab } from './ItemsTab';
 import { useS, useSetTab, type SetTab } from './model';
-import { TxnCards } from './TxnTab';
-import { TaxCards, TaxList, TaxPreview } from './TaxTab';
-import { PrintCards, PrintPreview, PrinterTabs, ThermalSoon, usePrint } from './PrintTab';
+import { PrintTab } from './PrintTab';
+import { RecoveryCard } from './RecoveryCard';
+import { findSettings, TAB_NAMES, type Found } from './search';
+import { TaxTab } from './TaxTab';
+import { TeamCard } from './TeamCard';
+import { TxnTab } from './TxnTab';
+import { Col } from './cards';
 
-const SUB: [IconName, string, string?][] = [['crown', 'Subscription', 'sub'], ['gear', 'General'], ['receipt', 'Transactions'], ['doc', 'Print & invoice'], ['pct', 'Taxes & GST'], ['chat', 'Messages'], ['users', 'Parties'], ['box', 'Items'], ['bell', 'Reminders'], ['book', 'Accounting'], ['swap', 'Multi-currency']];
-const SETTABS: Record<string, SetTab> = { 'Print & invoice': 'print', 'Taxes & GST': 'tax', Transactions: 'txn', Items: 'items', General: 'gen' };
-const LIST = '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>';
-const HEAD = {
-  tax: ['Taxes & GST', 'Turn tax features on or off. Changes save on their own and apply across the app.'],
-  txn: ['Transactions', 'How sales, purchases and payments are numbered and what their header shows. Changes save on their own.'],
-  items: ['Items', 'Choose what your item screens show. Only the shop owner can change this. Changes save on their own.'],
-  gen: ['General', 'App-wide display preferences. Changes save on their own.'],
-  print: ['Print & invoice', 'Choose how your printed invoices look. Changes save on their own and apply to every preview, print and PDF.'],
-} as const;
-/** back from Google's sign-in (Settings › General › Backup & restore › Connect Google Drive) */
+const CLOUD = '<path d="M7 18a4.5 4.5 0 01-.6-8.96A6 6 0 0118 8.5a4.75 4.75 0 01-.5 9.5z"/>';
+const TABS: [SetTab, IconName?][] = [['biz', 'home'], ['tax', 'pct'], ['txn', 'receipt'], ['print', 'doc'], ['items', 'box'], ['display', 'palette'], ['team', 'users'], ['backup']];
+/** not in the app yet: named at the bottom of their tab, then the ones for the whole page */
+const SOON: Partial<Record<SetTab, string>> = {
+  items: 'Product or Service choice, Barcode scan, Low stock dialog, Manufacturing, Party wise item rate, Wholesale price by quantity, Item wise tax and discount, Update sale price from transaction, Tax based on MRP, Quantity decimal places, Model No., Size, Serial No., Custom fields',
+  print: 'Thermal printer',
+};
+/** back from Google's sign-in (Settings › Backup & data › Connect Google Drive) */
 const DRIVE_BACK: Record<string, string> = {
   connected: 'Google Drive connected. The first full copy goes there within a minute.',
   cancelled: 'Google Drive was not connected: the sign-in at Google was cancelled.',
@@ -41,58 +45,76 @@ export function OldFeaturesPage() {
 }
 
 export function SettingsPage() {
-  const { tab: openTab, set } = useSetTab();
+  useStyles([css], 'settings');
+  const { tab: openTab, hl, sub, set } = useSetTab();
   // Items is for the shop's owner only, also when the owner left it open in this browser and someone else signed in
   const owner = useMe().data?.role === 'owner';
-  const tab = openTab === 'items' && !owner ? 'tax' : openTab;
-  const { S, taxes, ready } = useS();
+  const tab = openTab === 'items' && !owner ? 'biz' : openTab;
+  const { S, ready } = useS();
   const navigate = useNavigate();
   const location = useLocation();
   const { showToast } = useShell();
-  const [tl, setTl] = useState(false);
-  const printer = usePrint((s) => s.printer);
   useEffect(() => {
     const r = new URLSearchParams(location.search).get('drive');
     if (!r) return;
-    set('gen');
+    set('backup');
     showToast(DRIVE_BACK[r] ?? DRIVE_BACK.failed!);
     navigate('/settings', { replace: true });
-    setTimeout(() => showCard(), 300);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.search]);
+  // the search may jump to a card below the edge of a small screen
+  useEffect(() => { if (hl) document.getElementById(hl)?.scrollIntoView({ block: 'nearest' }); }, [hl, tab, sub]);
   if (!ready) return <section id="vSet"></section>;
-  const isTax = tab === 'tax';
-  const pr = tab === 'print' && printer === 'regular';
+  const coming = [SOON[tab], 'Messages, Parties, Reminders, Multi-currency', S.acct ? 'Accounting settings' : ''].filter(Boolean).join(', ');
   return (
     <section id="vSet">
-      <div className="hero">
-        <div><div className="crumb"><a href="#" data-view="dash" onClick={(e) => { e.preventDefault(); navigate('/'); }}>Dashboard</a> / Settings</div><h1 id="setH">{HEAD[tab][0]}</h1><p id="setP">{HEAD[tab][1]}</p></div>
-        <div className="acts"><button className="btn" id="taxListBtn" style={isTax ? undefined : { display: 'none' }} onClick={() => setTl(true)}><svg className="i" viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: LIST }} />Tax list <span className="cnt" id="tlCount">{taxes.length}</span></button></div>
+      <div className="st-hd">
+        <h1 id="setH">Settings</h1><p>Changes save on their own.</p>
+        <button type="button" className="lnk" id="setSub" onClick={() => soon('Subscription')}>Subscription</button>
+        <Find owner={owner} />
       </div>
-      <div className={`setg${isTax || pr ? '' : ' one'}`}>
-        <nav className="card subnav" id="subnav" aria-label="Settings sections">
-          {SUB.map(([ic, label, view]) => {
-            const t = SETTABS[label];
-            const on = !!t && t === tab;
-            // Accounting shows only with the Accounting module on (General › Modules)
-            const hide = (label === 'Accounting' && !S.acct) || (label === 'Items' && !owner);
-            return (
-              <button key={label} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined} data-settab={!on && t ? t : undefined} data-view={!on && !t ? view : undefined} data-soon={!on && !t && !view ? `${label} settings` : undefined}
-                hidden={hide || undefined} style={hide ? { display: 'none' } : undefined}
-                onClick={() => (t ? set(t) : view ? soon('Subscription') : soon(`${label} settings`))}><Icon name={ic} />{label}</button>
-            );
-          })}
-        </nav>
-        <div className="setc">
-          {isTax ? <TaxCards /> : null}
-          {tab === 'items' && <ItemCards />}
-          {tab === 'gen' && <GeneralTab />}
-          {tab === 'print' && <><PrinterTabs />{pr ? <PrintCards /> : <ThermalSoon />}</>}
-          {tab === 'txn' && <TxnCards />}
-        </div>
-        {isTax ? <TaxPreview /> : pr ? <PrintPreview /> : <aside className="card pv" id="pv" hidden></aside>}
+      <nav className="card st-tabs" id="subnav" aria-label="Settings sections">
+        {TABS.filter(([t]) => t !== 'items' || owner).map(([t, ic]) => (
+          <button type="button" key={t} className={t === tab ? 'on' : ''} aria-current={t === tab ? 'page' : undefined} data-settab={t} onClick={() => set(t)}>{ic ? <Icon name={ic} /> : <RawIcon d={CLOUD} />}{TAB_NAMES[t]}</button>
+        ))}
+      </nav>
+      <div className={`st-pg${tab === 'tax' || tab === 'print' ? ' pv3' : ''}${tab === 'print' ? ' prn' : ''}`} key={tab}>
+        {tab === 'biz' && <BusinessTab />}
+        {tab === 'tax' && <TaxTab />}
+        {tab === 'txn' && <TxnTab />}
+        {tab === 'print' && <PrintTab />}
+        {tab === 'items' && <ItemsTab />}
+        {tab === 'display' && <DisplayTab />}
+        {tab === 'team' && <><Col><TeamCard /></Col><Col><RecoveryCard /></Col></>}
+        {tab === 'backup' && <BackupTab />}
       </div>
-      <TaxList open={tl} onClose={() => setTl(false)} />
+      <p className="st-soon" id="setSoon">Coming soon: {coming}</p>
     </section>
+  );
+}
+
+/** Type a word, pick a line (mouse, or arrows and Enter): its tab opens with the card ringed. */
+function Find({ owner }: { owner: boolean }) {
+  const go = useSetTab((s) => s.go);
+  const [q, setQ] = useState('');
+  const [at, setAt] = useState(0);
+  const hits = findSettings(q, (t) => t !== 'items' || owner).slice(0, 12);
+  const pick = (f: Found) => { setQ(''); go(f.tab, f.card, f.sub); };
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') return setQ('');
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setAt((n) => Math.max(0, Math.min(hits.length - 1, n + (e.key === 'ArrowDown' ? 1 : -1)))); }
+    if (e.key === 'Enter' && hits[at]) pick(hits[at]);
+  };
+  return (
+    <div className="st-find" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setQ(''); }}>
+      <Icon name="search" />
+      <input className="fi" id="setQ" type="search" role="combobox" aria-expanded={!!q.trim()} aria-controls="setHits" aria-activedescendant={hits[at] ? `setHit${at}` : undefined} aria-label="Search settings" placeholder="Search settings, e.g. UPI" autoComplete="off" value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} onKeyDown={onKey} />
+      {q.trim() ? (
+        <div className="card st-pop" id="setHits" role="listbox" aria-label="Settings found">
+          {hits.map((f, i) => <button type="button" role="option" id={`setHit${i}`} aria-selected={i === at} className={i === at ? 'on' : ''} key={f.card + f.name} onClick={() => pick(f)}>{f.name}<small>{TAB_NAMES[f.tab]}{f.name === f.title ? '' : ` › ${f.title}`}</small></button>)}
+          {!hits.length && <p role="status">No setting found. Try another word.</p>}
+        </div>
+      ) : null}
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 /**
- * Settings › General › Recovery codes (#rcCard, owner's request, 1 Nov 2026), just below Team: everyone makes
+ * Settings › Team & safety › Recovery codes (#rcCard, owner's request, 1 Nov 2026), just below Team: everyone makes
  * ten one-time codes for their own account after typing their password. The codes are shown once (Copy,
  * Download, Print); on the sign-in page "Forgot password?" takes the email, one code and a new password.
  * "Make new codes" stops the unused old ones. The prototype has no such section, so it reuses the Team
@@ -14,6 +14,7 @@ import { APP_NAME } from '../../lib/brand';
 import { useMe } from '../../lib/me';
 import { useShell } from '../shell/store';
 import { SlModal, type SlModalProps } from '../sales/SlModal';
+import { Card } from './cards';
 import { ui } from '../../styles/uiSize';
 
 const RC_KEY = ['recovery-codes'] as const;
@@ -108,10 +109,10 @@ export function RecoveryCard() {
   const warn = !!s && (!made || s.left <= 3);
   return (
     <>
-      <div id="rcCard"><h3 style={{ margin: ui.sp('26px 0 4px'), fontSize: ui.fs(16) }}>Recovery codes</h3><p className="mu" style={{ margin: ui.sp('0 0 12px'), fontSize: ui.fs(13) }}>If you forget your password, one of these codes lets you choose a new one. Only for your own account.</p>
-        <div className="synccard"><div className="sx"><b>Your recovery codes{warn && <> <span className="st a" id="rcWarn">{made ? 'Few left' : 'Not set up'}</span></>}</b><span id="rcState">{status}</span></div>
-          <button className={`btn${made && !warn ? '' : ' p'}`} type="button" id="rcMake" disabled={!s} onClick={open}>{made ? 'Make new codes' : 'Make codes'}</button></div>
-      </div>
+      <Card id="rcCard" title="Recovery codes" help="If you forget your password, one of these codes lets you choose a new one. Only for your own account.">
+        <div className="st-row"><div className="st-nm"><b>Your recovery codes</b>{warn && <> <span className="st a" id="rcWarn">{made ? 'Few left' : 'Not set up'}</span></>}<small id="rcState">{status}</small></div>
+          <button className={`btn st-btn${made && !warn ? '' : ' p'}`} type="button" id="rcMake" disabled={!s} onClick={open}>{made ? 'Make new codes' : 'Make codes'}</button></div>
+      </Card>
       {/* only while open: the Team card above has its own #slm, and two would share the ids */}
       {modal && <SlModal m={modal} onClose={() => setStep(null)} />}
     </>

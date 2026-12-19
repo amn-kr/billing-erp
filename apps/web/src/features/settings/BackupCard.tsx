@@ -1,5 +1,5 @@
 /**
- * Settings › General › Backup & restore: real-time backup to Google Drive, this computer or
+ * Settings › Backup & data: real-time backup to Google Drive, this computer or
  * both (owner-approved look, 12 Oct 2026). Built only from the prototype's own pieces: the
  * card's synccard rows, the rad choice cards, the st status pills, the subbar banners and the
  * Restore books window (.ov/.mdl/.rcv/.cb2).
@@ -100,7 +100,7 @@ export function BackupBanner() {
   const s = q.data;
   if (!s) return null;
   const now = nowOf(s, q.dataUpdatedAt);
-  const open = () => { useSetTab.getState().set('gen'); navigate('/settings'); setTimeout(() => showCard('smooth'), 120); };
+  const open = () => { useSetTab.getState().set('backup'); navigate('/settings'); setTimeout(() => showCard('smooth'), 120); };
   const bad = (['drive', 'local'] as const).filter((p) => on(s, p) && failMin(s[p], now) >= s.failMinutes);
   const mins = Math.max(0, ...bad.map((p) => failMin(s[p], now)));
   const err = bad.length === 1 ? s[bad[0]!]?.error : null;
@@ -147,7 +147,7 @@ export function BackupSide() {
   const last = lines.map((l) => l.lastOkAt).filter((x): x is string => !!x).sort((a, b) => +new Date(b) - +new Date(a))[0];
   const bad = s.keySet && lines.some((l) => failMin(l, now) >= s.failMinutes || l.reconnect);
   const working = s.keySet && lines.some((l) => l.connected || l.lastOkAt);
-  const open = () => { useShell.getState().setSideOpen(false); useSetTab.getState().set('gen'); navigate('/settings'); setTimeout(() => showCard('smooth'), 120); };
+  const open = () => { useShell.getState().setSideOpen(false); useSetTab.getState().set('backup'); navigate('/settings'); setTimeout(() => showCard('smooth'), 120); };
   const title = bad ? 'Backup not working' : working ? 'Auto-backup on' : 'Auto-backup off';
   const sub = last ? `Last backup ${ago(last, now)}` : working ? 'No backup yet' : 'Open backup settings';
   return (
@@ -260,13 +260,12 @@ export function BackupLive({ onDownload, children }: { onDownload: () => void; c
 
   return (
     <>
-      <p className="mu" style={{ margin: ui.sp('0 0 8px'), fontSize: ui.fs(13) }}>Every change is copied within about a minute, and a full copy is made each day. Backups are locked (encrypted) so only this app can open them.</p>
       {s && !s.keySet && <p className="msg warn" id="bkpOff" style={{ fontSize: ui.fs(13) }}>Backups are not switched on for this server yet. They start once its backup key is set.</p>}
       <div className="rad" role="radiogroup" aria-label="Where to keep backups" id="bkpDest" style={{ gridTemplateColumns: '1fr 1fr 1fr', margin: ui.sp('0 0 12px') }}>
         {(ON_PC
           ? [['drive', 'Google Drive', 'In a folder in your Google Drive'], ['local', 'Pen drive or folder', 'On a pen drive or in a folder on this computer'], ['both', 'Both', 'Google Drive and the pen drive']] as const
           : [['drive', 'Google Drive', 'In a folder in your Google Drive'], ['local', 'This computer', 'In a folder you choose on this computer'], ['both', 'Both', 'Google Drive and this computer']] as const).map(([k, n, d]) => (
-          <label key={k} className={dest === k ? 'on' : ''}><input type="radio" name="bkpDest" value={k} checked={dest === k} disabled={!can || !s} onChange={() => void pick(k)} />{n}<small>{d}</small></label>
+          <label key={k} title={d} className={dest === k ? 'on' : ''}><input type="radio" name="bkpDest" value={k} checked={dest === k} disabled={!can || !s} onChange={() => void pick(k)} />{n}</label>
         ))}
       </div>
       {drive && (

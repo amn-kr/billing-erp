@@ -19,7 +19,7 @@ test('Move to cloud: the books go online, are checked, and this PC works online 
     await newShop(a.win);
     expect(await bill(a.win, 2)).toEqual(['INV-0001', 'INV-0002']);
     await a.win.evaluate(() => { history.pushState({}, '', '/settings'); dispatchEvent(new PopStateEvent('popstate')); });
-    await a.win.click('#subnav [data-settab="gen"]');
+    await a.win.click('#subnav [data-settab="backup"]');
     // the Cloud sync section says where the books are, instead of "Synced"
     await expect(a.win.locator('#mvCard')).toContainText('On this computer only');
     await expect(a.win.locator('#syncSt')).toHaveCount(0);

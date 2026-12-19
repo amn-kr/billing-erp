@@ -30,6 +30,7 @@ test('GST settings, items, purchase bill, expense, GST Check and filing a month'
 
   // Settings › Taxes & GST
   await page.goto(APP + '/settings');
+  await page.click('[data-settab="tax"]');
   await page.click('#oChGst');
   await page.click('#oRcm');
   await page.locator('#oChGst').scrollIntoViewIfNeeded();
@@ -141,6 +142,7 @@ test('GSTR-1: tables, Excel file, and the quarter', async ({ browser, request })
 
   // every quarter: GSTR-1 and GST Check show the quarter, and the due dates follow
   await page.goto(APP + '/settings');
+  await page.click('[data-settab="tax"]');
   await page.selectOption('#sPeriod', 'quarter');
   await expect(page.locator('#toast')).toHaveText('GST returns saved');
   await page.locator('#sPeriod').scrollIntoViewIfNeeded();
@@ -158,6 +160,7 @@ test('GSTR-1: tables, Excel file, and the quarter', async ({ browser, request })
 
   // above ₹5 crore: monthly only
   await page.goto(APP + '/settings');
+  await page.click('[data-settab="tax"]');
   await page.selectOption('#sTurn', 'above5');
   await expect(page.locator('#sPeriod')).toBeDisabled();
   await expect(page.locator('#sPeriod')).toHaveValue('month');

@@ -103,10 +103,10 @@ test('item grids: every row lines up and a switched-off column’s width is shar
   }
 
   // batch, MRP and pack/loose on: still lined up
-  await openItemSettings(page, 1);
+  await openItemSettings(page);
   await page.click('#f_mrp');
   await page.click('#f_pack_loose');
-  await openItemSettings(page, 2);
+  await openItemSettings(page);
   await page.click('#f_batch_no');
   await checkBoth(page, 'batch, MRP and pack on');
 

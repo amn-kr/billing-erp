@@ -151,7 +151,7 @@ test('with the feature off nothing shows, and ticking it again brings it all bac
   await page.click('.aptabs button:has-text("Stock")');
   await expect(page.locator('#aiTrack')).toHaveCount(0);
 
-  await openItemSettings(page, 2);
+  await openItemSettings(page);
   await page.click('#f_exp_date');
   await expect(page.locator('#f_batch_no')).toBeChecked();
   await page.click('#f_mfg_date');

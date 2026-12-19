@@ -12,11 +12,11 @@ import { useOpenFocus } from '../../lib/useOpenFocus';
 import { Icon } from '../../components/Icon';
 import { P } from '../../components/icon-paths';
 import { useShell } from '../shell/store';
-import { Sw, useS, useSaveS } from './model';
+import { Card, Col, Opt } from './cards';
+import { useS, useSaveS } from './model';
 import { openPasscodeBox, PASSCODE_KEY, usePasscodeState } from './passcode';
 import { ui } from '../../styles/uiSize';
 
-const T = (c: string) => ({ background: `color-mix(in srgb,${c} 14%,transparent)`, color: c });
 const shown = (p: string) => p || 'None';
 const mono = { fontSize: 13.5, letterSpacing: 0, width: 'auto' } as const;
 
@@ -24,27 +24,26 @@ interface Prefix { id: string; prefix: string; active: boolean; used: number; ne
 interface PType { docType: string; label: string; prefixes: Prefix[] }
 interface Prefixes { business: string; types: PType[] }
 
-export function TxnCards() {
+export function TxnTab() {
   const { S } = useS();
   const save = useSaveS();
   const { showToast } = useShell();
   const d = S as unknown as Record<string, unknown>;
   const opt = (id: string, key: string, on: boolean, t: string, desc: string) => (
-    <div className="opt"><div className="tx"><b>{t}</b><small>{desc}</small></div><Sw id={id} on={on} label={t} onChange={(v) => { void save({ data: { [key]: v } }); showToast('Saved'); }} /></div>
+    <Opt id={id} t={t} help={desc} on={on} onChange={(v) => { void save({ data: { [key]: v } }); showToast('Saved'); }} />
   );
   return (
     <>
-      <section className="card" id="cTxHead">
-        <div className="tgl" style={{ marginTop: 0 }}><div className="ti" style={T('var(--ac)')}><Icon name="receipt" /></div><div className="tx"><b>Transaction header</b><small>What the top of a sale shows on the entry screen and the printed bill. Changes save on their own.</small></div></div>
-        <div className="opts">
+      <Col>
+        <Card id="cTxHead" title="Transaction header" help="What the top of a sale shows on the entry screen and the printed bill.">
           {opt('tInvNo', 'txnInvNo', d.txnInvNo !== false, 'Invoice / bill number', 'Show the number on the entry screen and on the printed bill. When off, the number is hidden but every document still gets one.')}
           {opt('tTime', 'txnTime', !!d.txnTime, 'Add time on transactions', 'Show the time the bill was saved next to its date, for example 14 Oct 2026 · 4:35 pm. Bills brought in from the old app show only the date.')}
           {opt('tCash', 'txnCash', !!d.txnCash, 'Cash sale by default', 'A new sale opens with Cash selected instead of a customer on credit.')}
           {opt('tBill', 'txnBillName', !!d.txnBillName, 'Billing name of parties', 'Adds a “Billing name” field to the party form. Bills show it under Bill To; if it is empty, the party name is used.')}
-        </div>
-      </section>
-      <PasscodeCard />
-      <PrefixCard />
+        </Card>
+        <PasscodeCard />
+      </Col>
+      <Col><PrefixCard /></Col>
     </>
   );
 }
@@ -64,15 +63,13 @@ function PasscodeCard() {
     } catch (e) { showToast(e instanceof ApiError ? e.message : 'Could not turn the passcode on.'); }
   };
   return (
-    <section className="card" id="cTxLock">
-      <div className="tgl" style={{ marginTop: 0 }}><div className="ti" style={T('var(--amber,#d97706)')}><Icon name="lock" /></div><div className="tx"><b>Transaction passcode</b><small>Stops anyone without the passcode from changing or cancelling saved documents. New documents never need it.</small></div></div>
-      <div className="opts">
-        <div className="opt"><div className="tx"><b>Enable Passcode for transaction edit/delete</b><small>{on
-          ? 'Asked every time a saved sale, purchase, quotation, challan, credit or debit note or expense is saved after changes, or cancelled. 5 wrong tries lock it for 60 seconds.'
-          : 'When on, a 4 to 6 digit passcode is asked every time a saved document is saved after changes, or cancelled.'}</small>{on ? <button type="button" className="lnk" id="tPassChange" onClick={() => openPasscodeBox('change')}>Change Passcode</button> : null}</div>
-          <Sw id="tPass" on={on} label="Enable Passcode for transaction edit/delete" disabled={!st.data} onChange={(v) => void flip(v)} /></div>
-      </div>
-    </section>
+    <Card id="cTxLock" title="Edit / delete passcode" help="Stops anyone without the passcode from changing or cancelling saved documents. New documents never need it.">
+      <Opt id="tPass" t="Passcode to edit or cancel" on={on} disabled={!st.data} onChange={(v) => void flip(v)} help={on
+        ? 'Asked every time a saved sale, purchase, quotation, challan, credit or debit note or expense is saved after changes, or cancelled. 5 wrong tries lock it for 60 seconds.'
+        : 'When on, a 4 to 6 digit passcode is asked every time a saved document is saved after changes, or cancelled.'}>
+        {on ? <button type="button" className="btn st-btn" id="tPassChange" onClick={() => openPasscodeBox('change')}>Change Passcode</button> : null}
+      </Opt>
+    </Card>
   );
 }
 
@@ -81,20 +78,21 @@ function PrefixCard() {
   const [open, setOpen] = useState<string | null>(null);
   const types = q.data?.types ?? [];
   return (
-    <section className="card" id="cTxPre">
-      <div className="tgl" style={{ marginTop: 0 }}><div className="ti" style={T('var(--blue)')}><Icon name="menu" /></div><div className="tx"><b>Transaction prefixes</b><small>Prefixes for: <b style={{ display: 'inline', fontSize: 'inherit' }} id="pxBiz">{q.data?.business ?? ''}</b>. The active prefix is used for new documents only — old documents keep their numbers.</small></div></div>
-      <div className="tw" style={{ marginTop: ui.sp(14) }}><table className="tlt" id="pxTable"><thead><tr><th>Document</th><th>Active prefix</th><th>Next number</th><th className="n">Prefixes</th><th className="n"><span className="vh">Manage</span></th></tr></thead>
-        <tbody>
-          {types.map((t) => {
-            const a = t.prefixes.find((p) => p.active);
-            return (
-              <tr key={t.docType} data-px={t.docType}><td><b>{t.label}</b></td><td>{a ? <span className="mono" style={mono}>{shown(a.prefix)}</span> : null}</td><td className="mu">{a?.next}</td><td className="n">{t.prefixes.length}</td>
-                <td className="n"><button className="btn sm" type="button" onClick={() => setOpen(t.docType)}>Manage</button></td></tr>
-            );
-          })}
-        </tbody></table></div>
+    <>
+      <Card id="cTxPre" title="Number prefixes" help={<>Prefixes for: <b id="pxBiz">{q.data?.business ?? ''}</b>. The active prefix is used for new documents only — old documents keep their numbers. One document can have several prefixes.</>}>
+        <table className="tlt st-px" id="pxTable"><thead><tr><th>Document</th><th>Prefix</th><th>Next number</th><th className="n"><span className="vh">Manage</span></th></tr></thead>
+          <tbody>
+            {types.map((t) => {
+              const a = t.prefixes.find((p) => p.active);
+              return (
+                <tr key={t.docType} data-px={t.docType}><td><b>{t.label}</b></td><td>{a ? <span className="mono" style={mono}>{shown(a.prefix)}</span> : null}</td><td className="mu">{a?.next}</td>
+                  <td className="n"><button className="lnk" type="button" aria-label={`Manage ${t.label} prefixes`} onClick={() => setOpen(t.docType)}>Manage</button></td></tr>
+              );
+            })}
+          </tbody></table>
+      </Card>
       <PrefixDialog t={types.find((x) => x.docType === open) ?? null} business={q.data?.business ?? ''} onClose={() => setOpen(null)} />
-    </section>
+    </>
   );
 }
 

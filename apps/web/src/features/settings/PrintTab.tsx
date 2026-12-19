@@ -1,6 +1,6 @@
 import { APP_NAME } from '../../lib/brand';
 /**
- * Settings › Print & invoice (Regular printer; Thermal shows "Coming soon").
+ * Settings › Print & invoice, in two halves: Look & paper, and What prints (19 Dec 2026).
  * Choices save on their own into the shop settings (data.print) and drive the one
  * shared renderer (features/print/Paper): this preview, every preview window, Print and PDF.
  */
@@ -20,7 +20,8 @@ import { Paper, PaperFit, columns, copiesOf, fromSale } from '../print/Paper';
 import { sampleDoc } from '../print/sample';
 import { usePrintStyles } from '../print/printer';
 import { BOT, COLDEF, COLORS, COLS0, NAMES, PRINT_DEF, TOP, useHiddenCols, usePrintOpts, type ColSet, type PrintOpts } from '../print/opts';
-import { Sw } from './model';
+import { Card, Col, Line, Opt, Seg, Tick } from './cards';
+import { useSetTab } from './model';
 import { txnOpts } from '../sales/editor/state';
 import { ui } from '../../styles/uiSize';
 import { desktop, type DesktopPrinter } from '../../lib/desktop';
@@ -28,13 +29,12 @@ import { desktop, type DesktopPrinter } from '../../lib/desktop';
 export const PRINT_ICON = '<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/>';
 const UP = '<path d="M6 15l6-6 6 6"/>';
 const DN = '<path d="M6 9l6 6 6-6"/>';
-const RT = '<path d="M9 6l6 6-6 6"/>';
 const DEF = PRINT_DEF;
 
 type Dlg = null | 'cols' | 'names';
 type Sample = 'plain' | 'gst' | 'last';
-export const usePrint = create<{ printer: 'regular' | 'thermal'; dlg: Dlg; sample: Sample; setPrinter: (p: 'regular' | 'thermal') => void; open: (d: Dlg) => void; setSample: (s: Sample) => void }>((set) => ({
-  printer: 'regular', dlg: null, sample: 'plain', setPrinter: (printer) => set({ printer }), open: (dlg) => set({ dlg }), setSample: (sample) => set({ sample }),
+export const usePrint = create<{ dlg: Dlg; sample: Sample; open: (d: Dlg) => void; setSample: (s: Sample) => void }>((set) => ({
+  dlg: null, sample: 'plain', open: (dlg) => set({ dlg }), setSample: (sample) => set({ sample }),
 }));
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -55,32 +55,6 @@ function useEdit() {
   };
   return { o, set };
 }
-
-/** The "Regular printer / Thermal printer" switch at the top of the page (the Tax list's .seg2 tabs). */
-export function PrinterTabs() {
-  const { printer, setPrinter } = usePrint();
-  return (
-    <div className="seg2" role="tablist" id="prTabs" aria-label="Printer type">
-      {(['regular', 'thermal'] as const).map((p) => <button role="tab" aria-selected={printer === p} className={printer === p ? 'on' : ''} key={p} onClick={() => setPrinter(p)}>{p === 'regular' ? 'Regular printer' : 'Thermal printer'}</button>)}
-    </div>
-  );
-}
-
-export function ThermalSoon() {
-  return (
-    <section className="card" id="cThermal">
-      <div className="tgl"><div className="ti" style={T('var(--ac)')}><RawIcon d={PRINT_ICON} /></div><div className="tx"><b>Thermal printer</b><small>Small roll printers (2 inch and 3 inch) used at the billing counter.</small></div></div>
-      <div className="off"><Icon name="clock" /><span><b>Coming soon.</b> Thermal printing isn’t ready yet. Use Regular printer for now; it works with any A4 or A5 printer.</span></div>
-    </section>
-  );
-}
-
-const T = (c: string) => ({ background: `color-mix(in srgb,${c} 14%,transparent)`, color: c });
-const H = ({ t, d, first }: { t: string; d: string; first?: boolean }) => <><h3 style={{ margin: `${first ? 0 : 22}px 0 4px`, fontSize: ui.fs(16) }}>{t}</h3><p className="mu" style={{ margin: ui.sp('0 0 14px'), fontSize: ui.fs(13) }}>{d}</p></>;
-const Seg = <V extends string>({ lbl, v, list, ch }: { lbl: string; v: V; list: [V, string][]; ch: (v: V) => void }) => (
-  <div className="fl">{lbl}<div className="seg2 sm" role="radiogroup" aria-label={lbl} style={{ display: 'flex', marginTop: ui.sp(6) }}>{list.map(([k, t]) => <button type="button" role="radio" aria-checked={v === k} className={v === k ? 'on' : ''} key={k} style={{ flex: 1 }} onClick={() => ch(k)}>{t}</button>)}</div></div>
-);
-const Opt = ({ id, on, t, d, ch, extra }: { id: string; on: boolean; t: string; d: string; ch: (v: boolean) => void; extra?: React.ReactNode }) => <div className="opt"><div className="tx"><b>{t}</b><small>{d}</small></div>{extra}<Sw id={id} on={on} label={t} onChange={ch} /></div>;
 
 /**
  * Windows app only (owner, 10 Nov 2026): the printer Print buttons use on THIS computer. Saved on the PC,
@@ -104,134 +78,141 @@ function PcPrinter() {
       .catch(() => showToast('Could not save the printer.', 'error'));
   };
   return (
-    <section className="card" id="cPrDevice">
-      <H first t="Printer on this PC" d="Print buttons go straight to this printer, on the paper chosen below. Each computer keeps its own choice." />
-      <label className="fl" htmlFor="pDevice">Printer
+    <Card id="cPrDevice" title="Printer on this PC" help="Print buttons go straight to this printer, on the paper chosen here. Each computer keeps its own choice.">
+      <label className="st-f" htmlFor="pDevice">Printer
         <select className="fi" id="pDevice" value={chosen ?? ''} disabled={!list} onChange={(e) => choose(e.target.value)}>
           <option value="">Ask every time (open the print window)</option>
           {gone ? <option value={chosen!}>{chosen} (not connected)</option> : null}
           {(list ?? []).map((p) => <option key={p.name} value={p.name}>{p.displayName}</option>)}
         </select>
       </label>
-      <p className="hint" style={{ margin: ui.sp('10px 0 0') }}>{list && !list.length ? 'Windows shows no printers on this PC. Add the printer in Windows Settings › Bluetooth & devices › Printers & scanners, then open this page again.' : 'Ctrl+P still opens the print window, to pick another printer once.'}</p>
-    </section>
+      <p className="hint">{list && !list.length ? 'Windows shows no printers on this PC. Add the printer in Windows Settings › Bluetooth & devices › Printers & scanners, then open this page again.' : 'Ctrl+P still opens the print window, to pick another printer once.'}</p>
+    </Card>
   );
 }
 
-/** Left column: the option cards. */
-export function PrintCards() {
+/** The two halves of the tab, the live preview beside them, and their windows. */
+export function PrintTab() {
+  const { sub, setSub } = useSetTab();
+  return (
+    <>
+      <div className="seg2 sm st-sub" id="prSub" role="tablist" aria-label="Print settings">
+        {([['look', 'Look & paper'], ['what', 'What prints']] as const).map(([k, t]) => <button type="button" role="tab" aria-selected={sub === k} className={sub === k ? 'on' : ''} data-prsub={k} key={k} onClick={() => setSub(k)}>{t}</button>)}
+      </div>
+      {sub === 'look' ? <Look /> : <What />}
+      <PrintPreview />
+      <ColsDialog />
+      <NamesDialog />
+    </>
+  );
+}
+
+/** Layout, colour, paper, the header and the party statement. */
+function Look() {
+  const { o, set } = useEdit();
+  const open = usePrint((x) => x.open);
+  return (
+    <>
+      <Col>
+        <PcPrinter />
+        <Card id="cPrLayout" title="Layout & colour">
+          <Seg wide t="Invoice layout" v={o.theme} list={[['classic', 'Classic boxed'], ['simple', 'Simple'], ['tally', 'Tally']]} onChange={(theme) => set({ theme })}
+            help={'Classic boxed: everything in one box with grid lines. Items get the most space.\nSimple: clean lines, without boxes.\nTally: the Tally Tax Invoice, with Ship to and Bill to, order and dispatch boxes and the HSN tax table. Long bills repeat the header on every page.'} />
+          <span className="st-lb">Colour of lines and headings</span>
+          <div className="st-cs" role="radiogroup" aria-label="Invoice colour">
+            {COLORS.map(([n, c]) => <button className="po" type="button" role="radio" aria-checked={o.color === c} key={c} onClick={() => set({ color: c })}><span className="sw"><i style={{ background: c }}></i></span><b>{n}</b></button>)}
+          </div>
+          <Line t="Transaction names" help="The name printed at the top of each document, e.g. Tax Invoice or Quotation."><button type="button" className="btn st-btn" id="pNamesBtn" onClick={() => open('names')}>Change names</button></Line>
+        </Card>
+        <Card id="cPrStmt" title="Party statement">
+          <Seg id="pStmt" wide t="Statement style" v={o.stmt} list={[['app', APP_NAME], ['accounting', 'Accounting']]} onChange={(stmt) => set({ stmt })}
+            help={`How the Party Statement shows and prints. You can also switch on the statement itself.\n${APP_NAME}: type, details and the balance after every entry, with overdue amount.\nAccounting: the Tally ledger, with Particulars, Vch Type, Vch No., Debit and Credit and the closing balance.`} />
+        </Card>
+      </Col>
+      <Col>
+        <Card id="cPrHead" title="Header & paper" help="Your business details at the top of the invoice. They come from Settings › Business.">
+          <span className="st-lb">Show at the top</span>
+          <div className="st-cks">
+            <Tick id="pName" t="Company name" on={o.showName} onChange={(v) => set({ showName: v })} />
+            <Tick id="pAddr" t="Address" on={o.showAddr} onChange={(v) => set({ showAddr: v })} />
+            <Tick id="pEmail" t="Email" on={o.showEmail} onChange={(v) => set({ showEmail: v })} />
+            <Tick id="pPhone" t="Phone number" on={o.showPhone} onChange={(v) => set({ showPhone: v })} />
+          </div>
+          <Seg t="Paper size" v={o.paper} list={[['A4', 'A4'], ['A5', 'A5']]} onChange={(paper) => set({ paper })} />
+          <Seg t="Orientation" v={o.landscape ? 'l' : 'p'} list={[['p', 'Portrait'], ['l', 'Landscape']]} onChange={(v) => set({ landscape: v === 'l' })} />
+          <label className="st-f" htmlFor="pNameSize">Company name size<select className="fi" id="pNameSize" value={o.nameSize} onChange={(e) => set({ nameSize: e.target.value as PrintOpts['nameSize'] })}><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option><option value="xl">Extra large</option></select></label>
+          <label className="st-f" htmlFor="pTextSize">Invoice text size<select className="fi" id="pTextSize" value={o.textSize} onChange={(e) => set({ textSize: e.target.value as PrintOpts['textSize'] })}><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></label>
+          <label className="st-f wide" htmlFor="pFirm">Firm name (optional)<input className="fi" id="pFirm" value={o.firm} placeholder="e.g. ABC Enterprises" autoComplete="off" onChange={(e) => set({ firm: e.target.value })} /></label>
+        </Card>
+      </Col>
+    </>
+  );
+}
+
+/** Which parts, columns, totals and copies print. */
+function What() {
   const hidden = useHiddenCols();
   const { o, set } = useEdit();
   const open = usePrint((x) => x.open);
   const move = (k: 'top' | 'bot', i: number, d: -1 | 1) => { const a = [...o[k]] as string[]; const j = i + d; const t = a[i]!; a[i] = a[j]!; a[j] = t; set({ [k]: a } as Partial<PrintOpts>); };
-  const hid = (k: string, v: boolean) => set({ hide: v ? o.hide.filter((x) => x !== k) : [...o.hide, k] });
-  const blocks = <K extends 'top' | 'bot'>(k: K, lbl: Record<string, readonly [string, string]>) => (o[k] as string[]).map((b, i, a) => (
-    <Opt key={b} id={`pB_${b}`} on={!o.hide.includes(b)} t={lbl[b]![0]} d={lbl[b]![1]} ch={(v) => hid(b, v)}
-      extra={<span style={{ display: 'flex', gap: ui.sp(6), marginTop: ui.sp(2) }}><button type="button" className="ix" aria-label={`Move ${lbl[b]![0]} up`} disabled={!i} onClick={() => move(k, i, -1)}><RawIcon d={UP} /></button><button type="button" className="ix" aria-label={`Move ${lbl[b]![0]} down`} disabled={i === a.length - 1} onClick={() => move(k, i, 1)}><RawIcon d={DN} /></button></span>} />
+  const without = (k: string) => o.hide.filter((x) => x !== k);
+  const hid = (k: string, v: boolean) => set({ hide: v ? without(k) : [...o.hide, k] });
+  const blocks = (k: 'top' | 'bot', lbl: Record<string, readonly [string, string]>) => (o[k] as string[]).map((b, i, a) => (
+    <Opt key={b} id={`pB_${b}`} on={!o.hide.includes(b)} t={lbl[b]![0]} help={lbl[b]![1]} onChange={(v) => hid(b, v)}>
+      <button type="button" className="ix" aria-label={`Move ${lbl[b]![0]} up`} disabled={!i} onClick={() => move(k, i, -1)}><RawIcon d={UP} /></button>
+      <button type="button" className="ix" aria-label={`Move ${lbl[b]![0]} down`} disabled={i === a.length - 1} onClick={() => move(k, i, 1)}><RawIcon d={DN} /></button>
+    </Opt>
   ));
+  // two places could hide the amount in words before; now one tick turns both on, or the main one off
+  const words = o.words && !o.hide.includes('words');
   return (
     <>
-      <PcPrinter />
-      <section className="card" id="cPrLayout">
-        <H first t="Layout" d="The design of your printed invoice." />
-        <div className="two" role="radiogroup" aria-label="Invoice layout">
-          {([['classic', 'Classic boxed', 'Everything in one box with grid lines, like your sample bill. Items get the most space.'], ['simple', 'Simple', 'Clean lines, like the invoice you print today.'], ['tally', 'Tally', 'The Tally Tax Invoice: Ship to and Bill to, order and dispatch boxes, HSN tax table. Long bills repeat the header on every page.']] as const).map(([k, t, d]) => (
-            <button className="po" type="button" role="radio" aria-checked={o.theme === k} key={k} onClick={() => set({ theme: k })}><span><b>{t}{k === 'classic' && <span className="rec g">Default</span>}</b><small>{d}</small></span></button>
-          ))}
-        </div>
-        <div className="fl" style={{ marginTop: ui.sp(14) }}>Colour of lines and headings</div>
-        <div className="two" role="radiogroup" aria-label="Invoice colour" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: ui.sp(6) }}>
-          {COLORS.map(([n, c]) => <button className="po" type="button" role="radio" aria-checked={o.color === c} key={c} onClick={() => set({ color: c })}><span className="sw"><i style={{ background: c }}></i></span><span><b>{n}</b></span></button>)}
-        </div>
-        <button type="button" className="aplink" id="pNamesBtn" style={{ marginTop: ui.sp(12) }} onClick={() => open('names')}>Change transaction names<RawIcon d={RT} /></button>
-      </section>
-
-      <section className="card" id="cPrPage">
-        <H first t="Page layout" d="Show, hide and order the parts of the invoice. The item table always prints and sits in the middle." />
-        <div className="fl" style={{ margin: ui.sp('0 0 2px') }}>Top of the page</div>
-        <div className="opts">{blocks('top', TOP)}</div>
-        <div className="fl" style={{ margin: ui.sp('14px 0 2px') }}>Under the items</div>
-        <div className="opts">
-          <Opt id="pB_words" on={!o.hide.includes('words')} t="Amount in words" d="Left of the totals box." ch={(v) => hid('words', v)} />
-          <Opt id="pB_amts" on={!o.hide.includes('amts')} t="Amounts box" d="Sub total, taxes, total, received and balance." ch={(v) => hid('amts', v)} />
-        </div>
-        <div className="fl" style={{ margin: ui.sp('14px 0 2px') }}>Bottom row (three boxes side by side)</div>
-        <div className="opts">{blocks('bot', BOT)}</div>
-        <div className="sub"><div style={{ maxWidth: 440 }}>
-          <Seg lbl="Item area" v={o.area} list={[['auto', 'Auto'], ['fill', 'Fill page'], ['min', 'Minimum rows']]} ch={(v) => set({ area: v })} />
-          {o.area === 'min' ? <label className="fl" htmlFor="pMinRows">Minimum rows<input className="fi" id="pMinRows" type="number" min="1" max="40" inputMode="numeric" value={o.minRows} onChange={(e) => set({ minRows: e.target.value })} /></label> : null}
-          <Seg lbl="Page margins" v={o.margin} list={[['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide']]} ch={(v) => set({ margin: v })} />
-        </div>
-          <p className="hint" style={{ margin: ui.sp('0 0 14px') }}>Auto: the table is as tall as the items. Fill page: the empty part of the table stretches down so the bottom row sits at the foot of the page. Minimum rows: the table always has at least this many rows. Long bills continue on the next page with the table headings repeated.</p>
-          <button type="button" className="btn" id="pReset" onClick={() => set({ top: DEF.top, bot: DEF.bot, hide: [], margin: DEF.margin, area: DEF.area, minRows: DEF.minRows, nameSize: DEF.nameSize, textSize: DEF.textSize })}>Reset to default layout</button>
-        </div>
-      </section>
-
-      <section className="card" id="cPrHead">
-        <H first t="Header" d="Your business details at the top of the invoice. They come from Settings › General › Business details." />
-        <div className="opts">
-          <Opt id="pName" on={o.showName} t="Company name" d="Your business name in large letters." ch={(v) => set({ showName: v })} />
-          <Opt id="pAddr" on={o.showAddr} t="Address" d="Shop address, city and PIN code." ch={(v) => set({ showAddr: v })} />
-          <Opt id="pEmail" on={o.showEmail} t="Email" d="Your business email." ch={(v) => set({ showEmail: v })} />
-          <Opt id="pPhone" on={o.showPhone} t="Phone number" d="Your business phone number." ch={(v) => set({ showPhone: v })} />
-        </div>
-        <div className="sub"><div className="two">
-          <label className="fl" htmlFor="pFirm">Firm name (optional)<input className="fi" id="pFirm" value={o.firm} placeholder="e.g. ABC Enterprises" autoComplete="off" onChange={(e) => set({ firm: e.target.value })} /></label><span></span>
-          <Seg lbl="Paper size" v={o.paper} list={[['A4', 'A4'], ['A5', 'A5']]} ch={(v) => set({ paper: v })} />
-          <Seg lbl="Orientation" v={o.landscape ? 'l' : 'p'} list={[['p', 'Portrait'], ['l', 'Landscape']]} ch={(v) => set({ landscape: v === 'l' })} />
-          <label className="fl" htmlFor="pNameSize">Company name size<select className="fi" id="pNameSize" value={o.nameSize} onChange={(e) => set({ nameSize: e.target.value as PrintOpts['nameSize'] })}><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option><option value="xl">Extra large</option></select></label>
-          <label className="fl" htmlFor="pTextSize">Invoice text size<select className="fi" id="pTextSize" value={o.textSize} onChange={(e) => set({ textSize: e.target.value as PrintOpts['textSize'] })}><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></label>
-        </div></div>
-      </section>
-
-      <section className="card" id="cPrTable">
-        <H first t="Item table" d="Choose which columns print and what their headings say." />
-        <p className="pvsub" style={{ margin: ui.sp('0 0 6px') }}>Printing now: {COLDEF.filter(([, k]) => o.cols[k].on && !hidden.includes(k)).map(([, k]) => o.cols[k].label).join(' · ')}</p>
-        <button type="button" className="aplink" id="pColsBtn" onClick={() => open('cols')}>Item table customisation<RawIcon d={RT} /></button>
-      </section>
-
-      <section className="card" id="cPrTot">
-        <H first t="Totals & taxes" d="What prints in the amounts box under the items." />
-        <div className="opts">
-          <Opt id="pTq" on={o.totalQty} t="Total quantity" d="The Total row at the bottom of the item table." ch={(v) => set({ totalQty: v })} />
-          <Opt id="pRecv" on={o.received} t="Received amount" d="Money taken with this invoice." ch={(v) => set({ received: v })} />
-          <Opt id="pBal" on={o.balance} t="Balance due" d="What the customer still owes on this invoice." ch={(v) => set({ balance: v })} />
-          <Opt id="pPBal" on={o.partyBal} t="Party’s current balance" d="Everything the customer owes you, including this invoice." ch={(v) => set({ partyBal: v })} />
-          <Opt id="pTax" on={o.taxTable} t="Tax details" d="The GST table by rate (CGST, SGST or IGST). GST invoices only." ch={(v) => set({ taxTable: v })} />
-          <Opt id="pSaved" on={o.saved} t="“You saved”" d="How much less than MRP the customer paid." ch={(v) => set({ saved: v })} />
-          <Opt id="pWords" on={o.words} t="Amount in words" d="Indian style, in lakh and crore." ch={(v) => set({ words: v })} />
-          <Opt id="pGroup" on={o.grouping} t="Amounts with commas" d="Indian grouping, e.g. 1,25,000.00. Turned off: 125000.00." ch={(v) => set({ grouping: v })} />
-        </div>
-      </section>
-
-      <section className="card" id="cPrFoot">
-        <H first t="Footer" d="The bottom row of the invoice." />
-        <div className="opts">
-          <Opt id="pDesc" on={o.description} t="Description" d="The invoice’s description, when you add one in the sale." ch={(v) => set({ description: v })} />
-          <Opt id="pMode" on={o.payMode} t="Payment mode" d="Cash, UPI, card or bank next to the received amount." ch={(v) => set({ payMode: v })} />
-        </div>
-        <div className="sub">
-          <label className="fl" htmlFor="pTerms">Terms and conditions<textarea className="fi ta" id="pTerms" rows={4} placeholder="e.g. Goods once sold will not be taken back." value={o.terms} onChange={(e) => set({ terms: e.target.value })} /></label>
-          {o.theme === 'tally' ? <label className="fl" htmlFor="pDecl">Declaration (Tally layout)<textarea className="fi ta" id="pDecl" rows={3} placeholder="Leave empty to print no Declaration" value={o.declaration} onChange={(e) => set({ declaration: e.target.value })} /></label> : null}
-          <div className="two"><label className="fl" htmlFor="pSign">Signature text<input className="fi" id="pSign" value={o.sign} placeholder="Authorized Signatory" autoComplete="off" onChange={(e) => set({ sign: e.target.value })} /></label><span></span></div>
-        </div>
-        <H t="Copies" d="Each copy prints on its own page with its label at the top." />
-        <div className="opts">
-          <Opt id="pOrig" on={o.copies.orig} t="Original for recipient" d="For the customer." ch={(v) => set({ copies: { ...o.copies, orig: v } })} />
-          <Opt id="pDup" on={o.copies.dup} t="Duplicate for transporter" d="Travels with the goods." ch={(v) => set({ copies: { ...o.copies, dup: v } })} />
-          <Opt id="pTrip" on={o.copies.trip} t="Triplicate for supplier" d="Kept in your file." ch={(v) => set({ copies: { ...o.copies, trip: v } })} />
-        </div>
-      </section>
-      <section className="card" id="cPrStmt">
-        <H first t="Party statement" d="How the Party Statement shows and prints. You can also switch on the statement itself." />
-        <div className="two" role="radiogroup" aria-label="Party statement mode">
-          {([['app', APP_NAME, 'Type, details and the balance after every entry, with overdue amount.'], ['accounting', 'Accounting', 'The Tally ledger: Particulars, Vch Type, Vch No., Debit and Credit, closing balance.']] as const).map(([k, t, d]) => (
-            <button className="po" type="button" role="radio" aria-checked={o.stmt === k} key={k} id={`pStmt_${k}`} onClick={() => set({ stmt: k })}><span><b>{t}{k === 'app' && <span className="rec g">Default</span>}</b><small>{d}</small></span></button>
-          ))}
-        </div>
-      </section>
-      <ColsDialog />
-      <NamesDialog />
+      <Col>
+        <Card id="cPrPage" title="Page parts" help="Show, hide and order the parts of the invoice. The item table always prints and sits in the middle."
+          act={<button type="button" className="btn st-btn" id="pReset" title="Back to the default order, parts, margins and text sizes" onClick={() => set({ top: DEF.top, bot: DEF.bot, hide: [], margin: DEF.margin, area: DEF.area, minRows: DEF.minRows, nameSize: DEF.nameSize, textSize: DEF.textSize })}>Reset</button>}>
+          <span className="st-lb">Top of the page</span>
+          {blocks('top', TOP)}
+          <span className="st-lb">Bottom row (side by side)</span>
+          {blocks('bot', BOT)}
+          <Seg wide t="Item area" v={o.area} list={[['auto', 'Auto'], ['fill', 'Fill page'], ['min', 'Minimum rows']]} onChange={(area) => set({ area })}
+            help={'Auto: the table is as tall as the items.\nFill page: the empty part of the table stretches down so the bottom row sits at the foot of the page.\nMinimum rows: the table always has at least this many rows.\nLong bills continue on the next page with the table headings repeated.'} />
+          {o.area === 'min' ? <label className="st-f in" htmlFor="pMinRows">Minimum rows<input className="fi" id="pMinRows" type="number" min="1" max="40" inputMode="numeric" value={o.minRows} onChange={(e) => set({ minRows: e.target.value })} /></label> : null}
+          <Seg wide t="Page margins" v={o.margin} list={[['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide']]} onChange={(margin) => set({ margin })} />
+        </Card>
+      </Col>
+      <Col>
+        <Card id="cPrTot" title="Item table & totals">
+          <Line t="Item table columns" help={`Choose which columns print and what their headings say. Printing now: ${COLDEF.filter(([, k]) => o.cols[k].on && !hidden.includes(k)).map(([, k]) => o.cols[k].label).join(' · ')}`}><button type="button" className="btn st-btn" id="pColsBtn" onClick={() => open('cols')}>Choose columns</button></Line>
+          <span className="st-lb">Print in the totals</span>
+          <div className="st-cks">
+            <Tick id="pB_amts" t="Amounts box" title="Sub total, taxes, total, received and balance" on={!o.hide.includes('amts')} onChange={(v) => hid('amts', v)} />
+            <Tick id="pTq" t="Total quantity" title="The Total row at the bottom of the item table" on={o.totalQty} onChange={(v) => set({ totalQty: v })} />
+            <Tick id="pRecv" t="Received amount" title="Money taken with this invoice" on={o.received} onChange={(v) => set({ received: v })} />
+            <Tick id="pBal" t="Balance due" title="What the customer still owes on this invoice" on={o.balance} onChange={(v) => set({ balance: v })} />
+            <Tick id="pPBal" t="Party’s balance" title="Everything the customer owes you, including this invoice" on={o.partyBal} onChange={(v) => set({ partyBal: v })} />
+            <Tick id="pTax" t="Tax details" title="The GST table by rate (CGST, SGST or IGST). GST invoices only" on={o.taxTable} onChange={(v) => set({ taxTable: v })} />
+            <Tick id="pSaved" t="“You saved”" title="How much less than MRP the customer paid" on={o.saved} onChange={(v) => set({ saved: v })} />
+            <Tick id="pWords" t="Amount in words" title="Indian style, in lakh and crore" on={words} onChange={(v) => set(v ? { words: true, hide: without('words') } : { words: false })} />
+            <Tick id="pGroup" t="Amounts with commas" title="Indian grouping, e.g. 1,25,000.00. Turned off: 125000.00" on={o.grouping} onChange={(v) => set({ grouping: v })} />
+          </div>
+        </Card>
+        <Card id="cPrFoot" title="Footer & copies" help="The bottom row of the invoice. Each copy prints on its own page with its label at the top.">
+          <label className="st-f wide" htmlFor="pTerms">Terms and conditions<textarea className="fi ta" id="pTerms" rows={2} placeholder="e.g. Goods once sold will not be taken back." value={o.terms} onChange={(e) => set({ terms: e.target.value })} /></label>
+          {o.theme === 'tally' ? <label className="st-f wide" htmlFor="pDecl">Declaration (Tally layout)<textarea className="fi ta" id="pDecl" rows={3} placeholder="Leave empty to print no Declaration" value={o.declaration} onChange={(e) => set({ declaration: e.target.value })} /></label> : null}
+          <label className="st-f wide" htmlFor="pSign">Signature text<input className="fi" id="pSign" value={o.sign} placeholder="Authorized Signatory" autoComplete="off" onChange={(e) => set({ sign: e.target.value })} /></label>
+          <span className="st-lb">Also print</span>
+          <div className="st-cks">
+            <Tick id="pDesc" t="Description" title="The invoice’s description, when you add one in the sale" on={o.description} onChange={(v) => set({ description: v })} />
+            <Tick id="pMode" t="Payment mode" title="Cash, UPI, card or bank next to the received amount" on={o.payMode} onChange={(v) => set({ payMode: v })} />
+          </div>
+          <span className="st-lb">Copies to print</span>
+          <div className="st-cks c3">
+            <Tick id="pOrig" t="Original" title="Original for recipient: for the customer" on={o.copies.orig} onChange={(v) => set({ copies: { ...o.copies, orig: v } })} />
+            <Tick id="pDup" t="Duplicate" title="Duplicate for transporter: travels with the goods" on={o.copies.dup} onChange={(v) => set({ copies: { ...o.copies, dup: v } })} />
+            <Tick id="pTrip" t="Triplicate" title="Triplicate for supplier: kept in your file" on={o.copies.trip} onChange={(v) => set({ copies: { ...o.copies, trip: v } })} />
+          </div>
+        </Card>
+      </Col>
     </>
   );
 }
@@ -307,7 +288,7 @@ function NamesDialog() {
 }
 
 /** Right column: the live preview, drawn by the shared renderer exactly as it prints. */
-export function PrintPreview() {
+function PrintPreview() {
   const hidden = useHiddenCols();
   usePrintStyles();
   const o = usePrintOpts();
@@ -325,7 +306,7 @@ export function PrintPreview() {
       <div className="hd"><h3>Live preview</h3><span className="pill">{o.paper} {o.landscape ? 'landscape' : 'portrait'}</span></div>
       <div className="pvc"><div className="seg2 sm" role="radiogroup" aria-label="Preview with">{opts.map(([k, t]) => <button role="radio" aria-checked={sample === k} className={sample === k ? 'on' : ''} key={k} data-pvs={k} onClick={() => setSample(k)}>{t}</button>)}</div></div>
       <div className="ppframe" id="pvPaper"><PaperFit o={o}><Paper d={{ ...d, hideCols: hidden }} o={o} biz={biz} states={STATES} /></PaperFit></div>
-      <p className="pvsub" style={{ margin: ui.sp('10px 0 0') }}>{copies.length ? `Prints ${copies.length === 1 ? '1 copy' : copies.length + ' copies'}: ${copies.map((c) => c.split(' ')[0]).join(', ')}.` : 'No copy chosen: turn on at least one copy in Footer.'}</p>
+      <p className="pvsub" style={{ margin: ui.sp('10px 0 0') }}>{copies.length ? `Prints ${copies.length === 1 ? '1 copy' : copies.length + ' copies'}: ${copies.map((c) => c.split(' ')[0]).join(', ')}.` : 'No copy chosen: tick at least one under Copies to print.'}</p>
     </aside>
   );
 }

@@ -10,7 +10,8 @@ import { useMe } from '../../lib/me';
 import { useOpenFocus } from '../../lib/useOpenFocus';
 import { Icon } from '../../components/Icon';
 import { useShell } from '../shell/store';
-import { inr2, pct, Sw, useS, useSaveS, type Tax } from './model';
+import { Card, Col, Line, Opt, Seg } from './cards';
+import { inr2, pct, useS, useSaveS, type Tax } from './model';
 import { ui } from '../../styles/uiSize';
 
 const T = (c: string) => ({ background: `color-mix(in srgb,${c} 14%,transparent)`, color: c });
@@ -18,14 +19,15 @@ const stName = (c: string) => STATES.find((s) => s[0] === c)?.[1] ?? '';
 /** the 7th of next month, e.g. "7 November" (TDS deposit date) */
 const depositBy = () => { const d = new Date(); d.setMonth(d.getMonth() + 1, 7); return `7 ${d.toLocaleString('en-IN', { month: 'long' })}`; };
 
-export function TaxCards() {
-  const { S, gst, ofType } = useS();
+export function TaxTab() {
+  const { S, gst, taxes, ofType } = useS();
   const save = useSaveS();
   const qc = useQueryClient();
   const { showToast } = useShell();
   const b = useMe().data?.business;
   const [gstin, setGstin] = useState(b?.gstin ?? '');
   const [cfm, setCfm] = useState(false);
+  const [tl, setTl] = useState(false);
   useEffect(() => { setGstin(b?.gstin ?? ''); }, [b?.gstin]);
   const state = b?.state ?? '09';
   const commit = (data: Parameters<typeof save>[0]['data'], msg?: string) => { void save({ data }); if (msg) showToast(msg); };
@@ -49,7 +51,7 @@ export function TaxCards() {
     }
   };
   const opt = (id: string, key: 'hsn' | 'pos' | 'rcm' | 'chGst' | 'cess' | 'tdsBill' | 'tdsExp', t: string, d: string) => (
-    <div className="opt"><div className="tx"><b>{t}</b><small>{d}</small></div><Sw id={id} on={!!S[key]} label={t} onChange={(v) => commit({ [key]: v }, 'Saved')} /></div>
+    <Opt id={id} t={t} help={d} on={!!S[key]} onChange={(v) => commit({ [key]: v }, 'Saved')} />
   );
   const sel = (id: string, list: Tax[], cur: string | undefined, key: 'tcsRate' | 'tdsRate', m: string) => (
     <select className="fi" id={id} value={cur} onChange={(e) => commit({ [key]: e.target.value }, m)}>{list.map((t) => <option value={t.id} key={t.id}>{t.name} — {t.note}</option>)}</select>
@@ -61,55 +63,53 @@ export function TaxCards() {
 
   return (
     <>
-      <section className="card" id="cGst">
-        <div className="tgl"><div className="ti" style={T('var(--ac)')}><Icon name="pct" /></div><div className="tx"><b>Enable GST</b><small>Charge CGST and SGST (or IGST) on sales and claim input credit on purchases. Turn it off if your business isn’t registered under GST.</small></div>
-          <Sw id="sGst" on={gst} label="Enable GST" onChange={(v) => { if (!v) setCfm(true); else { void save({ gstEnabled: true }); showToast('GST turned on. Tax fields are back on invoices.'); } }} /></div>
-        {gst ? (
-          <div className="sub">
-            <span className="fl">Registration type</span>
-            <div className="seg2" role="radiogroup" aria-label="Registration type">
-              {(['regular', 'composition'] as const).map((r) => <button role="radio" aria-checked={S.reg === r} className={S.reg === r ? 'on' : ''} data-reg={r} key={r} onClick={() => S.reg !== r && commit({ reg: r }, r === 'regular' ? 'Registration set to Regular' : 'Registration set to Composition')}>{r === 'regular' ? 'Regular' : 'Composition'}</button>)}</div>
-            <p className="hint">{S.reg === 'regular' ? 'You charge GST on invoices and claim input tax credit on purchases.' : 'You issue bills of supply without GST, pay a fixed percentage of turnover every quarter (CMP-08), and can’t claim input credit.'}</p>
-            <div className="two">
-              <label className="fl" htmlFor="sGstin">GSTIN<input className={`fi mono ${ok ? '' : 'bad'}`} id="sGstin" value={gstin} maxLength={15} autoComplete="off" spellCheck={false} onChange={(e) => onGstin(e.target.value)} /></label>
-              <label className="fl" htmlFor="sState">State<select className="fi" id="sState" value={state} onChange={(e) => { const c = e.target.value; void saveBiz({ state: c }).then(() => showToast(`State set to ${stName(c)}`), (x) => showToast(x instanceof ApiError ? x.message : 'Could not save the state.')); }}>{STATES.map((s) => <option value={s[0]} key={s[0]}>{s[0]} · {s[1]}</option>)}</select></label>
-            </div>
+      <Col>
+        <Card id="cGst" title="GST">
+          <Opt id="sGst" t="Enable GST" help="Charge CGST and SGST (or IGST) on sales and claim input credit on purchases. Turn it off if your business isn’t registered under GST." on={gst} onChange={(v) => { if (!v) setCfm(true); else { void save({ gstEnabled: true }); showToast('GST turned on. Tax fields are back on invoices.'); } }} />
+          {gst ? <>
+            <Seg t="Registration type" help={S.reg === 'regular' ? 'You charge GST on invoices and claim input tax credit on purchases.' : 'You issue bills of supply without GST, pay a fixed percentage of turnover every quarter (CMP-08), and can’t claim input credit.'}
+              v={S.reg as 'regular' | 'composition'} list={[['regular', 'Regular'], ['composition', 'Composition']]} onChange={(r) => commit({ reg: r }, r === 'regular' ? 'Registration set to Regular' : 'Registration set to Composition')} />
+            <label className="st-f" htmlFor="sGstin">GSTIN<input className={`fi mono ${ok ? '' : 'bad'}`} id="sGstin" value={gstin} maxLength={15} autoComplete="off" spellCheck={false} onChange={(e) => onGstin(e.target.value)} /></label>
             <div className={msg.c} id="gstinMsg">{msg.t}</div>
+            <label className="st-f" htmlFor="sState">State<select className="fi" id="sState" value={state} onChange={(e) => { const c = e.target.value; void saveBiz({ state: c }).then(() => showToast(`State set to ${stName(c)}`), (x) => showToast(x instanceof ApiError ? x.message : 'Could not save the state.')); }}>{STATES.map((x) => <option value={x[0]} key={x[0]}>{x[0]} · {x[1]}</option>)}</select></label>
             {S.reg === 'regular' ? <>
-              <div className="two" style={{ marginTop: ui.sp(14) }}>
-                <label className="fl" htmlFor="sTurn">Turnover last year<select className="fi" id="sTurn" value={S.gstTurnover} onChange={(e) => commit(e.target.value === 'above5' ? { gstTurnover: 'above5', gstPeriod: 'month' } : { gstTurnover: 'upto5' }, 'Turnover saved')}><option value="upto5">Up to ₹5 crore</option><option value="above5">Above ₹5 crore</option></select></label>
-                <label className="fl" htmlFor="sPeriod">GST returns<select className="fi" id="sPeriod" value={S.gstPeriod} disabled={S.gstTurnover === 'above5'} onChange={(e) => commit({ gstPeriod: e.target.value }, 'GST returns saved')}><option value="month">Every month</option><option value="quarter">Every quarter (QRMP)</option></select></label>
-              </div>
+              <label className="st-f" htmlFor="sTurn">Turnover last year<select className="fi" id="sTurn" value={S.gstTurnover} onChange={(e) => commit(e.target.value === 'above5' ? { gstTurnover: 'above5', gstPeriod: 'month' } : { gstTurnover: 'upto5' }, 'Turnover saved')}><option value="upto5">Up to ₹5 crore</option><option value="above5">Above ₹5 crore</option></select></label>
+              <label className="st-f" htmlFor="sPeriod">GST returns<select className="fi" id="sPeriod" value={S.gstPeriod} disabled={S.gstTurnover === 'above5'} onChange={(e) => commit({ gstPeriod: e.target.value }, 'GST returns saved')}><option value="month">Every month</option><option value="quarter">Every quarter (QRMP)</option></select></label>
               <p className="hint">{S.gstTurnover === 'above5' ? 'Above ₹5 crore, returns are filed every month and HSN codes need at least 6 digits.' : S.gstPeriod === 'quarter' ? 'Only if you opted for QRMP on the GST portal. Returns are quarterly, but tax is still paid every month. HSN codes need at least 4 digits.' : 'HSN codes need at least 4 digits.'}</p>
             </> : null}
-            <div className="opts">
-              {opt('oHsn', 'hsn', 'Show HSN/SAC code on invoices', 'Required on B2B invoices and in the GSTR-1 HSN summary.')}
-              {opt('oPos', 'pos', 'Show place of supply', 'Decides whether CGST + SGST or IGST applies to a sale.')}
-              {opt('oRcm', 'rcm', 'Reverse charge on purchases', 'For purchases where you pay the GST instead of the supplier.')}
-              {opt('oChGst', 'chGst', 'GST on transport and labour', 'Adds GST to these charges on new sales, at the rate of the goods. Ask your CA before turning it on.')}
-              {opt('oCess', 'cess', 'Additional cess', 'Adds a cess column to items, for goods such as tobacco or aerated drinks.')}
-            </div>
-          </div>
-        ) : <div className="off"><Icon name="info" /><span>GST is off. Sales are saved as plain bills without tax, and GST cards and reports are hidden.</span></div>}
-      </section>
-      <section className="card" id="cTcs">
-        <div className="tgl"><div className="ti" style={T('var(--blue)')}><Icon name="up" /></div><div className="tx"><b>Enable TCS</b><small>Collect tax at source on top of the invoice total. Only needed for specific goods, such as scrap, or when your CA advises it.</small></div><Sw id="sTcs" on={S.tcs} label="Enable TCS" onChange={(v) => commit({ tcs: v }, `TCS turned ${v ? 'on' : 'off'}`)} /></div>
-        {S.tcs && <div className="sub">{tcsList.length ? <><label className="fl" htmlFor="sTcsRate">Default TCS rate{sel('sTcsRate', tcsList, tcsRate?.id, 'tcsRate', 'Default TCS rate saved')}</label><p className="hint">TCS shows as a separate line on sales invoices. You can change it per invoice.</p></> : <p className="hint">No TCS rates yet. Add one in the tax list.</p>}</div>}
-      </section>
-      <section className="card" id="cTds">
-        <div className="tgl"><div className="ti" style={T('var(--violet)')}><Icon name="dn" /></div><div className="tx"><b>Enable TDS</b><small>Deduct tax at source when you pay contractors, professionals, rent or commission, then deposit it by the 7th of the next month.</small></div><Sw id="sTds" on={S.tds} label="Enable TDS" onChange={(v) => commit({ tds: v }, `TDS turned ${v ? 'on' : 'off'}`)} /></div>
-        {S.tds && (
-          <div className="sub">{tdsList.length ? <label className="fl" htmlFor="sTdsRate">Default TDS section{sel('sTdsRate', tdsList, tdsRate?.id, 'tdsRate', 'Default TDS section saved')}</label> : <p className="hint">No TDS sections yet. Add one in the tax list.</p>}
-            <div className="opts">{opt('oTdsBill', 'tdsBill', 'Deduct on purchase bills', 'Shows a TDS field when you record a supplier bill.')}{opt('oTdsExp', 'tdsExp', 'Deduct on expenses', 'Shows a TDS field on rent, professional fees and similar expenses.')}</div></div>
-        )}
-      </section>
+            {opt('oHsn', 'hsn', 'Show HSN/SAC code on invoices', 'Required on B2B invoices and in the GSTR-1 HSN summary.')}
+            {opt('oPos', 'pos', 'Show place of supply', 'Decides whether CGST + SGST or IGST applies to a sale.')}
+            {opt('oRcm', 'rcm', 'Reverse charge on purchases', 'For purchases where you pay the GST instead of the supplier.')}
+            {opt('oChGst', 'chGst', 'GST on transport and labour', 'Adds GST to these charges on new sales, at the rate of the goods. Ask your CA before turning it on.')}
+            {opt('oCess', 'cess', 'Additional cess', 'Adds a cess column to items, for goods such as tobacco or aerated drinks.')}
+          </> : <p className="hint">GST is off. Sales are saved as plain bills without tax, and GST cards and reports are hidden.</p>}
+        </Card>
+      </Col>
+      <Col>
+        <Card id="cTcs" title="TCS & TDS">
+          <Opt id="sTcs" t="Enable TCS" help="Collect tax at source on top of the invoice total. Only needed for specific goods, such as scrap, or when your CA advises it. TCS shows as a separate line on sales invoices; you can change it per invoice." on={S.tcs} onChange={(v) => commit({ tcs: v }, `TCS turned ${v ? 'on' : 'off'}`)} />
+          {S.tcs && (tcsList.length ? <label className="st-f" htmlFor="sTcsRate">Default TCS rate{sel('sTcsRate', tcsList, tcsRate?.id, 'tcsRate', 'Default TCS rate saved')}</label> : <p className="hint">No TCS rates yet. Add one in the tax list.</p>)}
+          <Opt id="sTds" t="Enable TDS" help="Deduct tax at source when you pay contractors, professionals, rent or commission, then deposit it by the 7th of the next month." on={S.tds} onChange={(v) => commit({ tds: v }, `TDS turned ${v ? 'on' : 'off'}`)} />
+          {S.tds && <>
+            {tdsList.length ? <label className="st-f" htmlFor="sTdsRate">Default TDS section{sel('sTdsRate', tdsList, tdsRate?.id, 'tdsRate', 'Default TDS section saved')}</label> : <p className="hint">No TDS sections yet. Add one in the tax list.</p>}
+            {opt('oTdsBill', 'tdsBill', 'Deduct on purchase bills', 'Shows a TDS field when you record a supplier bill.')}
+            {opt('oTdsExp', 'tdsExp', 'Deduct on expenses', 'Shows a TDS field on rent, professional fees and similar expenses.')}
+          </>}
+        </Card>
+        <Card id="cRates" title="Tax list">
+          <Line t="Tax rates" help="Rates you can pick on items, invoices and bills.">
+            <button className="btn st-btn" type="button" id="taxListBtn" onClick={() => setTl(true)}>Open tax list <span className="cnt" id="tlCount">{taxes.length}</span></button></Line>
+        </Card>
+      </Col>
+      <TaxPreview />
+      <TaxList open={tl} onClose={() => setTl(false)} />
       <ConfirmGstOff open={cfm} onClose={() => setCfm(false)} onYes={() => { setCfm(false); void save({ gstEnabled: false }); showToast('GST turned off. Tax is hidden across the app.'); }} />
     </>
   );
 }
 
 /** Live preview (#pv) — the prototype's renderPv. */
-export function TaxPreview() {
+function TaxPreview() {
   const { S, gst, ofType } = useS();
   const [pv, setPv] = useState<{ rate: string | null; inter: boolean }>({ rate: null, inter: false });
   const gl = ofType('GST');
@@ -138,7 +138,7 @@ export function TaxPreview() {
   const d = t ? (a * Number(t.rate)) / 100 : 0;
   return (
     <aside className="card pv" id="pv">
-      <div className="hd"><h3>Live preview</h3><span className="pill">Updates as you change settings</span></div>
+      <div className="hd"><h3>Live preview</h3></div>
       <div className="doc">{doc}</div><div className="pvsub">Sale of 1 × Steel bottle 1 L to Mehta Traders</div>
       {gstOn && (
         <div className="pvc"><select className="fi" id="pvRate" aria-label="GST rate for preview" value={rate?.id} onChange={(e) => setPv({ ...pv, rate: e.target.value })}>{gl.map((x) => <option value={x.id} key={x.id}>{x.name}</option>)}</select>
@@ -179,7 +179,7 @@ function ConfirmGstOff({ open, onClose, onYes }: { open: boolean; onClose: () =>
 }
 
 /** Tax list (#tl) */
-export function TaxList({ open, onClose }: { open: boolean; onClose: () => void }) {
+function TaxList({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { ofType } = useS();
   const qc = useQueryClient();
   const { showToast } = useShell();

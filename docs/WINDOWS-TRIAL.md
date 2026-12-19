@@ -30,7 +30,7 @@ v0.1.0 is on [the releases page](https://github.com/amn-kr/billing-erp-releases/
 - [x] Unplug or turn off the printer, press Print: the app says so plainly and opens the print window.
 
 ## D. Backups
-- [ ] Settings › General › Backup & restore › choose **Pen drive or folder** › *Choose folder…* › a folder on a pen drive. Within a minute it says "Working".
+- [ ] Settings › Backup & data › Backup & restore › choose **Pen drive or folder** › *Choose folder…* › a folder on a pen drive. Within a minute it says "Working".
 - [ ] On the pen drive there is a folder "BillinGo Backup - BE-…" with files in it.
 - [ ] Pull the pen drive out: the row says "Waiting" (no red line). Make an invoice. Put the pen drive back: within a minute it says "Working" again.
 - [ ] *Recovery key* › *Print key*: the page prints with the key on one line. Keep it safe.
@@ -45,7 +45,7 @@ v0.1.0 is on [the releases page](https://github.com/amn-kr/billing-erp-releases/
 - [x] A wrong key is refused plainly.
 
 ## F. Move to cloud (use a test shop, not your real books)
-- [ ] On a PC with a test shop in This PC only: Settings › General › Cloud sync › *Move to cloud…* › *Make a new online account* (a test email) › tick › *Move to cloud*. The counts on both sides match.
+- [ ] On a PC with a test shop in This PC only: Settings › Backup & data › Cloud sync › *Move to cloud…* › *Make a new online account* (a test email) › tick › *Move to cloud*. The counts on both sides match.
 - [ ] *Open the online app* › sign in with the test email: the test shop is there, online. Closing and opening the app goes straight to the online app.
 - [ ] On the website (any browser), sign in with the test email: the same shop.
 
