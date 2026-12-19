@@ -276,9 +276,9 @@ fun ReceiptScreen(
     }
 }
 
-/** A customer to receive from: search, each with what they owe. */
+/** A customer to receive from: search, each with what they owe. [onCounter]: Counter Sales (no account) first, for a credit note. */
 @Composable
-private fun CustomerPick(api: Api, onClose: () -> Unit, onPick: (id: String, name: String) -> Unit) {
+internal fun CustomerPick(api: Api, onClose: () -> Unit, onCounter: (() -> Unit)? = null, onPick: (id: String, name: String) -> Unit) {
     val list = load { api.partiesFull() }
     var q by remember { mutableStateOf("") }
     Dim(onClose) {
@@ -291,8 +291,11 @@ private fun CustomerPick(api: Api, onClose: () -> Unit, onPick: (id: String, nam
                 .sortedWith(compareByDescending<billingo.app.data.PartyFull> { it.balance.signum() > 0 }.thenBy { it.name.lowercase() }).take(30)
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 Grp {
+                    if (onCounter != null && t.isEmpty()) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onCounter).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        T(stringResource(R.string.cn_counter), Modifier.weight(1f))
+                    }
                     shown.forEachIndexed { k, p ->
-                        if (k > 0) Line()
+                        if (k > 0 || (onCounter != null && t.isEmpty())) Line()
                         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { onPick(p.id, p.name) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             T(p.name, Modifier.weight(1f), oneLine = true)
                             if (p.balance.signum() > 0) T(stringResource(R.string.sl_dues, m2(p.balance)), size = 12.sp, weight = FontWeight.SemiBold, colour = Colours.Red, numbers = true)

@@ -51,6 +51,9 @@ import billingo.app.ui.docs.BrandQuoteScreen
 import billingo.app.ui.docs.ChallanFormScreen
 import billingo.app.ui.docs.ChallanScreen
 import billingo.app.ui.docs.ChallansScreen
+import billingo.app.ui.docs.CreditFormScreen
+import billingo.app.ui.docs.CreditScreen
+import billingo.app.ui.docs.CreditsScreen
 import billingo.app.ui.docs.PaymentsScreen
 import billingo.app.ui.docs.QuoteScreen
 import billingo.app.ui.docs.ReceiptScreen
@@ -188,6 +191,7 @@ class MainActivity : AppCompatActivity() {
                                         m.server, top.id, top.name, shop, { m.back() }, { m.open(Route.Statement(top.id, top.name)) }, { m.open(Route.PartyForm(top.id)) }, later,
                                         onBill = { id, no -> m.open(Route.Bill(id, no)) }, onNewBill = { m.newSale(features, partyId = top.id) },
                                         onTakePayment = { m.open(Route.Receive(partyId = top.id)) },
+                                        onCredit = { id, no -> m.open(Route.Credit(id, no)) },
                                     )
                                     Route.Items -> ItemsScreen(m.server, { m.back() }, { i -> m.open(Route.Item(i.id, i.name)) }, { code -> m.open(Route.ItemForm(null, code)) }) { n ->
                                         // Items › More: Price Manager, Bulk Active / Inactive, Brands And Series, Stock Adjustments, Godowns; the rate list comes with the PDF (8.5)
@@ -296,6 +300,19 @@ class MainActivity : AppCompatActivity() {
                                         android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, no), android.widget.Toast.LENGTH_SHORT).show()
                                         m.loadHome(); m.docsChanged()
                                     }
+                                    Route.Credits -> CreditsScreen(m.server, m.docsVersion, { m.back() }, { c -> m.open(Route.Credit(c.id, c.number)) }) { m.open(Route.CreditForm()) }
+                                    is Route.Credit -> CreditScreen(
+                                        m.server, top.id, top.number, m.docsVersion, { m.back() },
+                                        onParty = { id, name -> m.open(Route.Party(id, name)) },
+                                        onEdit = { m.open(Route.CreditForm(editId = top.id)) },
+                                        onChanged = { m.loadHome(); m.docsChanged() },
+                                    )
+                                    is Route.CreditForm -> CreditFormScreen(m.server, features, top.editId, { m.back() }) { id, no ->
+                                        // a changed one goes back to its page; a new one opens its page (design 7.4e)
+                                        if (top.editId != null) m.back() else m.replace(Route.Credit(id, no))
+                                        android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, no), android.widget.Toast.LENGTH_SHORT).show()
+                                        m.loadHome(); m.docsChanged()
+                                    }
                                     Route.SaleSaved -> SavedScreen(m.sale, features, s.me.business?.itemOptions, onNew = { m.saleAgain(features); m.replace(Route.Sale) }, onDone = { m.back() })
                                 }
                                 }
@@ -335,6 +352,7 @@ class MainActivity : AppCompatActivity() {
                                     onQuotes = { menuOpen = false; m.open(Route.Quotes()) },
                                     onChallans = { menuOpen = false; m.open(Route.Challans) },
                                     onPayments = { menuOpen = false; m.open(Route.Payments) },
+                                    onCredits = { menuOpen = false; m.open(Route.Credits) },
                                     onGst = gst,
                                     onSignOut = { menuOpen = false; signOutOpen = true },
                                     onCheckUpdate = { m.checkUpdate(BuildConfig.VERSION_NAME) },
@@ -346,8 +364,8 @@ class MainActivity : AppCompatActivity() {
                             }
                             if (createOpen) {
                                 BackHandler { createOpen = false }
-                                // Sale Bill (1st), New Party (10th) and New Item (11th) open; the others come in later steps
-                                CreateNewSheet({ createOpen = false }) { i -> createOpen = false; when (i) { 0 -> m.newSale(features); 1 -> m.open(Route.Quotes(pick = true)); 2 -> m.newChallan(features); 3 -> m.open(Route.Receive()); 9 -> m.open(Route.PartyForm(null)); 10 -> m.open(Route.ItemForm(null)); else -> later() } }
+                                // the sales documents (1st to 5th), New Party (10th) and New Item (11th) open; the others come in later steps
+                                CreateNewSheet({ createOpen = false }) { i -> createOpen = false; when (i) { 0 -> m.newSale(features); 1 -> m.open(Route.Quotes(pick = true)); 2 -> m.newChallan(features); 3 -> m.open(Route.Receive()); 4 -> m.open(Route.CreditForm()); 9 -> m.open(Route.PartyForm(null)); 10 -> m.open(Route.ItemForm(null)); else -> later() } }
                             }
                             if (signOutOpen) {
                                 BackHandler { signOutOpen = false }

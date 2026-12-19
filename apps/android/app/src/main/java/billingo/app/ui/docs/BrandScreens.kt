@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -126,25 +127,30 @@ internal fun BrandTotalRow(t: BrandMaths.Total, lowest: Boolean) {
     }
 }
 
-/** The quantity of a row (.stp): − typed number +; − at 1 empties it. */
+/** The quantity of a row (.stp): − typed number +; − at 1 empties it. Never above [max] ([onOver] says so). */
 @Composable
-private fun QtyStepper(value: BigDecimal?, onChange: (BigDecimal?) -> Unit) {
+internal fun QtyStepper(value: BigDecimal?, max: BigDecimal? = null, onOver: () -> Unit = {}, onChange: (BigDecimal?) -> Unit) {
     val shape = RoundedCornerShape(Size.RadiusSmall)
-    var text by remember(value) { mutableStateOf(value?.let(::plain).orEmpty()) }
+    var text by remember { mutableStateOf(value?.let(::plain).orEmpty()) }
+    // only a different number replaces what is typed, so "1.0" can go on to "1.05"
+    LaunchedEffect(value) { if ((text.toBigDecimalOrNull() ?: BigDecimal.ZERO).compareTo(value ?: BigDecimal.ZERO) != 0) text = value?.let(::plain).orEmpty() }
+    fun put(q: BigDecimal?) {
+        if (max != null && q != null && q > max) { text = if (max.signum() > 0) plain(max) else ""; onOver(); onChange(max.takeIf { it.signum() > 0 }) } else onChange(q)
+    }
     Row(Modifier.width(118.dp).heightIn(min = Size.Tap).background(Colours.Card, shape).border(1.dp, Colours.Border, shape), verticalAlignment = Alignment.CenterVertically) {
         val q = value ?: BigDecimal.ZERO
-        Box(Modifier.width(38.dp).heightIn(min = Size.Tap).background(Colours.Page).clickable(role = Role.Button) { onChange((q - BigDecimal.ONE).takeIf { it.signum() > 0 }) }.semantics { contentDescription = "Less" }, contentAlignment = Alignment.Center) {
+        Box(Modifier.width(38.dp).heightIn(min = Size.Tap).background(Colours.Page).clickable(role = Role.Button) { put((q - BigDecimal.ONE).takeIf { it.signum() > 0 }) }.semantics { contentDescription = "Less" }, contentAlignment = Alignment.Center) {
             T("−", size = 20.sp, weight = FontWeight.SemiBold, colour = Colours.Blue)
         }
         BasicTextField(
-            text, { v -> val t = v.filter { it.isDigit() || it == '.' }.take(8); text = t; onChange(t.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }) },
+            text, { v -> val t = v.filter { it.isDigit() || it == '.' }.take(8); text = t; put(t.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }) },
             Modifier.weight(1f).semantics { contentDescription = "Quantity" }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             textStyle = TextStyle(fontFamily = LocalFont.current, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Colours.Text, textAlign = TextAlign.Center),
             cursorBrush = SolidColor(Colours.Blue),
             decorationBox = { inner -> Box(contentAlignment = Alignment.Center) { if (text.isEmpty()) T("0", size = 16.sp, weight = FontWeight.Bold, colour = Colours.Text3); inner() } },
         )
-        Box(Modifier.width(38.dp).heightIn(min = Size.Tap).background(Colours.Page).clickable(role = Role.Button) { onChange(q + BigDecimal.ONE) }.semantics { contentDescription = "More" }, contentAlignment = Alignment.Center) {
+        Box(Modifier.width(38.dp).heightIn(min = Size.Tap).background(Colours.Page).clickable(role = Role.Button) { put(q + BigDecimal.ONE) }.semantics { contentDescription = "More" }, contentAlignment = Alignment.Center) {
             T("+", size = 20.sp, weight = FontWeight.SemiBold, colour = Colours.Blue)
         }
     }

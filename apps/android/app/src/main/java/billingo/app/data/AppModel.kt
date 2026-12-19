@@ -61,6 +61,10 @@ sealed interface Route {
     data object Payments : Route
     data class Receipt(val id: String, val number: String) : Route
     data class Receive(val partyId: String? = null, val editId: String? = null) : Route
+    // 8.6e-2: credit notes
+    data object Credits : Route
+    data class Credit(val id: String, val number: String) : Route
+    data class CreditForm(val editId: String? = null) : Route
 }
 
 /** Home's lists; null when the server refused one (no permission) or it hasn't come yet. */
