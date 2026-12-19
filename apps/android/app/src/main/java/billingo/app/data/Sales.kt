@@ -63,6 +63,45 @@ data class Referrer(val id: String, val name: String, val phone: String? = null,
 @Serializable
 data class CommissionRule(val category: String, val kind: String = "none", val value: String = "0")
 
+/** An agent with their referred bills, returns, earnings and payments (GET /commission); [comm] is what is left after returns. */
+@Serializable
+data class CommissionAgent(
+    val id: String,
+    val name: String,
+    val phone: String = "",
+    val city: String = "",
+    val partyId: String? = null,
+    val partyBalance: String? = null,
+    val bills: Int = 0,
+    val business: String = "0",
+    val comm: String = "0",
+    val ret: String = "0",
+    val earned: String = "0",
+    val paid: String = "0",
+    val due: String = "0",
+    val invoices: List<CommissionBill> = emptyList(),
+    val payouts: List<Payout> = emptyList(),
+)
+
+/** One referred bill: its commission before returns, how much of the bill the customer has paid ([f], 0 to 1) and what that earned. */
+@Serializable
+data class CommissionBill(
+    val id: String,
+    val number: String,
+    val date: String,
+    val partyName: String = "",
+    val comm: String = "0",
+    val f: Double = 0.0,
+    val earned: String = "0",
+    val returns: List<CommissionReturn> = emptyList(),
+)
+
+@Serializable
+data class CommissionReturn(val cn: String, val date: String, val item: String = "", val amt: String = "0")
+
+@Serializable
+data class Payout(val number: String, val date: String, val mode: String = "Cash", val note: String = "", val amount: String = "0")
+
 /** One batch of an item and what is left in it (GET /batches → item id → its batches). */
 @Serializable
 data class StockBatch(val id: String? = null, val no: String = "", val expiry: String? = null, val qty: String = "0")
