@@ -6,6 +6,9 @@ name: Phone app
 #     Artifacts. Signed with the same key every time, so it installs over the previous one.
 #   tag android-v<version> (for example android-v1.0.1): the same, put on the releases page
 #     (github.com/amn-kr/billing-erp-releases) as a draft; once published, Check For Update finds it.
+#     Publish it only with the command in the run's summary (docs/DEPLOY.md › Phone app releases): GitHub marks
+#     a newly published release "Latest" unless told not to, and installed Windows apps look for their
+#     update in the "Latest" release. A mark can't be set on a draft, so it has to be said when publishing.
 # The key and its password come from the repository's secrets ANDROID_KEYSTORE_B64 and
 # ANDROID_KEY_PASSWORD; without them (a fork) only the tests run.
 on:
@@ -83,6 +86,13 @@ jobs:
           gh release create "android-v${{ steps.v.outputs.version }}" "app/build/BillinGo-${{ steps.v.outputs.version }}.apk" \
             --repo amn-kr/billing-erp-releases --draft --title "BillinGo phone app ${{ steps.v.outputs.version }}" \
             --notes "Phone app (Android 7.0 and newer). Download the APK and install it; it updates the app already on the phone."
+          {
+            echo "### Draft made: BillinGo phone app ${{ steps.v.outputs.version }}"
+            echo "Publish it after the owner's yes, with exactly this command. \`--latest=false\` keeps the \"Latest\" mark on the Windows release, where installed Windows apps look for updates."
+            echo '```bash'
+            echo "gh release edit android-v${{ steps.v.outputs.version }} -R amn-kr/billing-erp-releases --draft=false --latest=false"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Remove the key from the machine
         if: always()
         run: rm -f "$RUNNER_TEMP/billingo-release.jks"
