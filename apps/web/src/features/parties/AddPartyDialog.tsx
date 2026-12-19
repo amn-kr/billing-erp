@@ -4,6 +4,7 @@
  * in with the party: PATCH /api/parties/:id, and Delete sits on the left of the footer as in the prototype's
  * expense window.
  */
+import { useCan } from '../../lib/access';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { GSTIN_RE, STATES } from '@billing/shared';
@@ -52,6 +53,8 @@ const shown = (v: string | null | undefined) => (v && Number(v) ? String(Number(
 /** edit: Edit party for this party; onDelete: its Delete button (the Parties page asks and deletes). */
 export function AddPartyDialog({ open, onClose, onSaved, edit, onDelete }: { open: boolean; onClose: () => void; onSaved: (id: string) => void; edit?: EditParty | null; onDelete?: () => void }) {
   const cur = useCur();
+  // someone who only adds customers: a party you owe money is a supplier
+  const supOk = useCan()('masters.manage');
   const settings = useSettings().data;
   const gstOn = !!settings?.gstEnabled;
   // Settings › Transactions › Billing name of parties
@@ -275,7 +278,7 @@ export function AddPartyDialog({ open, onClose, onSaved, edit, onDelete }: { ope
                 </div>
                 <div className="rad" role="radiogroup" aria-label="Balance type">
                   <label className={type === 'receive' ? 'on' : ''}><input type="radio" name="obt" value="receive" checked={type === 'receive'} onChange={() => setType('receive')} /> To receive <small>They owe you</small></label>
-                  <label className={type === 'pay' ? 'on' : ''}><input type="radio" name="obt" value="pay" checked={type === 'pay'} onChange={() => setType('pay')} /> To pay <small>You owe them</small></label>
+                  {supOk && <label className={type === 'pay' ? 'on' : ''}><input type="radio" name="obt" value="pay" checked={type === 'pay'} onChange={() => setType('pay')} /> To pay <small>You owe them</small></label>}
                 </div>
               </div>
               <div>

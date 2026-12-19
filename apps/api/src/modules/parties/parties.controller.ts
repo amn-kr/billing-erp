@@ -21,7 +21,7 @@ export class PartiesController {
   }
 
   /** Import Parties: the shop's live party names and phones (duplicate check) and whether GST is on. Before parties/:id. */
-  @RequirePermission('masters.view')
+  @RequirePermission('masters.manage')
   @Get('parties/import/context')
   importContext(@Ctx() ctx: RequestContext) {
     return this.importer.context(ctx);
@@ -41,7 +41,7 @@ export class PartiesController {
     return this.parties.get(ctx, id);
   }
 
-  @RequirePermission('masters.manage')
+  @RequirePermission('masters.manage', 'customers.create')
   @Post('parties')
   create(@Ctx() ctx: RequestContext, @Body(new ZodPipe(partySchema)) body: PartyInput) {
     return this.parties.create(ctx, body);
@@ -53,7 +53,7 @@ export class PartiesController {
     return this.parties.update(ctx, id, body);
   }
 
-  @RequirePermission('masters.view')
+  @RequirePermission('masters.manage')
   @Get('parties/:id/usage')
   usage(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.parties.usage(ctx, id);

@@ -13,7 +13,7 @@ import type { RequestContext } from '../../common/context';
 
 /** Prototype default prefixes (INV-0412, PB-0209, DC-…). */
 export const SERIES: ReadonlyArray<[docType: string, prefix: string]> = [
-  ['invoice', 'INV-'], ['quotation', 'Q-'], ['challan', 'DC-'], ['credit_note', 'CN-'], ['receipt', 'PI-'],
+  ['invoice', 'INV-'], ['quotation', 'Q-'], ['challan', 'DC-'], ['credit_note', 'CN-'], ['receipt', 'PI-'], ['sale_order', 'SO-'],
   ['purchase_order', 'ORD-'], ['bill', 'PB-'], ['debit_note', 'DN-'], ['payment', 'PO-'], ['expense', 'EXP-'],
   ['stock_adjustment', 'ADJ-'], ['stock_transfer', 'TRF-'], ['bank_entry', 'BT-'], ['commission_payout', 'CP-'],
 ];

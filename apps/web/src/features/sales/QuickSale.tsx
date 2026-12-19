@@ -104,7 +104,7 @@ function QuickSaleWindow({ d, close }: { d: EditorData; close: () => void }) {
       lines: L.map((l) => ({ itemId: l.item!.id, name: l.name, hsn: l.hsn, qty: String(l.qty), unit: l.unit, price: String(l.price), discPct: String(l.disc || 0), gstRate: String(l.gst || 0), basePrice: null, commOverride: null })),
       payments: credit ? [] : [{ mode: pay, amount: String(t.total), ref: '' }], notes: 'Thank you for your business.',
       extra: { challanNo: '', poNo: '', poDate: '', ewb: '', transport: '', vehicle: '', deliveryDate: '', description: '', attachments: [], quoteRefs: [], validTill: '', commByCategory: {} },
-      referrerId: null, fromQuotationIds: [], fromChallanId: null, confirmOverLimit: true,
+      referrerId: null, fromQuotationIds: [], fromChallanId: null, fromOrderId: null, confirmOverLimit: true,
     };
     setBusy(true);
     try {

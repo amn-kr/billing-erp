@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { addDays, parseIso } from '@billing/shared';
 import { api } from '../../lib/api';
+import { useCan } from '../../lib/access';
 import { today } from '../../lib/time';
 import { inPeriod } from '../sales/model';
 
@@ -13,7 +14,8 @@ export interface BookEntry { key: string; date: string; amt: string; kind: strin
 export interface Book { id: string; openingBalance: string; openingDate: string | null; balance: string; entries: BookEntry[] }
 export type BkPer = 'all' | 'oct' | 'sep';
 
-export const useAccounts = () => useQuery({ queryKey: ['bank-accounts'], queryFn: () => api<Account[]>('/banking/accounts') });
+/** Nothing for someone who may not see cash and bank: their payments go to the default account. */
+export const useAccounts = () => { const can = useCan(); return useQuery({ queryKey: ['bank-accounts'], queryFn: () => api<Account[]>('/banking/accounts'), enabled: can('money.view') }); };
 export const useBook = (id: string | null | undefined) => useQuery({ queryKey: ['bank-book', id], queryFn: () => api<Book>(`/banking/accounts/${id}/book`), enabled: !!id });
 /** what changes when money moves */
 export const BK_KEYS = ['bank-accounts', 'bank-book', 'parties', 'receipts', 'payments-made'];

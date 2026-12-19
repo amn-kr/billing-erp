@@ -11,6 +11,7 @@ describe('savedText', () => {
       challan: 'Delivery Challan saved successfully',
       bill: 'Purchase Bill saved successfully',
       order: 'Purchase Order saved successfully',
+      sale_order: 'Sale Order saved successfully',
       payment: 'Payment Out saved successfully',
       debit_note: 'Debit Note saved successfully',
       expense: 'Expense saved successfully',

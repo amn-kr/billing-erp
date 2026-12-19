@@ -90,7 +90,7 @@ Tables by area:
 2. Saving a document is one transaction covering stock, party balance, cash/bank and the journal.
 3. Saved invoices are cancelled, never deleted. Every change goes to the audit log.
 4. All GST and rounding maths lives in `packages/shared`, with unit tests.
-5. Permissions are checked server-side on every endpoint: owner, manager, billing staff, accountant.
+5. Permissions are checked server-side on every endpoint: owner, manager, billing staff, field salesman, accountant, stock keeper. What each role may do is fixed for every shop, in `packages/shared/src/permissions.ts` (owner, Dec 2026).
 6. Sample data exists only in the demo seed, never in app code.
 
 ### Phase 6 steps (each one shown to the owner before the next)

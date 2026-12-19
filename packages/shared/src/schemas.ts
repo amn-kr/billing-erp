@@ -1,7 +1,7 @@
 /** Request shapes shared by the API (validation) and the web app (forms). */
 import { z } from 'zod';
 import { GSTIN_RE, PIN_RE, STATE_CODES } from './india.js';
-import { ROLE_KEYS } from './permissions.js';
+import { canGiveRole, ROLE_KEYS } from './permissions.js';
 
 const email = z.string().trim().toLowerCase().email('That email doesn’t look right.');
 const password = z.string().min(8, 'Use at least 8 characters for the password.').max(200);
@@ -41,9 +41,15 @@ export const createBusinessSchema = z
   });
 export type CreateBusinessInput = z.infer<typeof createBusinessSchema>;
 
+/** A role the owner can give now: the open ones on the invite window. */
+const givenRole = z.enum(ROLE_KEYS)
+  .refine((r): boolean => r !== 'owner', 'A shop has one owner. Choose another role.')
+  .refine((r) => r === ('owner' as string) || canGiveRole(r), 'This role is coming soon. Choose Billing Staff or Field Salesman.');
+
 export const inviteSchema = z.object({
+  name: z.string().trim().max(120).default(''),
   email,
-  role: z.enum(ROLE_KEYS).refine((r) => r !== 'owner', 'A shop has one owner. Choose another role.'),
+  role: givenRole,
 });
 export type InviteInput = z.infer<typeof inviteSchema>;
 
@@ -61,7 +67,7 @@ export type MakeRecoveryCodesInput = z.infer<typeof makeRecoveryCodesSchema>;
 export const recoverSchema = z.object({ email, code: z.string().trim().min(1, 'Enter a recovery code.').max(40), password });
 export type RecoverInput = z.infer<typeof recoverSchema>;
 
-export const changeRoleSchema = z.object({ role: z.enum(ROLE_KEYS) });
+export const changeRoleSchema = z.object({ role: givenRole });
 
 export const switchBusinessSchema = z.object({ businessId: z.string().uuid() });
 

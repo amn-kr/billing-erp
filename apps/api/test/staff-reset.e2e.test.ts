@@ -99,7 +99,7 @@ describe('owner resets a staff password', () => {
     // staff who also owns a shop
     const s = await signUp(app);
     const own = await http().post('/api/businesses').set(auth(s)).send({ ...SHOP, name: 'Singh Traders' }).expect(201);
-    const inv = await http().post('/api/members/invites').set(auth(o)).send({ email: s.email, role: 'manager' }).expect(201);
+    const inv = await http().post('/api/members/invites').set(auth(o)).send({ email: s.email, role: 'billing_staff' }).expect(201);
     await http().post(`/api/invites/${inv.body.id}/accept`).set('Authorization', `Bearer ${own.body.accessToken}`).send({ name: 'Pooja' }).expect(200);
     const m = (await team(o)).members.find((x) => x.email === s.email)!;
     expect(m.inOtherShops).toBe(true);
@@ -110,7 +110,7 @@ describe('owner resets a staff password', () => {
     // staff in two shops: neither owner can reset
     const o2 = await owner(app);
     const both = await member(app, o, 'manager');
-    const inv2 = await http().post('/api/members/invites').set(auth(o2)).send({ email: both.email, role: 'manager' }).expect(201);
+    const inv2 = await http().post('/api/members/invites').set(auth(o2)).send({ email: both.email, role: 'billing_staff' }).expect(201);
     await http().post(`/api/invites/${inv2.body.id}/accept`).set(auth(both)).send({ name: 'Both' }).expect(200);
     await reset(o, both.membershipId).expect(403);
     const m2 = (await team(o2)).members.find((x) => x.email === both.email)!;
@@ -121,7 +121,7 @@ describe('owner resets a staff password', () => {
     const o = await owner(app);
     const o2 = await owner(app);
     const s = await member(app, o, 'manager');
-    const inv = await http().post('/api/members/invites').set(auth(o2)).send({ email: s.email, role: 'manager' }).expect(201);
+    const inv = await http().post('/api/members/invites').set(auth(o2)).send({ email: s.email, role: 'billing_staff' }).expect(201);
     await http().post(`/api/invites/${inv.body.id}/accept`).set(auth(s)).send({ name: 'S' }).expect(200);
     await reset(o, s.membershipId).expect(403);
     const m2 = (await team(o2)).members.find((x) => x.email === s.email)!;

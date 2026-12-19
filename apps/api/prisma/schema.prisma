@@ -91,6 +91,7 @@ model Business {
   purchaseDocuments     PurchaseDocument[]
   purchaseDocumentLines PurchaseDocumentLine[]
   payments              Payment[]
+  receiptRequests       ReceiptRequest[]
   paymentAllocations    PaymentAllocation[]
   bankEntries           BankEntry[]
   cheques               Cheque[]
@@ -120,6 +121,8 @@ model Business {
   priceLists            PriceList[]
   referrers             Referrer[]
   imports               ImportRun[]
+  staff                 Staff[]
+  beats                 Beat[]
 
   @@map("businesses")
 }
@@ -180,6 +183,8 @@ model Membership {
 model Invite {
   id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   businessId String    @map("business_id") @db.Uuid
+  /// as the owner typed it when inviting
+  name       String    @default("")
   email      String
   roleId     String    @map("role_id") @db.Uuid
   expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
@@ -372,18 +377,18 @@ model OwnerAuditLog {
 // ───────────────────────── Setup ─────────────────────────
 
 model BusinessSettings {
-  businessId String   @id @map("business_id") @db.Uuid
-  gstEnabled Boolean  @default(false) @map("gst_enabled")
+  businessId   String    @id @map("business_id") @db.Uuid
+  gstEnabled   Boolean   @default(false) @map("gst_enabled")
   gstFiledTill DateTime? @map("gst_filed_till") @db.Date
   /// Everything else from the prototype's Settings screens, filled in by later phases.
-  data       Json     @default("{}")
+  data         Json      @default("{}")
   /// Settings › Items: kept apart from data, so the settings save (open to managers) can't change it.
-  features   String[] @default([])
+  features     String[]  @default([])
   /// Settings › Items: the labels and date formats the owner typed, and the default unit (packages/shared item-options)
-  itemOptions Json    @default("{}") @map("item_options")
-  createdBy  String   @map("created_by") @db.Uuid
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  itemOptions  Json      @default("{}") @map("item_options")
+  createdBy    String    @map("created_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   business Business @relation(fields: [businessId], references: [id])
 
@@ -594,6 +599,8 @@ model Party {
   salesDocuments    SalesDocument[]
   purchaseDocuments PurchaseDocument[]
   payments          Payment[]
+  receiptRequests   ReceiptRequest[]
+  beatVisits        BeatVisit[]
 
   @@index([businessId, name])
   @@index([businessId, legacyId])
@@ -1128,7 +1135,7 @@ model CashBankAccount {
 model SalesDocument {
   id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   businessId    String    @map("business_id") @db.Uuid
-  /// quotation | challan | invoice | credit_note
+  /// quotation | challan | invoice | credit_note | order (sale order)
   kind          String
   number        String
   date          DateTime  @db.Date
@@ -1303,28 +1310,28 @@ model PurchaseDocument {
 }
 
 model PurchaseDocumentLine {
-  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  businessId String  @map("business_id") @db.Uuid
-  documentId String  @map("document_id") @db.Uuid
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  documentId String   @map("document_id") @db.Uuid
   position   Int
-  itemId     String? @map("item_id") @db.Uuid
+  itemId     String?  @map("item_id") @db.Uuid
   name       String
-  hsn        String  @default("")
-  qty        Decimal @db.Decimal(14, 3)
-  unit       String  @default("")
+  hsn        String   @default("")
+  qty        Decimal  @db.Decimal(14, 3)
+  unit       String   @default("")
   /// Settings › Items › MRP and Pack: this line is in packs of this size (none = the item's own unit)
   packSize   Decimal? @map("pack_size") @db.Decimal(14, 3)
-  rate       Decimal @db.Decimal(14, 2)
-  discPct    Decimal @default(0) @map("disc_pct") @db.Decimal(9, 6)
-  gstRate    Decimal @default(0) @map("gst_rate") @db.Decimal(5, 2)
-  taxClass   String? @map("tax_class")
-  taxable    Decimal @default(0) @db.Decimal(14, 2)
-  tax        Decimal @default(0) @db.Decimal(14, 2)
-  amount     Decimal @default(0) @db.Decimal(14, 2)
+  rate       Decimal  @db.Decimal(14, 2)
+  discPct    Decimal  @default(0) @map("disc_pct") @db.Decimal(9, 6)
+  gstRate    Decimal  @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  taxClass   String?  @map("tax_class")
+  taxable    Decimal  @default(0) @db.Decimal(14, 2)
+  tax        Decimal  @default(0) @db.Decimal(14, 2)
+  amount     Decimal  @default(0) @db.Decimal(14, 2)
   /// debit note line: the bill it returns against
-  againstId  String? @map("against_id") @db.Uuid
+  againstId  String?  @map("against_id") @db.Uuid
   /// Settings › Items › Batch No.
-  batchId    String? @map("batch_id") @db.Uuid
+  batchId    String?  @map("batch_id") @db.Uuid
 
   business Business         @relation(fields: [businessId], references: [id])
   document PurchaseDocument @relation(fields: [documentId], references: [id])
@@ -1369,10 +1376,47 @@ model Payment {
   business    Business            @relation(fields: [businessId], references: [id])
   party       Party?              @relation(fields: [partyId], references: [id])
   allocations PaymentAllocation[]
+  request     ReceiptRequest?
 
   @@unique([businessId, direction, number])
   @@index([businessId, partyId])
   @@map("payments")
+}
+
+/// A payment a salesman took, waiting for the owner or a manager. Approved: written to payments under the same number.
+model ReceiptRequest {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId  String    @map("business_id") @db.Uuid
+  number      String
+  date        DateTime  @db.Date
+  partyId     String    @map("party_id") @db.Uuid
+  amount      Decimal   @db.Decimal(14, 2)
+  mode        String
+  accountId   String?   @map("account_id") @db.Uuid
+  reference   String    @default("")
+  notes       String    @default("")
+  /// what it should settle once approved: [{to, amount}]
+  allocations Json      @default("[]")
+  /// pending | approved | rejected
+  status      String    @default("pending")
+  /// the owner allowed one edit; used up by the edit
+  editAllowed Boolean   @default(false) @map("edit_allowed")
+  paymentId   String?   @unique @map("payment_id") @db.Uuid
+  decidedBy   String?   @map("decided_by") @db.Uuid
+  decidedAt   DateTime? @map("decided_at") @db.Timestamptz(6)
+  decideNote  String    @default("") @map("decide_note")
+  createdBy   String    @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  business Business @relation(fields: [businessId], references: [id])
+  party    Party    @relation(fields: [partyId], references: [id])
+  payment  Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@unique([businessId, number])
+  @@index([businessId, status])
+  @@index([businessId, partyId])
+  @@map("receipt_requests")
 }
 
 /// Which invoice / bill (or credit / debit note) a payment or note settles, and how much.
@@ -1492,33 +1536,34 @@ model ExpenseCategory {
 }
 
 model Expense {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  businessId  String    @map("business_id") @db.Uuid
-  number      String
-  date        DateTime  @db.Date
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId    String    @map("business_id") @db.Uuid
+  number        String
+  date          DateTime  @db.Date
   /// who was paid (optional party)
-  partyId     String?   @map("party_id") @db.Uuid
-  payee       String    @default("")
-  supplierGstin String  @default("") @map("supplier_gstin")
-  interState  Boolean   @default(false) @map("inter_state")
-  reverseCharge Boolean @default(false) @map("reverse_charge")
-  mode        String    @default("Cash")
-  accountId   String?   @map("account_id") @db.Uuid
-  reference   String    @default("")
-  taxable     Decimal   @default(0) @db.Decimal(14, 2)
-  tax         Decimal   @default(0) @db.Decimal(14, 2)
-  tds         Decimal   @default(0) @db.Decimal(14, 2)
-  total       Decimal   @default(0) @db.Decimal(14, 2)
-  notes       String    @default("")
-  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(6)
-  cancelledBy String?   @map("cancelled_by") @db.Uuid
-  legacyId    String?   @map("legacy_id")
-  createdBy   String    @map("created_by") @db.Uuid
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  partyId       String?   @map("party_id") @db.Uuid
+  payee         String    @default("")
+  supplierGstin String    @default("") @map("supplier_gstin")
+  interState    Boolean   @default(false) @map("inter_state")
+  reverseCharge Boolean   @default(false) @map("reverse_charge")
+  mode          String    @default("Cash")
+  accountId     String?   @map("account_id") @db.Uuid
+  reference     String    @default("")
+  taxable       Decimal   @default(0) @db.Decimal(14, 2)
+  tax           Decimal   @default(0) @db.Decimal(14, 2)
+  tds           Decimal   @default(0) @db.Decimal(14, 2)
+  total         Decimal   @default(0) @db.Decimal(14, 2)
+  notes         String    @default("")
+  cancelledAt   DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy   String?   @map("cancelled_by") @db.Uuid
+  legacyId      String?   @map("legacy_id")
+  createdBy     String    @map("created_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  business Business      @relation(fields: [businessId], references: [id])
-  lines    ExpenseLine[]
+  business     Business      @relation(fields: [businessId], references: [id])
+  lines        ExpenseLine[]
+  staffPayment StaffPayment?
 
   @@unique([businessId, number])
   @@map("expenses")
@@ -1693,4 +1738,144 @@ model BackupFile {
 
   @@index([destinationId, kind, toSeq])
   @@map("backup_files")
+}
+
+// ───────────────────────── Team setup: staff, attendance, payroll, beats ─────────────────────────
+
+/// One person who works in the shop. Someone with a login has userId; a helper or driver has none.
+model Staff {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId String    @map("business_id") @db.Uuid
+  userId     String?   @map("user_id") @db.Uuid
+  name       String
+  phone      String    @default("")
+  /// what they do, for people without a login: Helper, Driver …
+  job        String    @default("")
+  /// per month
+  salary     Decimal   @default(0) @db.Decimal(14, 2)
+  /// sales to make in a month
+  target     Decimal   @default(0) @db.Decimal(14, 2)
+  joinedOn   DateTime  @map("joined_on") @db.Date
+  leftOn     DateTime? @map("left_on") @db.Date
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  business Business       @relation(fields: [businessId], references: [id])
+  days     Attendance[]
+  payments StaffPayment[]
+  visits   BeatVisit[]
+
+  @@unique([businessId, userId])
+  @@map("staff")
+}
+
+model Attendance {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId String    @map("business_id") @db.Uuid
+  staffId    String    @map("staff_id") @db.Uuid
+  date       DateTime  @db.Date
+  /// present | half | absent | leave; null = not marked
+  mark       String?
+  startedAt  DateTime? @map("started_at") @db.Timestamptz(6)
+  endedAt    DateTime? @map("ended_at") @db.Timestamptz(6)
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Restrict)
+
+  @@unique([staffId, date])
+  @@index([businessId, date])
+  @@map("attendance")
+}
+
+/// Money given to staff. Each one is also an expense; cancelled with it.
+model StaffPayment {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId  String    @map("business_id") @db.Uuid
+  staffId     String    @map("staff_id") @db.Uuid
+  /// advance | salary
+  kind        String
+  /// the salary's month, e.g. 2026-12
+  month       String    @default("")
+  date        DateTime  @db.Date
+  mode        String
+  earned      Decimal   @default(0) @db.Decimal(14, 2)
+  bonus       Decimal   @default(0) @db.Decimal(14, 2)
+  advanceCut  Decimal   @default(0) @map("advance_cut") @db.Decimal(14, 2)
+  /// what was handed over
+  amount      Decimal   @db.Decimal(14, 2)
+  note        String    @default("")
+  /// none when the whole salary went against an advance
+  expenseId   String?   @unique @map("expense_id") @db.Uuid
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  createdBy   String    @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  staff   Staff    @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  expense Expense? @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+
+  @@index([businessId, staffId])
+  @@map("staff_payments")
+}
+
+model Beat {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId String    @map("business_id") @db.Uuid
+  name       String
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(6)
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  business Business      @relation(fields: [businessId], references: [id])
+  plans    BeatPlanRow[]
+
+  @@index([businessId])
+  @@map("beats")
+}
+
+/// Who went where, on which days, from when to when: a change starts a new row, so past figures stay as they were.
+model BeatPlanRow {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId String    @map("business_id") @db.Uuid
+  beatId     String    @map("beat_id") @db.Uuid
+  staffId    String?   @map("staff_id") @db.Uuid
+  fromDate   DateTime  @map("from_date") @db.Date
+  toDate     DateTime? @map("to_date") @db.Date
+  /// [0–6], 0 = Sunday
+  days       Json
+  /// customers in the order they are visited
+  partyIds   Json      @map("party_ids")
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  beat Beat @relation(fields: [beatId], references: [id], onDelete: Restrict)
+
+  @@index([businessId, beatId])
+  @@map("beat_plans")
+}
+
+/// A visit that brought no order. Orders and payments count as visits by themselves.
+model BeatVisit {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  staffId    String   @map("staff_id") @db.Uuid
+  partyId    String   @map("party_id") @db.Uuid
+  date       DateTime @db.Date
+  reason     String
+  note       String   @default("")
+  createdBy  String   @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  party Party @relation(fields: [partyId], references: [id], onDelete: Restrict)
+
+  @@unique([staffId, partyId, date])
+  @@index([businessId, date])
+  @@map("beat_visits")
 }

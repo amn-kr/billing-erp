@@ -1,4 +1,5 @@
 /** Quotation page windows: Saved quotations (#qlm), Convert to sale invoice (#qcm), Add range / row / item (#qam). */
+import { useCan } from '../../lib/access';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { qSerName, type QuoteRow, type QuoteSeries } from '@billing/shared';
 import { RawIcon } from '../../components/Icon';
@@ -24,6 +25,7 @@ function SureBtn({ label, ask, title, onSure, ...rest }: { label: string; ask: s
 
 export function SavedList({ open, rows, onClose, onOpen, onConvert, onCancel, onHistory }: { open: boolean; rows: SaleRow[]; onClose: () => void; onOpen: (r: SaleRow) => void; onConvert: (r: SaleRow) => void; onCancel: (r: SaleRow) => void; onHistory: (r: SaleRow) => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const can = useCan();
   const [menu, setMenu] = useState<RowMenuAt<SaleRow> | null>(null);
   useOpenFocus(open, ref);
   useEscape(open && !menu, onClose);
@@ -44,7 +46,7 @@ export function SavedList({ open, rows, onClose, onOpen, onConvert, onCancel, on
                 <td>{q.status === 'converted' ? <><span className="st g">Converted</span><small className="mu" style={{ display: 'block' }}>{q.invoiceNo} · {q.qtype === 'items' ? 'Item-wise' : q.invoiceBrand}</small></> : <span className="st b">Open</span>}</td>
                 <td className="n" style={{ whiteSpace: 'nowrap' }}><button className="btn sm" data-qopen={q.number} onClick={() => onOpen(q)}>Open</button> {q.status === 'converted' ? null : <><button className="btn p sm" data-qconv={q.number} onClick={() => onConvert(q)}>Convert</button> </>}
                   {/* quotations are cancelled, never deleted: it leaves this list and is kept in the books */}
-                  <SureBtn label="×" ask="Cancel?" title="Cancel quotation" data-qdl={q.number} aria-label={`Cancel ${q.number}`} onSure={() => onCancel(q)} /> <RowMenuButton no={q.number} label={`Actions for ${q.number}`} onOpen={(b) => setMenu({ row: q, ...atButton(b), tr: b.closest('tr') })} /></td></tr>
+                  {can('sales.cancel') ? <><SureBtn label="×" ask="Cancel?" title="Cancel quotation" data-qdl={q.number} aria-label={`Cancel ${q.number}`} onSure={() => onCancel(q)} /> </> : null}<RowMenuButton no={q.number} label={`Actions for ${q.number}`} onOpen={(b) => setMenu({ row: q, ...atButton(b), tr: b.closest('tr') })} /></td></tr>
             );
           }) : <tr><td colSpan={7}><div className="ptempty">No saved quotations yet. Enter quantities and press Save.</div></td></tr>}</tbody></table></div>
       </div>

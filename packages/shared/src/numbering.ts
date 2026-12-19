@@ -7,6 +7,7 @@
 export const PREFIX_TYPES: ReadonlyArray<readonly [docType: string, label: string, prefix: string]> = [
   ['invoice', 'Sale', 'INV-'],
   ['quotation', 'Estimate', 'Q-'],
+  ['sale_order', 'Sale order', 'SO-'],
   ['challan', 'Delivery challan', 'DC-'],
   ['credit_note', 'Credit note', 'CN-'],
   ['receipt', 'Payment in', 'PI-'],

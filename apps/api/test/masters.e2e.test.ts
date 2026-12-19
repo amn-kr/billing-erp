@@ -48,12 +48,13 @@ describe('parties', () => {
     expect(groups.body.find((g: { name: string }) => g.name === 'Contractors').parties).toBe(0);
   });
 
-  it('billing staff can look but not change; another shop sees nothing', async () => {
+  it('billing staff can look and add a customer but not change one; another shop sees nothing', async () => {
     const o = await owner(app);
     const p = await http().post('/api/parties').set(auth(o)).send({ name: 'Raju Electrician' }).expect(201);
     const staff = await member(app, o, 'billing_staff');
     await http().get('/api/parties').set(auth(staff)).expect(200);
-    await http().post('/api/parties').set(auth(staff)).send({ name: 'New' }).expect(403);
+    await http().post('/api/parties').set(auth(staff)).send({ name: 'New' }).expect(201);
+    await http().post('/api/parties').set(auth(staff)).send({ name: 'New supplier', kind: 'supplier' }).expect(403);
     await http().patch(`/api/parties/${p.body.id}`).set(auth(staff)).send({ name: 'Y' }).expect(403);
     const other = await owner(app);
     expect((await http().get('/api/parties').set(auth(other)).expect(200)).body).toEqual([]);

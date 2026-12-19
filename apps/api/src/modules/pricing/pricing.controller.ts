@@ -85,7 +85,7 @@ export class PricingController {
     return this.pricing.checkPin(ctx, body.pin);
   }
 
-  @RequirePermission('masters.view')
+  @RequirePermission('purchases.view')
   @Get('prices/history')
   history(@Ctx() ctx: RequestContext, @Query('itemId') itemId?: string) {
     return this.pricing.history(ctx, itemId);

@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { STATES, amountInWords, isBankMode, type SaleInput } from '@billing/shared';
 import { api, ApiError } from '../../../lib/api';
+import { useCan } from '../../../lib/access';
 import { inr, inr2f } from '../../../lib/format';
 import { today } from '../../../lib/time';
 import { Icon, RawIcon } from '../../../components/Icon';
@@ -52,7 +53,7 @@ const nextNo = (doc: SI['doc'], date: string) => ({
   queryFn: () => api<{ number: string }>(`/sales/next-number?kind=${doc === 'quote' ? 'quotation' : 'invoice'}&date=${date}`),
 });
 /** An untouched new bill (nothing entered): reused instead of opening another. */
-const blank = (x: SI) => !hasContent(x) && !x.editOf && x.autoNo && !x.fromChallanId;
+const blank = (x: SI) => !hasContent(x) && !x.editOf && x.autoNo && !x.fromChallanId && !x.fromOrderId;
 /**
  * The visit (one click / address change) whose bill was already opened. It lives outside the screen, so
  * the editor drawn again for the same visit doesn't open another bill; leaving the editor forgets it.
@@ -100,18 +101,20 @@ export function SaleEditor() {
       if (same) return activate(same.id);
       const pp = params.get('party') ? d.PT.find((x) => x.id === params.get('party')) : undefined;
       const pi = params.get('item') ? d.IT.find((x) => x.id === params.get('item')) : undefined;
-      const src = edit ?? params.get('copy') ?? params.get('challan');
+      const src = edit ?? params.get('copy') ?? params.get('challan') ?? params.get('order');
       if (!pp && !pi && !src) return newTab(doc);
       const s = await fresh(doc);
       // from a party or an item (prototype openInvoice({party}) / ({item}))
       if (pp) { s.party = pp; s.pos = partyState(d.ctx, pp); s.due = addDaysIso(s.date, pp.days || 0); }
       if (pi) s.lines = [lineFor(d.ctx, s, pi)];
       if (src) {
-        const v = await qc.fetchQuery({ queryKey: ['sale', src], queryFn: () => api<SaleDoc>(`/sales/${src}`) });
-        const how = edit ? 'edit' : params.get('copy') ? 'copy' : 'challan';
+        const order = params.get('order') === src;
+        const v = await qc.fetchQuery({ queryKey: ['sale', src], queryFn: () => api<SaleDoc>(order ? `/sale-orders/${src}` : `/sales/${src}`), ...(order ? { staleTime: 0 } : {}) });
+        const how = edit ? 'edit' : params.get('copy') ? 'copy' : order ? 'order' : 'challan';
         fillFrom(d, s, v, how);
         const n = s.lines.filter((l) => l.item).length;
         if (how === 'copy') useShell.getState().showToast(`Copied ${n} item${n > 1 ? 's' : ''} from ${v.number} into a new invoice`);
+        if (how === 'order') useShell.getState().showToast(`${n} item${n === 1 ? '' : 's'} from ${v.number}. Check and save the invoice.`);
         if (how === 'challan') useShell.getState().showToast(`${n} items from ${v.number}. Check prices and save the invoice.`);
       }
       open(s);
@@ -180,7 +183,7 @@ function Tabs({ ops }: { ops: TabOps }) {
 }
 
 /** Fills a new sale from a saved document (prototype slEdit / slDup / dcConvert). */
-function fillFrom(d: EditorData, s: SI, v: SaleDoc, how: 'edit' | 'copy' | 'challan') {
+function fillFrom(d: EditorData, s: SI, v: SaleDoc, how: 'edit' | 'copy' | 'challan' | 'order') {
   const party = v.party ? d.PT.find((p) => p.id === v.party!.id) ?? null : null;
   if (party) { s.party = party; s.pos = partyState(d.ctx, party); }
   else if (v.mode === 'cash' || how !== 'challan') { s.mode = 'cash'; s.cashName = v.cashName; s.cashPhone = v.cashPhone; }
@@ -212,6 +215,7 @@ function fillFrom(d: EditorData, s: SI, v: SaleDoc, how: 'edit' | 'copy' | 'chal
   if (how === 'challan') { s.transport = x.transport ?? ''; s.vehicle = x.vehicle ?? ''; s.challan = v.number; s.fromChallanId = v.id; return; }
   s.notes = v.notes || s.notes;
   if (how === 'copy') return;
+  if (how === 'order') { s.incl = v.pricesInclTax; s.fromOrderId = v.id; if (s.party) s.due = addDaysIso(s.date, s.party.days || 0); return; }
   s.no = v.number; s.autoNo = false; s.date = v.date; s.due = v.dueDate ?? v.date; s.dueTouched = true; s.incl = v.pricesInclTax; s.pos = v.placeOfSupply || s.pos; s.billName = v.billName; s.roundOff = v.roundOff;
   s.pays = v.payment ? v.payment.splits.map((p) => ({ mode: p.mode, amt: Number(p.amount), ref: p.ref, acct: p.accountId ?? '' })) : [{ mode: 'UPI', amt: 0, ref: '' }];
   s.recvTouched = true;
@@ -227,6 +231,7 @@ function fillFrom(d: EditorData, s: SI, v: SaleDoc, how: 'edit' | 'copy' | 'chal
 }
 
 function Editor({ d, ops }: { d: EditorData; ops: TabOps }) {
+  const can = useCan();
   const bp = useBankPick();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -343,7 +348,7 @@ function Editor({ d, ops }: { d: EditorData; ops: TabOps }) {
       payments: quote ? [] : s.pays.filter((p) => Number(p.amt) > 0).map((p) => ({ mode: p.mode as SaleInput['payments'][number]['mode'], amount: String(p.amt), ref: p.ref, accountId: bankFor(bp, p.mode, p.acct) })),
       notes: s.notes,
       extra: { challanNo: s.challan, poNo: s.poNo, poDate: s.poDate, ewb: s.ewb, transport: s.transport, vehicle: s.vehicle, deliveryDate: s.delivDate, deliveryTerms: s.dterms, ...(s.ship.name || s.ship.address || s.ship.gstin ? { shipTo: { ...s.ship } } : {}), description: s.desc, attachments: s.attach, quoteRefs: s.qrefs.map((q) => ({ no: q.no, date: q.date, cust: q.cust, brand: q.brand })), validTill: quote ? s.valid : '', commByCategory: s.crOv ?? {} },
-      referrerId: s.ref || null, fromQuotationIds: s.qrefs.flatMap((q) => (q.id ? [q.id] : [])), fromChallanId: s.fromChallanId, confirmOverLimit: s.warnOk, ...(sellExpired ? { confirmExpired: true } : {}), ...(overMrp ? { confirmAboveMrp: true } : {}),
+      referrerId: s.ref || null, fromQuotationIds: s.qrefs.flatMap((q) => (q.id ? [q.id] : [])), fromChallanId: s.fromChallanId, fromOrderId: s.fromOrderId, confirmOverLimit: s.warnOk, ...(sellExpired ? { confirmExpired: true } : {}), ...(overMrp ? { confirmAboveMrp: true } : {}),
     };
     setBusy(true);
     try {
@@ -352,7 +357,7 @@ function Editor({ d, ops }: { d: EditorData; ops: TabOps }) {
       const res = s.editId ? await withPasscode(qc, editAsk(s.no), call) : { value: await call() };
       if (!res) return;
       const r = res.value;
-      await Promise.all(['sales', 'parties', 'items', 'receipts', 'sale', 'next-number', 'dues'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+      await Promise.all(['sales', 'parties', 'items', 'receipts', 'sale', 'next-number', 'dues', 'sale-orders', 'sale-order'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       toastSaved(quote ? 'quotation' : 'invoice');
       await ops.saved(tabId, r, again ? 'again' : print ? 'print' : 'save');
     } catch (e) {
@@ -514,7 +519,7 @@ function Editor({ d, ops }: { d: EditorData; ops: TabOps }) {
         <div className="dgpf"><button type="button" className="btn p sm" id="siChgDone" onClick={() => { up((x) => { x.chgOk = true; }); setPop(null); const pd = pending.current; pending.current = null; if (pd) void save(pd.again, pd.print); else document.getElementById('siChgBtn')?.focus(); }}>{pending.current ? (pending.current.print ? 'Checked — save & print' : 'Checked — save') : 'Checked'}</button></div></div>
 
       <div className="sift"><div className="dgtools" id="siTools" role="toolbar" aria-label="Invoice extras">
-        {TOOLS.map(([k, ic, lbl]) => {
+        {TOOLS.filter(([k]) => k !== 'pl' || can('purchases.view')).map(([k, ic, lbl]) => {
           const v = st[k as keyof typeof st];
           const n = typeof v === 'number' ? v : 0;
           if (k === 'at' && !n) return <label className="dgtb" title="Attach photo or document" aria-label="Attach photo or document" key={k}><RawIcon d={ic} /><input type="file" hidden data-dgfile="si" accept={DGACC} multiple onChange={(e) => { const f = e.target.files; if (f?.length) { const names = [...f].map((x) => x.name); addFiles(names); toast(`${names.length} file${names.length > 1 ? 's' : ''} attached`); e.target.value = ''; } }} /></label>;

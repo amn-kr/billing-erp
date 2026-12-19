@@ -6,7 +6,8 @@ import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type React
 import { createPortal } from 'react-dom';
 import { Icon } from '../../components/Icon';
 import { P } from '../../components/icon-paths';
-import { NAV, NAV_FOOT, type NavEntry, type NavLink } from './nav';
+import { navFootFor, navFor, type NavEntry, type NavLink } from './nav';
+import { useCan } from '../../lib/access';
 import { readLocal, useShell, write } from './store';
 import { APP_LETTER, APP_NAME, APP_VERSION } from '../../lib/brand';
 
@@ -52,6 +53,7 @@ export function Sidebar({ active, rsec, lowStock, acct, onView, onSoon, shop, fo
   const hideT = useRef<number>(0);
   const navRef = useRef<HTMLElement>(null);
   const flyRef = useRef<HTMLDivElement>(null);
+  const can = useCan();
   const isMini = () => mini && window.innerWidth > 980;
 
   const toggleGroup = (label: string) => {
@@ -69,7 +71,16 @@ export function Sidebar({ active, rsec, lowStock, acct, onView, onSoon, shop, fo
     else if (r.bottom > n.bottom) nav.scrollTop += Math.min(r.bottom - n.bottom, r.top - n.top);
   };
   useEffect(() => keepInSight(navRef.current?.querySelector<HTMLElement>('.grp.open')), [open]);
-  useEffect(() => keepInSight(navRef.current?.querySelector<HTMLElement>('.ni.on')), [active, rsec]);
+  // the menu grows once the person's role is known, and gets shorter when the backup box appears under it
+  useEffect(() => {
+    const nav = navRef.current;
+    const show = () => keepInSight(nav?.querySelector<HTMLElement>('.ni.on'));
+    show();
+    if (!nav) return;
+    const ro = new ResizeObserver(show);
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, [active, rsec, can('team.view')]);
 
   /* ── mini-mode flyout (prototype FLY) ── */
   const showFly = (src: HTMLElement, e: NavEntry, pinned = false) => {
@@ -172,7 +183,7 @@ export function Sidebar({ active, rsec, lowStock, acct, onView, onSoon, shop, fo
       />
       {shop}
       <nav id="nav" ref={navRef} onMouseLeave={() => hideFly()}>
-        {NAV.map((row) => {
+        {navFor(can).map((row) => {
           if ('heading' in row) return <div className="nl" key={row.heading}>{row.heading}</div>;
           const e = row;
           if (e.kids) {
@@ -211,7 +222,7 @@ export function Sidebar({ active, rsec, lowStock, acct, onView, onSoon, shop, fo
         })}
       </nav>
       <div className="sfoot" onMouseLeave={() => hideFly()}>
-        {NAV_FOOT.map(single)}
+        {navFootFor(can).map(single)}
         {foot}
       </div>
       {createPortal(

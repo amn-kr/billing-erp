@@ -3,6 +3,7 @@
  * renderPartyDetail / renderTx. Sales, payments and statements arrive in
  * Phase 3; until then a party's only transaction is its opening balance.
  */
+import { useCan } from '../../lib/access';
 import { useMemo, useState, type MouseEvent as RMouseEvent } from 'react';
 import { go } from '../../lib/go';
 import { useQuery } from '@tanstack/react-query';
@@ -86,6 +87,9 @@ function partyTx(rows: PartyTxRow[], cur: (s: string) => string): Tx[] {
 }
 
 export function PartiesPage() {
+  const can = useCan();
+  // suppliers are part of the purchases side; a customer can be added without the rest of the masters
+  const sup = can('purchases.view'), manage = can('masters.manage'), add = can('masters.manage', 'customers.create');
   useFitTables();
   const cur = useCur();
   const me = useMe().data;
@@ -138,9 +142,9 @@ export function PartiesPage() {
     <section id="vParties" onClick={close}>
       <div className="pthd">
         <div className="rel">
-          <button className="ptkind" id="ptKindBtn" aria-haspopup="true" onClick={toggle('kind')}><span id="ptKind">{kind === 'all' ? 'All parties' : kind === 'c' ? 'Customers' : 'Suppliers'}</span><RawIcon d={CHEV} /></button>
+          <button className="ptkind" id="ptKindBtn" aria-haspopup="true" onClick={toggle('kind')}><span id="ptKind">{!sup ? 'Customers' : kind === 'all' ? 'All parties' : kind === 'c' ? 'Customers' : 'Suppliers'}</span><RawIcon d={CHEV} /></button>
           <div className="pop" id="ptKindPop" hidden={pop !== 'kind'} style={{ left: 0, right: 'auto' }}>
-            {(['all', 'c', 's'] as const).map((k) => (
+            {(sup ? (['all', 'c', 's'] as const) : (['c'] as const)).map((k) => (
               <button key={k} data-kind={k} onClick={() => { setKind(k); close(); }}>{k === 'all' ? 'All parties' : k === 'c' ? 'Customers' : 'Suppliers'}</button>
             ))}
           </div>
@@ -149,13 +153,13 @@ export function PartiesPage() {
           {all.length > 0 && (
             <>
               <span><i style={{ background: 'var(--green)' }}></i>To receive <b className="pos">{cur(inr(rec))}</b></span>
-              <span><i style={{ background: 'var(--red)' }}></i>To pay <b className="neg">{cur(inr(pay))}</b></span>
+              {sup && <span><i style={{ background: 'var(--red)' }}></i>To pay <b className="neg">{cur(inr(pay))}</b></span>}
             </>
           )}
         </div>
         <div className="sp"></div>
-        <button className="btn p" data-soon="New party" onClick={() => setAdding(true)}><Icon name="plus" />Add party</button>
-        <div className="rel">
+        {add && <button className="btn p" data-soon="New party" onClick={() => setAdding(true)}><Icon name="plus" />Add party</button>}
+        <div className="rel" hidden={!manage}>
           <button className="ib" id="ptMoreBtn" aria-label="More options" onClick={toggle('more')}><RawIcon d={DOTS} /></button>
           <div className="pop" id="ptMorePop" hidden={pop !== 'more'}>
             <button id="ptImportMenu" onClick={() => go('/parties/import')}>Import Parties</button>
@@ -184,7 +188,7 @@ export function PartiesPage() {
           </div>
           <div className="ptlist" id="ptList">
             {!all.length ? (
-              <div className="ptempty">No parties yet.<br /><button className="lnk" data-soon="New party" onClick={() => setAdding(true)}>+ Add your first party</button></div>
+              <div className="ptempty">No parties yet.{add && <><br /><button className="lnk" data-soon="New party" onClick={() => setAdding(true)}>+ Add your first party</button></>}</div>
             ) : L.length ? (
               L.map((x) => {
                 const b = money(x.balance);
@@ -196,14 +200,14 @@ export function PartiesPage() {
                 );
               })
             ) : (
-              <div className="ptempty">No parties match.<br /><button className="lnk" data-soon="New party" onClick={() => setAdding(true)}>+ Add party</button></div>
+              <div className="ptempty">No parties match.{add && <><br /><button className="lnk" data-soon="New party" onClick={() => setAdding(true)}>+ Add party</button></>}</div>
             )}
-            <InactiveList<Party> what="party" keep={(x) => kind === 'all' || (kind === 'c' ? x.kind === 'customer' : x.kind === 'supplier')} />
+            {manage && <InactiveList<Party> what="party" keep={(x) => kind === 'all' || (kind === 'c' ? x.kind === 'customer' : x.kind === 'supplier')} />}
           </div>
         </div>
         <div className="ptr2" id="ptRight">
           <div className="card" id="ptHead">
-            {!all.length ? (
+            {!all.length ? add && (
               <div className="ptempty pue" style={{ padding: ui.sp('28px 16px') }}><b>Add your first party</b><span>Customers you sell to and suppliers you buy from. Old balances can be entered as opening balance.</span><button className="btn p sm" data-soon="New party" onClick={() => setAdding(true)}>Add party</button></div>
             ) : p ? (
               <PartyHead p={p} shop={me?.business?.name ?? ''} onCopied={showToast} onEdit={() => setEditing(p)} />
@@ -239,13 +243,14 @@ export function PartiesPage() {
 }
 
 function PartyHead({ p, shop, onCopied, onEdit }: { p: Party; shop: string; onCopied: (t: string) => void; onEdit: () => void }) {
+  const can = useCan();
   const b = money(p.balance);
   const msg = `Dear ${p.name}, your balance with ${shop} is ${inr(b.abs())}. Please pay at the earliest. Thank you.`;
   const city = p.billing?.city ?? '';
   return (
     <div className="pth">
       <div style={{ minWidth: 0 }}>
-        <div className="ptt"><h2>{p.name}</h2><button className="ixs" id="ptEdit" aria-label="Edit party" title="Edit party" onClick={onEdit}><Icon name="edit" /></button></div>
+        <div className="ptt"><h2>{p.name}</h2>{can('masters.manage') && <button className="ixs" id="ptEdit" aria-label="Edit party" title="Edit party" onClick={onEdit}><Icon name="edit" /></button>}</div>
         <div className="ptmeta">
           {p.phone && <span><Icon name="phone" />+91 {p.phone.slice(0, 5)} {p.phone.slice(5)}</span>}
           {p.gstin && <span className="mono needs-gst">GSTIN {p.gstin}</span>}
@@ -262,12 +267,13 @@ function PartyHead({ p, shop, onCopied, onEdit }: { p: Party; shop: string; onCo
             <button className="ixs" id="ptCopy" title="Copy reminder message" aria-label="Copy reminder message" onClick={() => { navigator.clipboard ? navigator.clipboard.writeText(msg).then(() => onCopied('Reminder message copied'), () => onCopied('Copy blocked by the browser')) : onCopied('Copy blocked by the browser'); }}><Icon name="doc" /></button>
           </>
         )}
-        {b.gt(0) && <button className="btn sm" data-recv="all" onClick={() => soon('Receive payment')}><Icon name="dn" />Receive payment</button>}
+        {b.gt(0) && can('receipts.create', 'receipts.request') && <button className="btn sm" data-recv="all" onClick={() => (can('receipts.create') ? soon('Receive payment') : go(`/payments-received?party=${p.id}`))}><Icon name="dn" />Receive payment</button>}
         {/* the prototype adds Statement just before "New invoice", so suppliers don't get it */}
         {p.kind === 'customer' && (
           <>
-            <button className="btn" id="ptStmtBtn" type="button" style={{ marginRight: ui.sp(8) }} onClick={() => { statementOf(p.id); go('/reports?r=pstmt'); }}><Icon name="doc" />Statement</button>
-            <button className="btn p sm" data-sellparty={p.id} onClick={() => go(`/sales/new?party=${p.id}`)}><Icon name="plus" />New invoice</button>
+            {can('reports.view', 'statement.view') && <button className="btn" id="ptStmtBtn" type="button" style={{ marginRight: ui.sp(8) }} onClick={() => { statementOf(p.id); go('/reports?r=pstmt'); }}><Icon name="doc" />Statement</button>}
+            {can('sales.create') ? <button className="btn p sm" data-sellparty={p.id} onClick={() => go(`/sales/new?party=${p.id}`)}><Icon name="plus" />New invoice</button>
+              : can('orders.create') ? <button className="btn p sm" id="ptOrder" onClick={() => go(`/sale-orders?new=1&party=${p.id}`)}><Icon name="plus" />New sale order</button> : null}
           </>
         )}
       </div>

@@ -13,19 +13,19 @@ const godownUpdate = godownSchema.partial().extend({ isDefault: z.boolean().opti
 export class StockController {
   constructor(private readonly stock: StockService) {}
 
-  @RequirePermission('masters.view')
+  @RequirePermission('purchases.view')
   @Get('godowns')
   godowns(@Ctx() ctx: RequestContext) {
     return this.stock.godowns(ctx);
   }
 
-  @RequirePermission('masters.view')
+  @RequirePermission('purchases.view')
   @Get('godowns/:id/items')
   godownItems(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.stock.godownItems(ctx, id);
   }
 
-  @RequirePermission('masters.view')
+  @RequirePermission('purchases.view')
   @Get('stock-transfers')
   transfers(@Ctx() ctx: RequestContext) {
     return this.stock.transfers(ctx);
@@ -50,7 +50,7 @@ export class StockController {
     return this.stock.archiveGodown(ctx, id);
   }
 
-  @RequirePermission('masters.view')
+  @RequirePermission('purchases.view')
   @Get('stock-adjustments')
   adjustments(@Ctx() ctx: RequestContext) {
     return this.stock.adjustments(ctx);

@@ -192,22 +192,25 @@ export class ExpensesService {
     const out = new Map<string, string>();
     const chqs = await tx.cheque.findMany({ where: { expenseId: { in: ids }, status: { in: ['cleared', 'bounced'] } }, orderBy: { createdAt: 'asc' } });
     for (const c of chqs) out.set(c.expenseId!, `Cheque ${c.chequeNo} on this expense is already ${c.status}. Undo it on the Cheques page first.`);
+    for (const p of await tx.staffPayment.findMany({ where: { expenseId: { in: ids }, cancelledAt: null } })) if (!out.has(p.expenseId!)) out.set(p.expenseId!, `This is ${p.kind === 'salary' ? 'a salary' : 'an advance to staff'}. Change it in Team setup › Payroll.`);
     for (const [id, bank] of await reconciledMap(tx, 'expense', ids)) if (!out.has(id)) out.set(id, reconciledMessage(bank));
     return out;
   }
 
   cancel(ctx: RequestContext, id: string) {
-    return this.db.scoped(this.scope(ctx), async (tx) => {
-      const x = await tx.expense.findFirst({ where: { id } });
-      if (!x) throw new NotFoundException({ message: 'That expense was not found.' });
-      if (x.cancelledAt) throw new BadRequestException({ message: 'Already cancelled' });
-      if (money(x.tax.toString()).gt(0)) await refuseIfFiled(tx, x.businessId, [x.date]);
-      await this.ledger.cancel(tx, 'expense', id);
-      await tx.cheque.updateMany({ where: { expenseId: id, status: 'pending' }, data: { status: 'cancelled' } });
-      await tx.expense.update({ where: { id }, data: { cancelledAt: new Date(), cancelledBy: ctx.userId } });
-      await this.audit.log(tx, { businessId: ctx.businessId!, userId: ctx.userId, action: 'cancel', entity: 'expense', entityId: id, before: x, ip: ctx.ip });
-      return { id, number: x.number };
-    });
+    return this.db.scoped(this.scope(ctx), (tx) => this.cancelIn(tx, ctx, id));
+  }
+
+  async cancelIn(tx: Tx, ctx: RequestContext, id: string) {
+    const x = await tx.expense.findFirst({ where: { id } });
+    if (!x) throw new NotFoundException({ message: 'That expense was not found.' });
+    if (x.cancelledAt) throw new BadRequestException({ message: 'Already cancelled' });
+    if (money(x.tax.toString()).gt(0)) await refuseIfFiled(tx, x.businessId, [x.date]);
+    await this.ledger.cancel(tx, 'expense', id);
+    await tx.cheque.updateMany({ where: { expenseId: id, status: 'pending' }, data: { status: 'cancelled' } });
+    await tx.expense.update({ where: { id }, data: { cancelledAt: new Date(), cancelledBy: ctx.userId } });
+    await this.audit.log(tx, { businessId: ctx.businessId!, userId: ctx.userId, action: 'cancel', entity: 'expense', entityId: id, before: x, ip: ctx.ip });
+    return { id, number: x.number };
   }
 
   /**

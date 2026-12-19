@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { DbService, type Tx } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
 import type { RequestContext } from '../../common/context';
+import { seesCost } from '../../common/access';
 import { namedId, uniqueMessage } from '../../common/lookups';
 
 const FIELD_COLUMN = { sale: 'salePrice', purchase: 'purchasePrice', mrp: 'mrp', listPrice: 'listPrice', wholesale: 'wholesalePrice' } as const;
@@ -34,7 +35,8 @@ export class PricingService {
   }
 
   priceLists(ctx: RequestContext) {
-    return this.db.scoped(this.scope(ctx), (tx) => this.lists(tx));
+    // a list's rule (purchase price + 10%) would tell the purchase price
+    return this.db.scoped(this.scope(ctx), async (tx) => (await this.lists(tx)).map((l) => (seesCost(ctx) ? l : { ...l, rule: 'base' as PriceRule, value: '0' })));
   }
 
   /** Every live item's price in each active list (Price manager table). */
@@ -48,7 +50,7 @@ export class PricingService {
       return {
         lists: lists.map((l) => ({ id: l.id, name: l.name })),
         items: items.map((i) => ({
-          id: i.id, name: i.name, sale: toDb(i.salePrice.toString()), purchase: toDb(i.purchasePrice.toString()), mrp: toDb(i.mrp.toString()), listPrice: toDb(i.listPrice.toString()),
+          id: i.id, name: i.name, sale: toDb(i.salePrice.toString()), purchase: seesCost(ctx) ? toDb(i.purchasePrice.toString()) : '0.00', mrp: toDb(i.mrp.toString()), listPrice: toDb(i.listPrice.toString()),
           lists: Object.fromEntries(lists.map((l) => {
             const f = fx.get(`${l.id}:${i.id}`);
             return [l.id, { price: toDb(listPrice(l.rule, l.value, l.roundTo, { sale: i.salePrice.toString(), purchase: i.purchasePrice.toString() }, f)), fixed: f !== undefined }];

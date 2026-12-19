@@ -3,6 +3,7 @@
  * cnOpen / cnSave. Goods come back into stock; the invoice due goes down (or the
  * money is refunded); the same goods can't be returned twice.
  */
+import { useCan } from '../../lib/access';
 import { useEffect, useRef, useState } from 'react';
 import { loosePrice, packQtyText, type BatchRow, type PackInfo } from '@billing/shared';
 import { useBatchView, useFeature } from '../../lib/features';
@@ -24,14 +25,14 @@ import { qfmt, type Item } from '../items/ItemsPage';
 import { useSales, type SaleRow } from './model';
 import { SlModal, type SlModalProps } from './SlModal';
 import { editAsk, withPasscode } from '../settings/passcode';
-import { atButton, RowMenu, RowMenuButton, rowMenuHandlers, type RowAction, type RowMenuAt } from '../../components/RowMenu';
+import { actionsFor, atButton, RowMenu, RowMenuButton, rowMenuHandlers, type RowAction, type RowMenuAt } from '../../components/RowMenu';
 import { HIST_ACTION, openHistory } from '../../components/EditHistory';
 import { deleteModal } from './deleteDoc';
 import { ui } from '../../styles/uiSize';
 
 interface CreditNote {
   id: string; number: string; date: string; party: { id: string; name: string } | null; partyName: string; reason: string; settle: 'adjust' | 'refund'; refundMode: string;
-  against: string[]; qty: string; total: string; unused: string; cancelled: boolean;
+  against: string[]; qty: string; total: string; unused: string; cancelled: boolean; mine: boolean;
   lines: { name: string; qty: string; unit: string; price: string; amount: string; invoice: string }[];
 }
 interface CnDoc {
@@ -51,6 +52,7 @@ const packIn = (l: Returnable): PackInfo | null => (l.packUnit && l.packSize ? {
 const CN_ACT: RowAction[] = [['edit', 'Edit'], ['view', 'View'], HIST_ACTION, '-', ['del', 'Delete', 'dz']];
 
 export function CreditNotesPage() {
+  const can = useCan();
   const { showToast } = useShell();
   const qc = useQueryClient();
   useFitTables();
@@ -106,8 +108,8 @@ export function CreditNotesPage() {
                 <td className="slact"><RowMenuButton no={c.number} label={`Actions for ${c.number}`} onOpen={(b) => setMenu({ row: c, ...atButton(b), tr: b.closest('tr') })} /></td></tr>
             )) : <tr><td colSpan={9}><div className="ptempty pue"><b>No credit notes yet</b><span>When a customer returns goods, record a credit note. Stock goes back up and their invoice due is reduced.</span><button className="btn p sm" id="cnNew2" onClick={() => setOpen({})}>New credit note</button></div></td></tr>}
           </tbody></table></div></div>
-      <RowMenu id="cnCtx" label="Credit note actions" rows="#cnRows tr[data-cnno]" menu={menu} head={m ? <><b>{m.number}</b> · {m.partyName}</> : null} actions={CN_ACT}
-        off={{ edit: m?.cancelled ? 'Cancelled document' : '' }} onClose={() => { const tr = menu?.tr; setMenu(null); return tr; }}
+      <RowMenu id="cnCtx" label="Credit note actions" rows="#cnRows tr[data-cnno]" menu={menu} head={m ? <><b>{m.number}</b> · {m.partyName}</> : null} actions={actionsFor(CN_ACT, (k) => k !== 'del' || can('sales.cancel'))}
+        off={{ edit: m?.cancelled ? 'Cancelled document' : m && !m.mine && !can('sales.edit_all') ? 'Made by someone else' : '' }} onClose={() => { const tr = menu?.tr; setMenu(null); return tr; }}
         onPick={(a) => { const c = menu?.row; setMenu(null); if (!c) return; if (a === 'edit') setOpen({ edit: c.id }); else if (a === 'del') askDelete(c); else if (a === 'hist') void openHistory('sales', c.id, setModal, showToast); else view(c); }} />
       <CreditNoteDialog open={open} onClose={() => setOpen(null)} />
       <SlModal m={modal} onClose={() => setModal(null)} />

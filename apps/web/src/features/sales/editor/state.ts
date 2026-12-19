@@ -64,7 +64,7 @@ export interface SI {
   chGst?: boolean;
   /** referral */
   ref: string; crOv: Record<string, CommRule> | null;
-  qrefs: QRef[]; fromChallanId: string | null; editId: string | null; editOf: string | null; editBal: number; dirty: boolean;
+  qrefs: QRef[]; fromChallanId: string | null; /** the sale order this invoice is made from */ fromOrderId: string | null; editId: string | null; editOf: string | null; editBal: number; dirty: boolean;
 }
 
 export const SI_TT = {
@@ -204,7 +204,7 @@ export function newSI(c: Ctx, o: { no: string; date: string; doc?: 'sale' | 'quo
     mode: o.doc !== 'quote' && c.txn?.cashDefault ? 'cash' : 'credit', party: null, cashName: '', cashPhone: '', billName: '', pos: c.state, incl: true,
     lines: [blankLine()], pays: [], recvTouched: o.doc === 'quote', notes: o.doc === 'quote' ? SI_TT.est : SI_TT.sale, roundOff: true, warnOk: false, err: '', chgOk: false,
     challan: '', poNo: '', poDate: '', ewb: '', transport: '', vehicle: '', delivDate: '', dterms: '', ship: { name: '', address: '', gstin: '', state: '' }, desc: '', showDesc: false, attach: [],
-    bdisc: 0, bdiscP: '', chTr: 0, chLab: 0, chBank: 0, ref: '', crOv: null, qrefs: [], fromChallanId: null, editId: null, editOf: null, editBal: 0, dirty: false,
+    bdisc: 0, bdiscP: '', chTr: 0, chLab: 0, chBank: 0, ref: '', crOv: null, qrefs: [], fromChallanId: null, fromOrderId: null, editId: null, editOf: null, editBal: 0, dirty: false,
   };
 }
 

@@ -3,7 +3,7 @@
  * open from the sidebar: the shop's card under the logo, and the person's name at the bottom.
  */
 import type { MouseEvent as RMouseEvent } from 'react';
-import { ROLE_LABELS, daysBetween, formatLongDate, type MeResponse } from '@billing/shared';
+import { ROLE_LABELS, can, daysBetween, formatLongDate, type MeResponse } from '@billing/shared';
 import { Icon, RawIcon } from '../../components/Icon';
 import { ui } from '../../styles/uiSize';
 import { displayLabel } from './display';
@@ -92,7 +92,7 @@ export function AccountMenu({ me, today, onView, onSoon, onSignOut, onDisplay }:
           <div><b>{me.user.name || me.user.email}</b><small>{me.user.email}</small><span className="st g" style={{ marginTop: ui.sp(4) }}>{me.role ? ROLE_LABELS[me.role] : ''} · {b.code}</span></div>
         </div>
         <button role="menuitem" id="miProfile" onClick={() => { setPop(null); onSoon('My profile'); }}><RawIcon d={PROFILE} /><span>My profile<small>Name, mobile, email, password</small></span></button>
-        <button role="menuitem" id="miLicense" onClick={() => { setPop(null); onView('sub'); }}><RawIcon d={LICENSE} /><span>License<small id="miLicSub">{lic}</small></span></button>
+        {can(me.permissions, 'settings.manage') ? <button role="menuitem" id="miLicense" onClick={() => { setPop(null); onView('sub'); }}><RawIcon d={LICENSE} /><span>License<small id="miLicSub">{lic}</small></span></button> : null}
         <button role="menuitem" id="miKeys" onClick={() => { setPop(null); onSoon('Keyboard shortcuts'); }}><RawIcon d={KEYS} /><span>Keyboard shortcuts<small>Press ?</small></span></button>
         <button role="menuitem" id="miDisplay" onClick={() => { setPop(null); onDisplay(); }}><RawIcon d={DISPLAY} /><span>Display<small id="miDisplaySub">{displayLabel({ density: me.user.density, textSize: me.user.textSize })}</small></span></button>
         <button role="menuitem" id="miLock" onClick={() => { setPop(null); onSoon('Lock screen'); }}><RawIcon d={LOCK} /><span>Lock screen<small>Ctrl + Shift + L</small></span></button>

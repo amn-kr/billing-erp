@@ -21,7 +21,7 @@ export class CommissionController {
     private readonly commission: CommissionService,
   ) {}
 
-  @RequirePermission('sales.view')
+  @RequirePermission('reports.view')
   @Get('commission')
   summary(@Ctx() ctx: RequestContext) {
     return this.commission.summary(ctx);

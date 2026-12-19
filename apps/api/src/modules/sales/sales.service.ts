@@ -1,7 +1,7 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type SalesDocument } from '@prisma/client';
 import {
-  amountInWords, lineCommission, loosePrice, money, saleTotals, isInterState, stockQtyOf, taxClassOf, taxModeOf, toDb, todayIst, type CommRule, type Money, type SaleCostInput, type SaleInput, type TaxMode,
+  amountInWords, can, lineCommission, loosePrice, money, saleTotals, isInterState, stockQtyOf, taxClassOf, taxModeOf, toDb, todayIst, type CommRule, type Money, type SaleCostInput, type SaleInput, type TaxMode,
   type BatchAlloc,
 } from '@billing/shared';
 import { DbService, type Tx } from '../../common/db.service';
@@ -9,6 +9,7 @@ import { AuditService } from '../../common/audit.service';
 import { NumberingService } from '../../common/numbering.service';
 import { LedgerService, type PostLine } from '../../common/ledger.service';
 import type { RequestContext } from '../../common/context';
+import { refuseIfNotMine } from '../../common/access';
 import { day, isoOf } from '../../common/lookups';
 import { invoiceBalances, openDues, unusedAmounts } from './dues';
 import { writeAtSale } from './at-sale';
@@ -22,7 +23,9 @@ import { aboveMrpLines, allocateSale, allocsOf, batchesOn, mrpOn, refuseIfBatchS
 
 const q3 = (v: { toString(): string }) => money(v.toString()).toDecimalPlaces(3).toFixed(3);
 const d2 = (v: { toString(): string } | null | undefined) => (v === null || v === undefined ? null : toDb(v.toString()));
-const KIND_WORD = { invoice: 'Invoice', quotation: 'Quotation' } as const;
+const KIND_WORD = { invoice: 'Invoice', quotation: 'Quotation', order: 'Sale order' } as const;
+/** A bill or quotation as the screens send it, or a sale order (orders.service.ts). */
+export type SaveInput = Omit<SaleInput, 'kind'> & { kind: keyof typeof KIND_WORD };
 const RULE_KIND: Record<string, CommRule['t']> = { none: 'n', percent: 'p', fixed: 'f' };
 
 /** Settings › Items › MRP and Pack: the pack size of a line in this unit: only an item sold by the pack, only in its pack unit. */
@@ -103,8 +106,9 @@ export class SalesService {
   }
 
   nextNumber(ctx: RequestContext, kind: string, date?: string) {
-    const docType = { invoice: 'invoice', quotation: 'quotation', challan: 'challan', credit_note: 'credit_note', receipt: 'receipt' }[kind];
+    const docType = { invoice: 'invoice', quotation: 'quotation', challan: 'challan', credit_note: 'credit_note', receipt: 'receipt', order: 'sale_order' }[kind];
     if (!docType) throw new BadRequestException({ message: 'Unknown document type.' });
+    if (kind !== 'order' && kind !== 'receipt' && !can(ctx.permissions, 'sales.view')) throw new ForbiddenException({ message: 'Your role does not allow this.' });
     return this.db.scoped(this.scope(ctx), async (tx) => ({ number: await this.numbers.peek(tx, ctx.businessId!, ctx.userId, docType, date ?? todayIst()) }));
   }
 
@@ -114,15 +118,20 @@ export class SalesService {
     return this.db.scoped(this.scope(ctx), (tx) => this.saveIn(tx, ctx, input, id), { timeout: 30_000 });
   }
 
-  private async saveIn(tx: Tx, ctx: RequestContext, input: SaleInput, id?: string) {
+  async saveIn(tx: Tx, ctx: RequestContext, input: SaveInput, id?: string) {
     const businessId = ctx.businessId!;
     const kind = input.kind;
     const isInv = kind === 'invoice';
     const before = id ? await tx.salesDocument.findFirst({ where: { id, kind }, include: { lines: true } }) : null;
     if (id && !before) throw new NotFoundException({ message: `That ${KIND_WORD[kind].toLowerCase()} was not found.` });
+    refuseIfNotMine(ctx, before?.createdBy);
     if (before?.deletedAt) throw new BadRequestException({ message: `${before.number} is deleted. It can’t be changed.` });
     if (before?.cancelledAt) throw new BadRequestException({ message: `${before.number} is cancelled. It can’t be changed.` });
-    if (before?.kind === 'quotation' && before.status === 'converted') throw new BadRequestException({ message: linkedToInvoice(before) });
+    if ((before?.kind === 'quotation' && before.status === 'converted') || (before?.kind === 'order' && before.status === 'invoiced')) throw new BadRequestException({ message: linkedToInvoice(before) });
+    if (before && isInv && !can(ctx.permissions, 'receipts.manage')) await refuseIfPaymentLess(tx, before.id, input.payments);
+    const order = isInv && !before && input.fromOrderId ? await tx.salesDocument.findFirst({ where: { id: input.fromOrderId, kind: 'order' } }) : null;
+    if (order?.status === 'invoiced') throw new BadRequestException({ message: linkedToInvoice(order) });
+    if (order?.cancelledAt) throw new BadRequestException({ message: `${order.number} is cancelled. It can’t be billed.` });
 
     if (isInv) await refuseIfFiled(tx, businessId, [input.date, before?.date]);
 
@@ -146,7 +155,7 @@ export class SalesService {
       if (unknown) throw new BadRequestException({ message: unknownMsg(unknown), field: 'lines' });
       if (qtyBad) throw new BadRequestException({ message: qtyMsg(qtyBad), field: 'lines' });
     }
-    const docType = kind;
+    const docType = kind === 'order' ? 'sale_order' : kind;
     // a saved document keeps its number for good: an edit sent without one keeps it, a different one is refused
     if (before && input.number.trim() && input.number.trim() !== before.number)
       throw new BadRequestException({ message: `The number of a saved ${KIND_WORD[kind].toLowerCase()} can’t be changed. It stays ${before.number}.`, field: 'number' });
@@ -223,7 +232,7 @@ export class SalesService {
     };
     const doc = before
       ? await tx.salesDocument.update({ where: { id: before.id }, data: head })
-      : await tx.salesDocument.create({ data: { ...head, businessId, kind, createdBy: ctx.userId, status: 'open', sourceId: input.fromChallanId ?? input.fromQuotationIds[0] ?? null } });
+      : await tx.salesDocument.create({ data: { ...head, businessId, kind, createdBy: ctx.userId, status: 'open', sourceId: order?.id ?? input.fromChallanId ?? input.fromQuotationIds[0] ?? null } });
     if (before) await tx.salesDocumentLine.deleteMany({ where: { documentId: doc.id } });
     await tx.salesDocumentLine.createMany({
       data: lines.map(({ l, it, gst, packSize }, k) => {
@@ -264,6 +273,7 @@ export class SalesService {
           const brand = (input.extra.quoteRefs as { no?: string; brand?: string }[] | undefined)?.find((r) => r.no === q?.number)?.brand ?? '';
           if (q) await tx.salesDocument.update({ where: { id: q.id }, data: { status: 'converted', extra: { ...(q.extra as object), invoiceNo: number, invoiceId: doc.id, ...(brand && { invoiceBrand: brand }) } } });
         }
+      if (order) await tx.salesDocument.update({ where: { id: order.id }, data: { status: 'invoiced', extra: { ...(order.extra as object), invoiceNo: number, invoiceId: doc.id } } });
       if (input.fromChallanId) {
         const c = await tx.salesDocument.findFirst({ where: { id: input.fromChallanId, kind: 'challan' } });
         if (c && c.status === 'open') await tx.salesDocument.update({ where: { id: c.id }, data: { status: 'invoiced', extra: { ...(c.extra as object), invoiceNo: number, invoiceId: doc.id } } });
@@ -319,6 +329,9 @@ export class SalesService {
     if (d.kind === 'invoice' || d.kind === 'credit_note') await refuseIfFiled(tx, d.businessId, [d.date]);
     let movedToAdvance = money(0);
     if (d.kind === 'invoice') {
+      // its sale order can be billed again
+      const order = d.sourceId ? await tx.salesDocument.findFirst({ where: { id: d.sourceId, kind: 'order', status: 'invoiced' } }) : null;
+      if (order) await tx.salesDocument.update({ where: { id: order.id }, data: { status: 'open', extra: { ...(order.extra as object), invoiceNo: '', invoiceId: '' } } });
       const bal = (await invoiceBalances(tx, [d.id])).get(d.id) ?? money(0);
       movedToAdvance = money(d.total.toString()).minus(bal);
       await this.ledger.cancel(tx, 'sales_document', d.id);
@@ -341,7 +354,7 @@ export class SalesService {
       await this.reverseStock(tx, ctx, d.id, today, `Cancelled ${d.number}`);
       await refuseIfBatchShort(tx, (await tx.salesDocumentLine.findMany({ where: { documentId: d.id }, select: { batchAlloc: true } })).flatMap((l) => allocsOf(l.batchAlloc).map((a) => a.batchId)), d.number);
     }
-    await tx.salesDocument.update({ where: { id }, data: { cancelledAt: at, cancelledBy: ctx.userId, cancelReason: reason, ...(d.kind === 'challan' && { status: 'cancelled' }) } });
+    await tx.salesDocument.update({ where: { id }, data: { cancelledAt: at, cancelledBy: ctx.userId, cancelReason: reason, ...((d.kind === 'challan' || d.kind === 'order') && { status: 'cancelled' }) } });
     await this.audit.log(tx, { businessId: ctx.businessId!, userId: ctx.userId, action: 'cancel', entity: 'sales_document', entityId: id, before: d, after: { reason, movedToAdvance: movedToAdvance.toFixed(2) }, ip: ctx.ip });
     return { id, number: d.number, movedToAdvance: movedToAdvance.toFixed(2) };
   }
@@ -369,13 +382,14 @@ export class SalesService {
 
   /* ───────── reading ───────── */
 
-  list(ctx: RequestContext, kind: string) {
+  list(ctx: RequestContext, kind: string, only: { createdBy?: string } = {}) {
     return this.db.scoped(this.scope(ctx), async (tx) => {
       const docs = await tx.salesDocument.findMany({
-        where: { kind, deletedAt: null }, include: { party: { select: { id: true, name: true, gstin: true, addresses: { where: { kind: 'billing' }, select: { city: true } } } }, lines: { select: { qty: true, packSize: true, name: true } } },
+        where: { kind, deletedAt: null, ...only }, include: { party: { select: { id: true, name: true, gstin: true, addresses: { where: { kind: 'billing' }, select: { city: true } } } }, lines: { select: { qty: true, packSize: true, name: true } } },
         orderBy: [{ date: 'desc' }, { number: 'desc' }],
       });
       const bal = kind === 'invoice' ? await invoiceBalances(tx, docs.map((d) => d.id)) : new Map<string, Money>();
+      const by = new Map(kind === 'order' ? (await tx.user.findMany({ where: { id: { in: [...new Set(docs.map((d) => d.createdBy))] } }, select: { id: true, name: true, email: true } })).map((u) => [u.id, u.name || u.email]) : []);
       return docs.map((d) => {
         const total = money(d.total.toString());
         const b = bal.get(d.id) ?? (kind === 'invoice' ? money(0) : total);
@@ -390,7 +404,7 @@ export class SalesService {
           items: x.type === 'brand' ? Number(x.items ?? 0) : d.lines.length,
           qty: x.type === 'brand' ? q3(String(x.pcs ?? 0)) : q3(d.lines.reduce((a, l) => a.plus(stockQtyOf(l.qty.toString(), l.packSize?.toString())), money(0))),
           lineNames: d.lines.slice(0, 3).map((l) => l.name), transport: (x.transport as string) ?? '', vehicle: (x.vehicle as string) ?? '', note: d.notes,
-          invoiceNo: (x.invoiceNo as string) ?? '', legacy: !!d.legacyId, referrerId: d.referrerId,
+          invoiceNo: (x.invoiceNo as string) ?? '', legacy: !!d.legacyId, referrerId: d.referrerId, mine: d.createdBy === ctx.userId, ...(kind === 'order' && { by: by.get(d.createdBy) ?? '' }),
           ...(kind === 'quotation' && { qtype: x.type === 'brand' ? 'brand' : 'items', invoiceBrand: (x.invoiceBrand as string) ?? '', brandQuote: x.type === 'brand' ? { cust: x.cust ?? '', priceListId: x.priceListId ?? null, disc: x.disc ?? 0, sel: x.sel ?? [], qty: x.qty ?? {}, low: x.low ?? null } : null }),
         };
       });
@@ -465,6 +479,17 @@ export class SalesService {
   unused(tx: Tx, ids: string[]) {
     return unusedAmounts(tx, 'payment', ids);
   }
+}
+
+/**
+ * Someone who may not change payments edits a bill's items only: the money already taken with it
+ * must still be there, each mode for at least as much. Adding more is taking a payment, which they may.
+ */
+async function refuseIfPaymentLess(tx: Tx, docId: string, sent: { mode: string; amount: string }[]) {
+  const old = await tx.payment.findMany({ where: { sourceId: docId, atSale: true, cancelledAt: null }, select: { splits: true } });
+  const sum = (rows: { mode: string; amount: string }[], mode: string) => rows.filter((r) => r.mode === mode).reduce((a, r) => a.plus(money(r.amount)), money(0));
+  const was = old.flatMap((p) => (Array.isArray(p.splits) ? (p.splits as { mode: string; amount: string }[]) : []));
+  if (was.some((w) => sum(sent, w.mode).lt(sum(was, w.mode)))) throw new ForbiddenException({ message: 'The payment already taken on this bill can’t be changed. Ask the shop owner.' });
 }
 
 /** Why a quotation or challan already turned into an invoice can't be edited, and what to do instead. */

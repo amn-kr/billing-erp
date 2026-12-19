@@ -17,7 +17,7 @@
 | Row-level security per shop; app role cannot delete; audit log insert-only | done, tested in Postgres |
 | Sign-up, sign-in, refresh, sign-out, rate limit, password reset (API) | done |
 | Shops: set up, switch, update; 14-day trial | done |
-| Staff: invite, join, change role, remove; 4 roles checked on every endpoint | done |
+| Staff: invite, join, change role, remove; roles checked on every endpoint | done |
 | CSS copied unchanged, checked by a test | done |
 | Sign-in page + app frame (sidebar, top bar, menus, sign-out) | done — 0 pixel difference at 1280/1366/1920 |
 | API tests | 41 passing |
@@ -111,6 +111,30 @@ The app is not only for electrical shops. In the web, Windows and phone apps:
   - **Printed, PDF and Excel**, the Accounting view is a Tally ledger: Dr/Cr, Particulars (Sale A/c, Purchase A/c, Cash, Bank A/c, Sales Return, Purchase Return), Vch Type, Vch No., Debit, Credit and the closing balance on the opposite side, so both columns end on the same total. Cash payments go to Cash, every other mode to Bank A/c. Cancelled bills are left out.
   - Total Expense from the owner's sample is not shown: expenses are not tied to a party in this app.
 
+## Staff roles, sale orders and salesman payments (owner, 18–19 Dec 2026)
+Built on the branch `feat/staff-roles`, to be looked at on this computer first. Not merged and not live.
+
+- **The roles are ours, not the shop's.** What a role may do is the same for every shop (`packages/shared/src/permissions.ts`). The owner chooses a role when inviting and can change a person's role later; there are no tick lists. An invite has the person's name, email and role; cancelling it asks first. Removed staff and cancelled invites stay in the Team list with their dates, and **Details** shows from when to when a person worked, with every invite, role change and removal. Five roles are listed; **Billing Staff** and **Field Salesman** can be chosen, Manager, Accountant and Stock Keeper say *Coming soon*. Staff who joined earlier as Manager keep their access.
+- **Billing Staff:** makes invoices, challans, quotations and credit notes and edits their own; takes payments (straight into the books); adds customers; sees an item's sale price and stock. Doesn't cancel or delete, change payments or rates, or see purchases, suppliers, purchase rates, profit, expenses, cash and bank, reports, GST returns or settings.
+- **Field Salesman:** sees items with stock and sale price, and every customer's transactions, statement and dues; takes sale orders and payments. No invoices, no new parties, nothing of purchases or profit.
+- **A salesman's payment waits for approval.** It gets its PI- number at once and keeps it. The receipt can be shared and says *Pending confirmation*. The owner or a manager approves or rejects it under Payments received; only an approval lowers the dues and enters the books. *Allow edit* lets the salesman change that one payment once, and it waits again.
+- **Sale orders** (Sales › Sale orders, SO-0001): at the customer's rates, no effect on stock or dues. Owner, manager or billing staff turn one into an invoice in one click.
+- What a role can't use is hidden on the screen and refused by the server. Someone who already has their own shop now sees a waiting invite when signing in.
+- **Differs from the prototype on purpose:** it has no roles, sale orders or payment approval.
+- **Later:** the salesman's screens in the phone app; the three other roles.
+- **Try it:** `apps/api/scripts/seed-roles-demo.mjs` makes the sample staff logins in a local test database.
+
+## Team setup: overview, payroll and beats (owner, 19 Dec 2026)
+On the same branch as the staff roles, to be looked at on this computer first. Not merged and not live. The owner will change the layout of these screens before it is merged. In the side menu **Team setup** takes the place of *Apps* (Payment links and WhatsApp reminders are gone from the menu; the Payment links card in Settings stays).
+
+- **Team overview:** today, this week, this month or last month. Each person: present or not, planned visits done, visits that brought an order, sale orders, bills made, payments collected, and sales against a monthly target. Each beat: the same, and per customer the last visit and why there was no order. A salesman's target counts his sale orders, anyone else's the bills made. Everything is counted from saved documents and visits.
+- **Team:** the same Team card as in Settings › Team & safety.
+- **Payroll** (the owner only): attendance (Present, Half day, Absent, Paid leave), salaries and advances, also for helpers and drivers without a login. Salary = monthly salary ÷ days in that month × days paid, in whole rupees. Only absent and half days cut it; an unmarked day is paid. A payment becomes an expense under *Salary & wages*, so it comes out of cash or bank; it is cancelled, never deleted, and a paid month's attendance is closed. No PF, ESI or TDS.
+- **Beat setup:** a beat has customers, fixed days and one person. A change counts from that day on, so past figures stay as they were.
+- **My beat** (the salesman): Start day and End day, today's customers with their dues, Take order, Take payment, or No order with a reason. An order or a payment is a visit by itself, counted once per customer a day.
+- **Differs from the prototype on purpose:** it has none of these.
+- **Ideas from other field-sales apps, not built:** location at the visit, shop photo, travel allowance, incentive by slab, working without internet. These belong to the phone app.
+
 ## On hold (waiting for a later phase or an owner decision)
 | Item | Waiting for |
 |---|---|
@@ -125,9 +149,8 @@ The app is not only for electrical shops. In the web, Windows and phone apps:
 | **Restoring a backup made by the new app from inside the app** (Settings › Restore). Daily database backups with a restore test now run in GitHub Actions, in the separate private repository `amn-kr/billing-erp-backups` — see *Live app* | later |
 | **Security updates** for packages set up in Phase 1 (NestJS, React Router: about 23 advisories). Dependabot is on (owner, 5 Oct 2026); its pull requests are merged one by one when every check passes | ongoing |
 | **Mobile app** — plan approved by the owner on 15 Nov 2026 (`docs/MOBILE-PLAN.md`). Phase 7 (design) started on 15 Nov 2026, during the Windows trial: 7.1 colours, 7.2 building blocks (with the new look: shadows and shine), 7.3 app map, 7.4a (sign in, Home, side menu, search, settings), 7.4b (parties), 7.4c (items and stock), 7.4d (new sale), 7.4e (bills, quotations, challans, payments, credit notes, commission), 7.4f (purchases), 7.4g (expenses, bank, cash, cheques), 7.4h (reports), 7.4i (settings) and 7.4j (special states), as tap-through samples, are approved (`reference/design/mobile.html`). **Phase 7 is complete (17 Nov 2026).** On 18 Nov 2026 the owner added and approved two design changes: the app version on Sign In and Settings with Check For Update, Download and Install, and tap outside to close the menu, sheets and pop-ups. Phase 8 (the app) starts now; the rest of the Windows trial comes after the phone app is launched (owner, 18 Nov 2026). The owner chose **Kotlin** (Jetpack Compose, App ID `in.billingo.app`, font Inter) on 18 Nov 2026; plan in `docs/PHASE8-PLAN.md`. Field salesman screens and staff access come after the owner's app | Phase 7 done; Phase 8 in progress (8.1–8.5, 8.6a–8.6e merged; phone app 1.0.14 released 19 Dec 2026, with Credit Notes (PR #186) and the sale bill GST fix (PR #194); next 8.6f, Agent Commission) |
-| **Staff roles / limited staff access** (screens and rules for what each staff member may do). The server's existing role check from Phase 1 stays as it is; nothing more is added | owner: do not build yet |
 | **The ~30 placeholder reports** — only the 9 reports that already work in the prototype are rebuilt | owner: do not build yet |
-| **Sale orders and loans** | owner: do not build yet |
+| **Loans** | owner: do not build yet |
 | **Item/stock reports** | owner: do not build yet (GSTR-1 and GSTR-3B were asked for and built in Dec 2026, see below) |
 
 ## Live app — "Phase 5-lite", free plans (set up by the owner by hand, 5 Oct 2026)

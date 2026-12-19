@@ -3,6 +3,8 @@ import { formatDmy, isAgentGroup, money, round2, stockQtyOf, todayIst, type Mone
 import { DbService, type Tx } from '../../common/db.service';
 import { LedgerService } from '../../common/ledger.service';
 import type { RequestContext } from '../../common/context';
+import { seesCost } from '../../common/access';
+import { can } from '@billing/shared';
 import { isoOf } from '../../common/lookups';
 import { CommissionService } from '../commission/commission.service';
 import { billBalances, usedOut } from '../purchases/dues';
@@ -116,8 +118,8 @@ export class ReportsService {
   partyTx(ctx: RequestContext, pid: string) {
     return this.db.scoped(this.scope(ctx), async (tx) => {
       const L = await this.load(tx, pid);
-      if (!L.parties[0]) throw new NotFoundException('Party not found');
-      const R = await this.openRows(tx, L, pid, ctx.permissions.includes('sales.view'), ctx.permissions.includes('purchases.view'));
+      if (!L.parties[0] || (L.parties[0].kind === 'supplier' && !seesCost(ctx))) throw new NotFoundException('Party not found');
+      const R = await this.openRows(tx, L, pid, can(ctx.permissions, 'sales.view') || can(ctx.permissions, 'statement.view'), seesCost(ctx));
       return R.sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no));
     });
   }
@@ -171,7 +173,8 @@ export class ReportsService {
     return this.db.scoped(this.scope(ctx), async (tx) => {
       const L = await this.load(tx, pid);
       const p = L.P[0];
-      if (!p) throw new NotFoundException('Party not found');
+      if (!p || (p.sup && !seesCost(ctx))) throw new NotFoundException('Party not found');
+      if (!seesCost(ctx)) { L.bills = []; L.debitNotes = []; L.pays = L.pays.filter((x) => x.dir === 'in'); }
       let open = money(0);
       const R: (StEntry & { run: number; lines: { name: string; qty: number; unit: string; rate: number; amt: number }[] })[] = [];
       for (const e of this.entries(L, pid)) {
@@ -202,7 +205,7 @@ export class ReportsService {
   partyList(ctx: RequestContext) {
     return this.db.scoped(this.scope(ctx), async (tx) => {
       const L = await this.load(tx);
-      return L.P.map((p) => ({ ...p, entries: this.entries(L, p.id).length, sales: L.invoices.some((v) => v.partyId === p.id) }));
+      return L.P.filter((p) => !p.sup || seesCost(ctx)).map((p) => ({ ...p, entries: this.entries(L, p.id).length, sales: L.invoices.some((v) => v.partyId === p.id) }));
     });
   }
 

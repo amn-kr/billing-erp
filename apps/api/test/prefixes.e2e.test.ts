@@ -41,12 +41,12 @@ async function shop() {
 }
 
 describe('prefix list', () => {
-  it('a new business has one active default prefix for each of the ten document types', async () => {
+  it('a new business has one active default prefix for each of the eleven document types', async () => {
     const { o } = await shop();
     const l = await list(o);
     expect(l.business).toBe('Gupta Electricals & Hardware');
     expect(l.types.map((t) => `${t.label}: ${t.prefixes.map((p) => `${p.next}${p.active ? ' active' : ''}`).join()}`)).toEqual([
-      'Sale: INV-0001 active', 'Estimate: Q-0101 active', 'Delivery challan: DC-0001 active', 'Credit note: CN-0001 active', 'Payment in: PI-0001 active',
+      'Sale: INV-0001 active', 'Estimate: Q-0101 active', 'Sale order: SO-0001 active', 'Delivery challan: DC-0001 active', 'Credit note: CN-0001 active', 'Payment in: PI-0001 active',
       'Purchase order: ORD-0001 active', 'Purchase bill: PB-0001 active', 'Debit note: DN-0001 active', 'Payment out: PO-0001 active', 'Expense: EXP-0001 active',
     ]);
   });

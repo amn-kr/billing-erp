@@ -1,0 +1,142 @@
+import type { INestApplication } from '@nestjs/common';
+import { addDays, todayIst, weekdayOf } from '@billing/shared';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { auth, member, owner, startApp, type Session } from './helpers';
+
+let app: INestApplication, o: Session, s: Session & { membershipId: string }, b: Session;
+const T = todayIst(), M = T.slice(0, 7);
+const http = () => request(app.getHttpServer());
+const get = async (who: { token: string }, path: string, status = 200) => (await http().get('/api' + path).set(auth(who)).expect(status)).body;
+const send = async (who: { token: string }, method: 'post' | 'put', path: string, body: object, status = method === 'post' ? 201 : 200) => {
+  const r = await http()[method]('/api' + path).set(auth(who)).send(body);
+  if (r.status !== status) throw new Error(`${path}: ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body;
+};
+const person = async (name: string) => (await get(o, `/team/payroll?month=${M}`)).find((x: { name: string }) => x.name === name);
+const overview = (from = T, to = T) => get(o, `/team/overview?from=${from}&to=${to}`);
+let item: string, p1: string, p2: string;
+
+beforeAll(async () => {
+  app = await startApp();
+  o = await owner(app);
+  s = await member(app, o, 'field_salesman');
+  b = await member(app, o, 'billing_staff');
+  item = (await send(o, 'post', '/items', { name: 'Fan', sale: '100' })).id;
+  p1 = (await send(o, 'post', '/parties', { name: 'Mehta', kind: 'customer' })).id;
+  p2 = (await send(o, 'post', '/parties', { name: 'Anand', kind: 'customer' })).id;
+});
+afterAll(async () => { await app.close(); });
+
+describe('who may use it', () => {
+  it('payroll is for the owner only; staff see neither the overview nor salaries', async () => {
+    const mgr = await member(app, o, 'manager');
+    await get(mgr, `/team/payroll?month=${M}`, 403);
+    await get(mgr, `/team/overview?from=${T}&to=${T}`);
+    for (const who of [s, b]) { await get(who, `/team/payroll?month=${M}`, 403); await get(who, `/team/overview?from=${T}&to=${T}`, 403); }
+    await get(b, '/my-beat', 403);
+    const other = await owner(app);
+    expect(await get(other, `/team/payroll?month=${M}`)).toEqual([]);
+    const mine = await person('Staff field_salesman');
+    await send(other, 'put', '/team/attendance', { staffId: mine.id, date: T, mark: 'absent' }, 404);
+  });
+});
+
+describe('payroll', () => {
+  it('attendance cuts the salary, an advance is cut back, and what is paid is an expense', async () => {
+    const start = `${M}-01`;
+    const h = await send(o, 'post', '/team/staff', { name: 'Raju Helper', job: 'Helper', salary: '31000', joinedOn: '2026-01-01' });
+    await send(o, 'put', '/team/attendance', { staffId: h.id, date: start, mark: 'absent' });
+    const adv = await send(o, 'post', '/team/advances', { staffId: h.id, date: T, amount: '2000' });
+    let r = await person('Raju Helper');
+    const earned = Number(r.earned);
+    expect(earned).toBe(Math.round((31000 * (r.days - 1)) / r.days));
+    expect(r).toMatchObject({ absent: 1, advance: '2000.00', paid: null, login: false });
+
+    const pay = { staffId: h.id, month: M, date: T, bonus: '500', advanceCut: '2000', net: String(earned - 1500) };
+    await send(o, 'post', '/team/salaries', { ...pay, net: '1' }, 400); // not what the screen would show
+    await send(o, 'post', '/team/salaries', { ...pay, advanceCut: '2001' }, 400);
+    const paid = await send(o, 'post', '/team/salaries', pay);
+    await send(o, 'post', '/team/salaries', pay, 400); // once a month
+    const ex = await get(o, '/expenses');
+    const row = ex.find((x: { number: string }) => x.number === paid.number);
+    expect(row).toMatchObject({ category: 'Salary & wages', payee: 'Raju Helper', total: (earned - 1500).toFixed(2) });
+    expect(row.locked).toContain('Payroll');
+    r = await person('Raju Helper');
+    expect(r).toMatchObject({ advance: '0.00', paid: { amount: (earned - 1500).toFixed(2), bonus: '500.00' } });
+
+    // a paid month is closed, and the advance in it can't be taken back first
+    await send(o, 'put', '/team/attendance', { staffId: h.id, date: start, mark: 'present' }, 400);
+    await send(o, 'post', `/team/payments/${adv.id}/cancel`, {}, 400);
+    await send(o, 'post', `/team/payments/${paid.id}/cancel`, {}, 200);
+    expect((await get(o, '/expenses')).some((x: { number: string }) => x.number === paid.number)).toBe(false);
+    expect(await person('Raju Helper')).toMatchObject({ advance: '2000.00', paid: null });
+    await send(o, 'put', '/team/attendance', { staffId: h.id, date: start, mark: 'present' });
+    expect((await person('Raju Helper')).earned).toBe('31000.00');
+  });
+
+  it('a salary cancelled on the Expenses page is unpaid again; two people paying at once pay once', async () => {
+    const h = await send(o, 'post', '/team/staff', { name: 'Mohan Driver', salary: '9000', joinedOn: '2026-01-01' });
+    const pay = { staffId: h.id, month: M, date: T, net: '9000' };
+    const both = await Promise.all([1, 2].map(() => http().post('/api/team/salaries').set(auth(o)).send(pay)));
+    expect(both.map((r) => r.status).sort()).toEqual([201, 400]);
+    const no = both.find((r) => r.status === 201)!.body.number;
+    const ex = (await get(o, '/expenses')).find((x: { number: string }) => x.number === no);
+    await send(o, 'post', `/expenses/${ex.id}/cancel`, {}, 201);
+    expect((await person('Mohan Driver')).paid).toBeNull();
+  });
+
+  it('someone removed from the team stops being paid from the next day', async () => {
+    const x = await member(app, o, 'billing_staff');
+    const id = (await get(o, `/team/attendance?from=${T}&to=${T}`)).map((a: { staffId: string }) => a.staffId);
+    await send(o, 'post', `/members/${x.membershipId}/remove`, {}, 204);
+    const gone = (await get(o, `/team/payroll?month=${M}`)).filter((r: { leftOn: string | null }) => r.leftOn === T);
+    expect(gone).toHaveLength(1);
+    expect(id).toContain(gone[0].id);
+  });
+});
+
+describe('beats', () => {
+  it('counts orders, payments and noted visits once each, against the plan', async () => {
+    const me = await person('Staff field_salesman');
+    await send(o, 'put', `/team/staff/${me.id}`, { name: me.name, salary: '12000', target: '1000', joinedOn: me.joinedOn });
+    const body = { name: 'Station Road', staffId: me.id, days: [weekdayOf(T)], partyIds: [p1, p2] };
+    const beat = await send(o, 'post', '/team/beats', body);
+    await send(o, 'post', '/team/beats', { ...body, name: 'station road' }, 400);
+    expect(await get(s, '/my-beat')).toMatchObject({ startedAt: null, beats: [{ name: 'Station Road', customers: [{ id: p1, done: null }, { id: p2, done: null }] }] });
+
+    await send(s, 'post', '/my-beat/end', {}, 400);
+    await send(s, 'post', '/my-beat/start', {}, 200);
+    expect((await get(o, `/team/attendance?from=${T}&to=${T}`)).find((a: { staffId: string }) => a.staffId === me.id)).toMatchObject({ mark: 'present' });
+
+    await send(s, 'post', '/my-beat/visits', { partyId: p1, reason: 'Because' }, 400);
+    await send(s, 'post', '/my-beat/visits', { partyId: p1, reason: 'Shop closed' });
+    await send(s, 'post', '/my-beat/visits', { partyId: p2, reason: 'Has enough stock' });
+    // later the same day the first one ordered: one visit, with an order
+    await send(s, 'post', '/sale-orders', { date: T, partyId: p1, lines: [{ itemId: item, qty: '4' }] });
+    await send(s, 'post', '/receipt-requests', { date: T, partyId: p1, amount: '150', mode: 'Cash' });
+
+    const v = await overview(), row = v.staff.find((x: { id: string }) => x.id === me.id);
+    expect(row).toMatchObject({ planned: 2, plannedDone: 2, coverage: 100, visits: 2, productive: 1, strike: 50, orders: 1, ordersValue: '400.00', collected: '150.00', achieved: '400.00', achievedPct: 40, beatsToday: ['Station Road'] });
+    expect(v.beats).toMatchObject([{ name: 'Station Road', planned: 2, done: 2, visits: 2, ordersValue: '400.00', customers: [{ name: 'Mehta', orders: 1, lastVisit: T }, { name: 'Anand', reason: 'Has enough stock' }] }]);
+    expect(v.reasons).toEqual([{ reason: 'Has enough stock', count: 1 }]);
+    expect((await get(s, '/my-beat')).beats[0].customers.map((c: { done: string }) => c.done)).toEqual(['order', 'no_order']);
+
+    // approved, the payment still counts once
+    const asked = await get(o, '/receipt-requests');
+    await send(o, 'post', `/receipt-requests/${asked[0].id}/approve`, {}, 200);
+    expect((await overview()).staff.find((x: { id: string }) => x.id === me.id).collected).toBe('150.00');
+
+    // a beat started today plans nothing for the days before; removed, it is off the list
+    expect((await overview(addDays(T, -14), addDays(T, -1))).beats[0].planned).toBe(0);
+    await send(o, 'post', `/team/beats/${beat.id}/remove`, {}, 200);
+    expect((await overview()).beats).toEqual([]);
+    expect((await get(s, '/my-beat')).beats).toEqual([]);
+  });
+
+  it('refuses a supplier or another shop’s customer on a beat', async () => {
+    const sup = (await send(o, 'post', '/parties', { name: 'Maker', kind: 'supplier' })).id;
+    const other = await owner(app), theirs = (await send(other, 'post', '/parties', { name: 'X', kind: 'customer' })).id;
+    for (const id of [sup, theirs]) await send(o, 'post', '/team/beats', { name: 'Bad', days: [1], partyIds: [id] }, 400);
+  });
+});

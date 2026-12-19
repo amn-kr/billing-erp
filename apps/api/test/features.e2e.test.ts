@@ -50,7 +50,7 @@ describe('features', () => {
   it('being the owner of one shop gives no say in another, and shops don’t affect each other', async () => {
     const a = await owner(app);
     const b = await owner(app);
-    const inv = await http().post('/api/members/invites').set(auth(b)).send({ email: a.email, role: 'manager' }).expect(201);
+    const inv = await http().post('/api/members/invites').set(auth(b)).send({ email: a.email, role: 'billing_staff' }).expect(201);
     const inB = { token: (await http().post(`/api/invites/${inv.body.id}/accept`).set(auth(a)).send({ name: 'Ravi' }).expect((r) => expect(r.status).toBeLessThan(300))).body.accessToken as string };
     await save(inB, ['mrp']).expect(403);
     expect(await features(b)).toEqual([]);

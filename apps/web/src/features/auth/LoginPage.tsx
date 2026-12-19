@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { STATES, createBusinessSchema, firstError, type AuthTokens, type MeResponse, type OwnerSignIn } from '@billing/shared';
+import { ROLE_LABELS, STATES, createBusinessSchema, firstError, type AuthTokens, type MeResponse, type OwnerSignIn } from '@billing/shared';
 import { api, apiWithToken, ApiError, refreshSession, signOut } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { meKey } from '../../lib/me';
@@ -67,6 +67,7 @@ export function LoginPage() {
   const pCurRef = useRef<HTMLInputElement>(null);
   const pNewRef = useRef<HTMLInputElement>(null);
   const pNew2Ref = useRef<HTMLInputElement>(null);
+  const [hasShop, setHasShop] = useState(false);
   const [invite, setInvite] = useState<MeResponse['invites'][number] | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -91,11 +92,13 @@ export function LoginPage() {
         flushSync(() => setView('vPass'));
         return (signedWith.current ? pNewRef : pCurRef).current?.focus();
       }
-      if (me.business && !newShop) return goToApp();
+      // an invite first, also for someone who already has a shop of their own
       const inv = me.invites[0];
+      if (me.business && !newShop && !inv) return goToApp();
       if (inv && !newShop) {
         setInvite(inv);
-        if (jNameRef.current) jNameRef.current.value = me.user.name;
+        setHasShop(!!me.business);
+        if (jNameRef.current) jNameRef.current.value = me.user.name || inv.name;
         return setView('vJoin');
       }
       if (sOwnerRef.current) sOwnerRef.current.value = me.user.name || nameRef.current?.value.trim() || '';
@@ -397,10 +400,10 @@ export function LoginPage() {
         </div>
         {view === 'vSetup' && <div id="vSetup"><OwnerSetup /></div>}
         <div id="vJoin" hidden={view !== 'vJoin'}>
-          <h2>Join <span id="jShop">{invite?.businessName ?? 'the shop'}</span></h2><p className="mu">You were invited as staff. Your entries will go into this shop’s books.</p>
+          <h2>Join <span id="jShop">{invite?.businessName ?? 'the shop'}</span></h2><p className="mu">You were invited{invite ? ` as ${ROLE_LABELS[invite.role]}` : ' as staff'}. Your entries will go into this shop’s books.</p>
           <label style={{ marginTop: ui.sp(16) }}>Your name<input id="jName" autoComplete="name" ref={jNameRef} /></label>
           <button className="btn p" type="button" id="jGo" disabled={busy} onClick={onJoin}>Join shop</button><div className="msg bad" id="jErr" role="alert">{jErr}</div>
-          <p className="mu" style={{ margin: ui.sp('14px 0 0'), textAlign: 'center' }}><button className="lnk" type="button" id="jOwn" onClick={() => { if (sOwnerRef.current) sOwnerRef.current.value = jNameRef.current?.value ?? ''; setView('vShop'); }}>Create my own shop instead</button> · <button className="lnk" type="button" data-out onClick={out}>Sign out</button></p>
+          <p className="mu" style={{ margin: ui.sp('14px 0 0'), textAlign: 'center' }}><button className="lnk" type="button" id="jOwn" onClick={() => { if (hasShop) return goToApp(); if (sOwnerRef.current) sOwnerRef.current.value = jNameRef.current?.value ?? ''; setView('vShop'); }}>{hasShop ? 'Not now, open my own shop' : 'Create my own shop instead'}</button> · <button className="lnk" type="button" data-out onClick={out}>Sign out</button></p>
         </div>
         <div id="vShop" hidden={view !== 'vShop'}>
           <h2>Set up your shop</h2><p className="mu">This goes on your invoices. You can change it later in Settings.</p>

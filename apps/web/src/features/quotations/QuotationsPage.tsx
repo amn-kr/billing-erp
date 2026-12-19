@@ -9,6 +9,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { qGrp, qSerName, qSeries, type QuoteGrid } from '@billing/shared';
 import { Icon, RawIcon } from '../../components/Icon';
+import { useCan } from '../../lib/access';
 import { api, ApiError } from '../../lib/api';
 import { dmy, inr2f } from '../../lib/format';
 import { useSettings } from '../../lib/settings';
@@ -54,6 +55,7 @@ export function QuotationsPage() {
 }
 
 function Quotation({ d, g, lists, firstNo }: { d: NonNullable<ReturnType<typeof useEditorData>>; g: QuoteGrid; lists: PriceList[]; firstNo: string }) {
+  const can = useCan();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -346,8 +348,8 @@ function Quotation({ d, g, lists, firstNo }: { d: NonNullable<ReturnType<typeof 
         <button className="btn p" id="qConv" disabled={ro} onClick={() => void openConvert()}><RawIcon d={P.conv} />Convert to invoice</button></div>
       {/* no columns: lead to Brands & Series; a saved quotation opened from Saved still shows its quantities */}
       {!g.ser.length && !has ? (
-        <div className="card ptxc"><div className="ptempty" id="qEmpty">No brands or series yet. Add them in Brands &amp; Series first.<br />
-          <button className="btn p" id="qOpenBrands" style={{ marginTop: ui.sp(12) }} onClick={() => navigate('/items/brands?tab=series')}>Open Brands &amp; Series</button></div></div>
+        <div className="card ptxc"><div className="ptempty" id="qEmpty">No brands or series yet. {can('masters.manage') ? 'Add them in Brands & Series first.' : 'Use Item-wise quotation.'}<br />
+          <button className="btn p" id="qOpenBrands" hidden={!can('masters.manage')} style={{ marginTop: ui.sp(12) }} onClick={() => navigate('/items/brands?tab=series')}>Open Brands &amp; Series</button></div></div>
       ) : (
       <div className="card ptxc">
         <div className="ptfil qfil">

@@ -4,11 +4,12 @@
  * group with several brands/sizes show as one expandable row with a
  * variants table).
  */
+import { useCan } from '../../lib/access';
 import { useMrpOn } from '../../lib/settings';
 import { Fragment, useEffect, useMemo, useState, type MouseEvent as RMouseEvent } from 'react';
 import { go } from '../../lib/go';
 import { useQuery } from '@tanstack/react-query';
-import { can, formatInr0, money, sumValues, type BatchRow, type RateTable as Rates, packQtyText, type PackInfo } from '@billing/shared';
+import { formatInr0, money, sumValues, type BatchRow, type RateTable as Rates, packQtyText, type PackInfo } from '@billing/shared';
 import { useLocation } from 'react-router-dom';
 import { useFeature, useItemFields, useItemWord } from '../../lib/features';
 import { useMe } from '../../lib/me';
@@ -112,6 +113,8 @@ const editOf = (i: ItemDetail): EditItem => {
 const SC: Record<string, string> = { Paid: 'g', Unpaid: 'a', 'Partly paid': 'b', Overdue: 'r', 'Due today': 'a', Reduced: 'r', Added: 'g' };
 
 export function ItemsPage() {
+  const can = useCan();
+  const cost = can('purchases.view'), manage = can('masters.manage');
   useFitTables();
   const cur = useCur();
   const mrpOn = useMrpOn();
@@ -221,7 +224,7 @@ export function ItemsPage() {
         <div className="pttot" id="itTot">
           {kind === 'p' ? (
             <>
-              <span>Stock value <b>{cur(inr(val))}</b></span>
+              {cost && <span>Stock value <b>{cur(inr(val))}</b></span>}
               <span><i style={{ background: 'var(--amber)' }}></i>Low stock <b>{low}</b></span>
               <span><i style={{ background: 'var(--red)' }}></i>Out of stock <b>{out}</b></span>
               {show.brand && <span>{BRANDS.length} brands</span>}
@@ -230,10 +233,10 @@ export function ItemsPage() {
         </div>
         <div className="sp"></div>
         {/* an icon button, as the ⋯ one: a text button does not fit the top bar at 1280 px (owner's choice) */}
-        {kind === 'p' && <button className="ib" id="itImport" aria-label="Import products" title="Import products" onClick={() => go('/items/import')}><RawIcon d={UP} /></button>}
-        {kind === 'p' && show.brand && <button className="btn" id="itBrands" onClick={() => go('/items/brands')}>Brands &amp; Series</button>}
-        <button className="btn p" data-soon="New item" onClick={() => setAdding(true)}><Icon name="plus" />Add item</button>
-        <div className="rel">
+        {manage && kind === 'p' && <button className="ib" id="itImport" aria-label="Import products" title="Import products" onClick={() => go('/items/import')}><RawIcon d={UP} /></button>}
+        {manage && kind === 'p' && show.brand && <button className="btn" id="itBrands" onClick={() => go('/items/brands')}>Brands &amp; Series</button>}
+        {manage && <button className="btn p" data-soon="New item" onClick={() => setAdding(true)}><Icon name="plus" />Add item</button>}
+        <div className="rel" hidden={!manage}>
           <button className="ib" id="itMoreBtn" aria-label="More options" onClick={toggle('more')}><RawIcon d={DOTS} /></button>
           <div className="pop" id="itMorePop" hidden={pop !== 'more'}>
             <button id="itImportMenu" onClick={() => go('/items/import')}>Import products</button>
@@ -269,8 +272,8 @@ export function ItemsPage() {
             <span id="itQh">{kind === 'p' ? 'Quantity' : cur('Price (₹)')}</span>
           </div>
           <div className="ptlist" id="itList">
-            {rows.length ? rows : <div className="ptempty">No items match.<br /><button className="lnk" data-soon="New item" onClick={() => setAdding(true)}>+ Add item</button></div>}
-            <InactiveList<Item> what="item" keep={(i) => (kind === 'p' ? i.kind === 'goods' : i.kind === 'service')} nameStyle={{ textTransform: 'none', fontSize: 13 }} />
+            {rows.length ? rows : <div className="ptempty">No items match.{manage && <><br /><button className="lnk" data-soon="New item" onClick={() => setAdding(true)}>+ Add item</button></>}</div>}
+            {manage && <InactiveList<Item> what="item" keep={(i) => (kind === 'p' ? i.kind === 'goods' : i.kind === 'service')} nameStyle={{ textTransform: 'none', fontSize: 13 }} />}
           </div>
         </div>
         <div className="ptr2" id="itRight">
@@ -283,8 +286,8 @@ export function ItemsPage() {
               <div className="ptempty">No item selected.</div>
             ) : null}
           </div>
-          {batchOn && item?.batches && !groupSel ? <BatchCard rows={item.batches.rows} shortQty={item.batches.shortQty} unit={item.unit} pack={packOf(item)} canEdit={can(me?.permissions, 'masters.manage')} /> : null}
-          <div className="card ptxc" hidden={!!groupSel}>
+          {batchOn && item?.batches && !groupSel ? <BatchCard rows={item.batches.rows} shortQty={item.batches.shortQty} unit={item.unit} pack={packOf(item)} canEdit={manage} /> : null}
+          <div className="card ptxc" hidden={!!groupSel || !cost}>
             <div className="hd" style={{ margin: 0, padding: ui.sp('14px 16px') }}>
               <h3>Transactions</h3>
               <div className="ptools">
@@ -369,6 +372,8 @@ function latestAvg(i: ItemDetail) {
 const BACK = '<path d="M15 6l-6 6 6 6"/>';
 
 function ItemHead({ i, mrpOn, onBack, onAdjust, onEdit }: { i: ItemDetail; mrpOn: boolean; onBack: (g: string) => void; onAdjust: () => void; onEdit: () => void }) {
+  const can = useCan();
+  const cost = can('purchases.view'), manage = can('masters.manage');
   const show = useItemFields();
   const word = useItemWord();
   const s = n(i.stock ?? '0');
@@ -383,7 +388,7 @@ function ItemHead({ i, mrpOn, onBack, onAdjust, onEdit }: { i: ItemDetail; mrpOn
           <div className="ptt">
             {i.group && <button className="ixs" data-gback={i.group} aria-label={`Back to ${i.group}`} title={`Back to ${i.group}`} onClick={() => onBack(i.group)}><RawIcon d={BACK} /></button>}
             <h2 style={{ textTransform: 'none' }}>{i.group ? vlabel(i, show) : i.name}</h2>
-            <button className="ixs" id="itEdit" aria-label="Edit item" title="Edit item" onClick={onEdit}><Icon name="edit" /></button>
+            {manage && <button className="ixs" id="itEdit" aria-label="Edit item" title="Edit item" onClick={onEdit}><Icon name="edit" /></button>}
             {show.brand && i.brand && !i.group && <span className="brc">{i.brand}</span>}
           </div>
           <div className="ptmeta">
@@ -396,8 +401,8 @@ function ItemHead({ i, mrpOn, onBack, onAdjust, onEdit }: { i: ItemDetail; mrpOn
           </div>
         </div>
         <div className="ptacts">
-          {i.kind !== 'service' && <button className="btn sm" id="itAdj" onClick={onAdjust}><Icon name="swap" />Adjust stock</button>}
-          <button className="btn p sm" data-sellitem={i.id} onClick={() => go(`/sales/new?item=${i.id}`)}><Icon name="plus" />Sell</button>
+          {manage && i.kind !== 'service' && <button className="btn sm" id="itAdj" onClick={onAdjust}><Icon name="swap" />Adjust stock</button>}
+          {can('sales.create') && <button className="btn p sm" data-sellitem={i.id} onClick={() => go(`/sales/new?item=${i.id}`)}><Icon name="plus" />Sell</button>}
         </div>
       </div>
       <div className="itfig itlay">
@@ -406,10 +411,10 @@ function ItemHead({ i, mrpOn, onBack, onAdjust, onEdit }: { i: ItemDetail; mrpOn
           <div><small>Sale Price</small><span><b className={aboveMrp ? 'neg' : ''}>{inr2f(i.sale)}</b>{i.kind !== 'service' && n(i.purchase) > 0 && <span className="tagw g" id="itMarginPct" title="Margin on the latest purchase price">{Math.round(m.div(i.purchase).times(100).toNumber())}%</span>}{aboveMrp && <span className="tagw r">Above MRP</span>}</span></div>
           {i.kind !== 'service' && (
             <>
-              <div><small>Purchase Price</small><span><b>{latestAvg(i)}</b><span className="tagw n">Latest/Avg</span></span></div>
+              {cost && <div><small>Purchase Price</small><span><b>{latestAvg(i)}</b><span className="tagw n">Latest/Avg</span></span></div>}
               {/* with MRP switched off the prototype strips every red .neg from this header (its MRP patch), so "Out of stock" quantity isn't red */}
               <div><small>In Stock</small><span><b className={l === 'out' ? (mrpOn ? 'neg' : '') : l === 'low' ? 'lowq' : ''}>{i.packUnit ? packQtyText(s, i.unit, packOf(i)) : `${qfmt(s)} ${i.unit}`}</b>{l === 'low' ? <span className="tagw">Below {qfmt(i.minStock)}</span> : l === 'out' ? <span className="tagw r">Out of stock</span> : null}</span></div>
-              <div><small>Stock Value</small><span><b>{inr2f(i.rateTable?.value ?? '0')}</b></span></div>
+              {cost && <div><small>Stock Value</small><span><b>{inr2f(i.rateTable?.value ?? '0')}</b></span></div>}
             </>
           )}
         </div>
@@ -420,6 +425,8 @@ function ItemHead({ i, mrpOn, onBack, onAdjust, onEdit }: { i: ItemDetail; mrpOn
 }
 
 function GroupHead({ g, ms, mrpOn, cur, onPick }: { g: string; ms: Item[]; mrpOn: boolean; cur: (t: string) => string; onPick: (id: string) => void }) {
+  const can = useCan();
+  const cost = can('purchases.view');
   const show = useItemFields();
   const word = useItemWord();
   const f = ms[0]!;
@@ -433,17 +440,17 @@ function GroupHead({ g, ms, mrpOn, cur, onPick }: { g: string; ms: Item[]; mrpOn
           <div className="ptmeta">
             {f.hsn && <span className="needs-gst">HSN {f.hsn}</span>}
             {show.category && <span>{f.category || 'No category'}</span>}<span>Unit: {f.unit}</span><span className="needs-gst">GST {gst(f)}%</span>
-            <span>Total stock {qfmt(tot)} {f.unit}</span><span>Value {cur(inr(val))}</span>
+            <span>Total stock {qfmt(tot)} {f.unit}</span>{cost && <span>Value {cur(inr(val))}</span>}
           </div>
         </div>
         <div className="ptacts">
-          <button className="btn sm" data-gprices={g} onClick={() => soon('Price manager')}><Icon name="edit" />Update prices</button>
+          {can('masters.manage') && <button className="btn sm" data-gprices={g} onClick={() => soon('Price manager')}><Icon name="edit" />Update prices</button>}
         </div>
       </div>
       <div className="tw" style={{ margin: ui.sp('14px -4px 0'), overflowX: 'auto' }}>
         <table className="ptt2 vtab">
           <thead>
-            <tr>{show.brand && <th>Brand</th>}{show.series && <th>Series / size</th>}<th>Item code</th>{mrpOn && <th className="n">{word('mrp', 'MRP')}</th>}<th className="n">LP</th><th className="n">Purchase</th><th className="n">Sale</th><th className="n">Margin</th><th className="n">Stock</th><th></th></tr>
+            <tr>{show.brand && <th>Brand</th>}{show.series && <th>Series / size</th>}<th>Item code</th>{mrpOn && <th className="n">{word('mrp', 'MRP')}</th>}{cost && <><th className="n">LP</th><th className="n">Purchase</th></>}<th className="n">Sale</th>{cost && <th className="n">Margin</th>}<th className="n">Stock</th><th></th></tr>
           </thead>
           <tbody>
             {ms.map((x) => {
@@ -453,11 +460,11 @@ function GroupHead({ g, ms, mrpOn, cur, onPick }: { g: string; ms: Item[]; mrpOn
                   <tr tabIndex={0} data-vsel={x.id} onClick={(e) => !(e.target as HTMLElement).closest('button') && onPick(x.id)} onKeyDown={(e) => e.key === 'Enter' && onPick(x.id)}>
                     {show.brand && <td><b style={{ fontWeight: 600 }}>{x.brand || '—'}</b></td>}{show.series && <td>{x.series}</td>}<td className="mono">{x.code}</td>
                     {mrpOn && <td className="n">{n(x.mrp) ? inr2f(x.mrp) : '—'}</td>}
-                    <td className="n">{n(x.listPrice) ? inr2f(x.listPrice) : '—'}</td><td className="n">{inr2f(x.purchase)}</td>
+                    {cost && <><td className="n">{n(x.listPrice) ? inr2f(x.listPrice) : '—'}</td><td className="n">{inr2f(x.purchase)}</td></>}
                     <td className="n"><b>{inr2f(x.sale)}</b>{mrpOn && n(x.mrp) > 0 && n(x.sale) > n(x.mrp) && <small className="neg">Above {word('mrp', 'MRP')}</small>}</td>
-                    <td className={`n ${m < 5 ? 'neg' : ''}`}>{m.toFixed(0)}%</td>
+                    {cost && <td className={`n ${m < 5 ? 'neg' : ''}`}>{m.toFixed(0)}%</td>}
                     <td className={`n ${x.level === 'out' ? 'neg' : x.level === 'low' ? 'lowq' : ''}`}>{qfmt(x.stock)} {x.unit}</td>
-                    <td className="n"><button className="btn sm" data-sellitem={x.id} onClick={() => go(`/sales/new?item=${x.id}`)}>Sell</button></td>
+                    <td className="n">{can('sales.create') && <button className="btn sm" data-sellitem={x.id} onClick={() => go(`/sales/new?item=${x.id}`)}>Sell</button>}</td>
                   </tr>
                 </Fragment>
               );

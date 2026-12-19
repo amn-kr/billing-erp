@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 import { ui } from '../../../styles/uiSize';
 import { Icon } from '../../../components/Icon';
+import { useCan } from '../../../lib/access';
 import { inr, inr2f } from '../../../lib/format';
 import { qfmt } from '../../items/ItemsPage';
 import { pct } from '../InvoicePreview';
@@ -82,11 +83,12 @@ export function partyOpts(PT: EParty[], q: string): ComboOpt[] {
     ...L.map((p) => ({ val: p, html: <><span><b>{p.name}</b><small>{p.phone ? '+91 ' + p.phone : ''}{p.city ? ' · ' + p.city : ''}{p.supplier ? ' · supplier' : ''}</small></span><span className={p.balance > 0 ? 'pos' : p.balance < 0 ? 'neg' : 'mu'}>{inr(Math.abs(p.balance))}</span></> })),
   ];
 }
-export function itemOpts(d: EditorData, si: SI, q: string, unitPrice: (it: EItem) => number): ComboOpt[] {
+/** `add`: with "Add new item" on top, for those who may add one. */
+export function itemOpts(d: EditorData, si: SI, q: string, unitPrice: (it: EItem) => number, add: boolean): ComboOpt[] {
   const s = q.toLowerCase();
   const L = d.IT.filter((i) => !s || i.name.toLowerCase().includes(s) || i.code.toLowerCase().includes(s) || i.hsn.includes(s)).slice(0, 30);
   return [
-    { add: true, html: <><Icon name="plus" /><b>Add new item</b>{q ? ` “${q}”` : ''}</>, val: '__add' },
+    ...(add ? [{ add: true, html: <><Icon name="plus" /><b>Add new item</b>{q ? ` “${q}”` : ''}</>, val: '__add' }] : []),
     ...L.map((i) => ({ val: i, html: <><span><b>{i.name}</b><small>{i.code ? i.code + ' · ' : ''}{i.svc ? 'Service' : `Stock ${qfmt(i.stock ?? 0)} ${i.unit}`}</small></span><span><b>{inr2f(unitPrice(i))}</b>{i.stock !== null && i.stock <= 0 ? <small className="neg">Out of stock</small> : null}</span></> })),
   ];
 }
@@ -103,6 +105,7 @@ export function Grid({ d, c, rk, full, toast, onAddItem }: Props) {
   const [qk, setQk] = useState(0);
   const [hi, setHi] = useState<number | null>(null);
   // Settings › Items › Batch No.: the line whose batches are being chosen
+  const addOk = useCan()('masters.manage');
   const [pickAt, setPickAt] = useState<number | null>(null);
   const bv = useBatchView();
   const show = useItemFields();
@@ -183,7 +186,7 @@ export function Grid({ d, c, rk, full, toast, onAddItem }: Props) {
     const i = Number(tr.dataset.ln), f = tEl.dataset.f!;
     if (f === 'name') {
       up2((s) => { const l = s.lines[i]!; l.name = tEl.value; l.item = null; });
-      c.show(`row:${i}`, itemOpts(d, si, tEl.value, priceOf), (v) => pickItem(i, v));
+      c.show(`row:${i}`, itemOpts(d, si, tEl.value, priceOf, addOk), (v) => pickItem(i, v));
       return;
     }
     if (f === 'fr') {
@@ -223,10 +226,10 @@ export function Grid({ d, c, rk, full, toast, onAddItem }: Props) {
         <tr className="qe" id="qeRow" key={`qe${rk}-${qk}`}>
           <td className="c qeb" title="Rapid entry"><svg className="i" viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: BOLT }} /></td>
           <td><div className="gic"><div className="combo"><input className="qei" id="qeItem" defaultValue={qe.item ? qe.item.name : qe.q} placeholder="Rapid entry" title="Type item name or code, then Enter" autoComplete="off" aria-label="Rapid entry"
-            onInput={(e) => { const v = (e.target as HTMLInputElement).value; setQe({ ...qe, item: null, q: v }); c.show('qe', itemOpts(d, si, v, priceOf), qePick); }}
-            onFocus={(e) => { if (!qe.item) { const el = e.target; setTimeout(() => { if (document.activeElement === el) c.show('qe', itemOpts(d, si, el.value, priceOf), qePick); }, 0); } }} /* the box's text when the list opens, not when it got focus: typing may come first */
+            onInput={(e) => { const v = (e.target as HTMLInputElement).value; setQe({ ...qe, item: null, q: v }); c.show('qe', itemOpts(d, si, v, priceOf, addOk), qePick); }}
+            onFocus={(e) => { if (!qe.item) { const el = e.target; setTimeout(() => { if (document.activeElement === el) c.show('qe', itemOpts(d, si, el.value, priceOf, addOk), qePick); }, 0); } }} /* the box's text when the list opens, not when it got focus: typing may come first */
             onBlur={() => setTimeout(() => { const a = document.activeElement as HTMLElement | null; if (!a?.closest('.cbl') && a?.id !== 'qeItem') c.hide(); }, 150)}
-            onKeyDown={(e) => { if (c.cb?.key === 'qe' && comboKey(c, e)) return; if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (qe.item) document.getElementById('qeQty')?.focus(); else c.show('qe', itemOpts(d, si, (e.target as HTMLInputElement).value, priceOf), qePick); } }} /><ComboList c={c} k="qe" grid /></div>
+            onKeyDown={(e) => { if (c.cb?.key === 'qe' && comboKey(c, e)) return; if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (qe.item) document.getElementById('qeQty')?.focus(); else c.show('qe', itemOpts(d, si, (e.target as HTMLInputElement).value, priceOf, addOk), qePick); } }} /><ComboList c={c} k="qe" grid /></div>
             {qe.item && !qe.item.svc ? <small className={(qe.item.stock ?? 0) - lineStock({ item: qe.item, unit: qL?.unit ?? '', qty: qe.qty }) < 0 ? 'neg' : 'mu'}>{(qe.item.stock ?? 0) - lineStock({ item: qe.item, unit: qL?.unit ?? '', qty: qe.qty }) < 0 ? `Only ${qe.item.pack && d.packOn ? stockText(qe.item, qe.item.stock ?? 0) : qfmt(qe.item.stock ?? 0)}` : qe.item.pack && d.packOn ? stockText(qe.item, qe.item.stock ?? 0) : `${qfmt(qe.item.stock ?? 0)} ${qe.item.unit}`}</small> : null}</div></td>
           <td className="ro l mono">{qe.item?.code ?? ''}</td>{show.brand ? <td className="ro l">{qe.item?.brand ?? ''}</td> : null}{show.series ? <td className="ro l">{qe.item?.series ?? ''}</td> : null}{gstCol ? <td className="ro l">{qe.item?.hsn ?? ''}</td> : null}{co.batch ? <td className="ro l"></td> : null}{co.exp ? <td className="ro l"></td> : null}{co.mrp ? <td className="ro">{qL && lineMrp(d, si, qL, null) ? inr2f(lineMrp(d, si, qL, null)!) : ''}</td> : null}
           <QeIn id="qeQty" val={qe.qty} label="Quick add quantity" set={(v) => setQe({ ...qe, qty: v })} onKey={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (e.ctrlKey || e.metaKey) return qeCommit(); const f = document.getElementById('qeFr') as HTMLInputElement; f.focus(); f.select(); } else if (e.key === 'Escape') { e.stopPropagation(); setQe({ item: null, qty: '1', fr: '', disc: '', q: '' }); setQk((k) => k + 1); setTimeout(() => document.getElementById('qeItem')?.focus(), 0); } }} />
@@ -239,7 +242,7 @@ export function Grid({ d, c, rk, full, toast, onAddItem }: Props) {
           <td className="x"><button type="button" className="qeok" id="qeAdd" aria-label="Add this item" title="Add item (Enter)" disabled={!qe.item} onClick={qeCommit}><Icon name="check" /></button></td></tr>
       </thead>
       <tbody id="siRows" ref={tbody} onInput={onInput} onKeyDown={onKey}
-        onFocus={(e) => { const tEl = e.target as unknown as HTMLInputElement; if (tEl.classList.contains('si-item') && !tEl.value) { const i = Number(tEl.closest<HTMLElement>('tr')!.dataset.ln); c.show(`row:${i}`, itemOpts(d, si, '', priceOf), (v) => pickItem(i, v)); } if (tEl.dataset.f === 'fr') setTimeout(() => tEl.select(), 0); }}
+        onFocus={(e) => { const tEl = e.target as unknown as HTMLInputElement; if (tEl.classList.contains('si-item') && !tEl.value) { const i = Number(tEl.closest<HTMLElement>('tr')!.dataset.ln); c.show(`row:${i}`, itemOpts(d, si, '', priceOf, addOk), (v) => pickItem(i, v)); } if (tEl.dataset.f === 'fr') setTimeout(() => tEl.select(), 0); }}
         onChange={(e) => { const tEl = e.target as unknown as HTMLSelectElement; const tr = tEl.closest<HTMLElement>('tr[data-ln]'); if (tr && tEl.dataset.f === 'gst') up2((s) => { s.lines[Number(tr.dataset.ln)]!.gst = Number(tEl.value); }); }}
         onBlur={(e) => {
           const tEl = e.target as unknown as HTMLInputElement;
