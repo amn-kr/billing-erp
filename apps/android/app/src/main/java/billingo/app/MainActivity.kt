@@ -52,6 +52,8 @@ import billingo.app.ui.docs.ChallanFormScreen
 import billingo.app.ui.docs.ChallanScreen
 import billingo.app.ui.docs.ChallansScreen
 import billingo.app.ui.docs.CreditFormScreen
+import billingo.app.ui.docs.AgentScreen
+import billingo.app.ui.docs.CommissionScreen
 import billingo.app.ui.docs.CreditScreen
 import billingo.app.ui.docs.CreditsScreen
 import billingo.app.ui.docs.PaymentsScreen
@@ -313,6 +315,14 @@ class MainActivity : AppCompatActivity() {
                                         android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, no), android.widget.Toast.LENGTH_SHORT).show()
                                         m.loadHome(); m.docsChanged()
                                     }
+                                    Route.Commission -> CommissionScreen(m.server, m.docsVersion, { m.back() }, { e -> m.open(Route.Agent(e.id, e.name)) }) { m.loadHome(); m.docsChanged() }
+                                    is Route.Agent -> AgentScreen(
+                                        m.server, top.id, top.name, m.docsVersion, { m.back() },
+                                        onParty = { id, name -> m.open(Route.Party(id, name)) },
+                                        onBill = { id, no -> m.open(Route.Bill(id, no)) },
+                                        onCredit = { id, no -> m.open(Route.Credit(id, no)) },
+                                        onChanged = { m.loadHome(); m.docsChanged() },
+                                    )
                                     Route.SaleSaved -> SavedScreen(m.sale, features, s.me.business?.itemOptions, onNew = { m.saleAgain(features); m.replace(Route.Sale) }, onDone = { m.back() })
                                 }
                                 }
@@ -353,6 +363,7 @@ class MainActivity : AppCompatActivity() {
                                     onChallans = { menuOpen = false; m.open(Route.Challans) },
                                     onPayments = { menuOpen = false; m.open(Route.Payments) },
                                     onCredits = { menuOpen = false; m.open(Route.Credits) },
+                                    onCommission = { menuOpen = false; m.open(Route.Commission) },
                                     onGst = gst,
                                     onSignOut = { menuOpen = false; signOutOpen = true },
                                     onCheckUpdate = { m.checkUpdate(BuildConfig.VERSION_NAME) },

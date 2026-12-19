@@ -206,6 +206,12 @@ class Api(private val base: String, private val store: Store, private val client
     /** a new credit note ([key]: its one-time key), or a saved one changed (same number; the passcode when the shop asks for it) */
     suspend fun saveCreditNote(body: JsonObject, key: String, id: String? = null, passcode: String? = null): SavedNo =
         if (id == null) send("POST", "/credit-notes", body, SavedNo.serializer(), key = key) else send("PUT", "/credit-notes/$id", body, SavedNo.serializer(), passcode = passcode)
+    // 8.6f: agent commission
+    suspend fun commission(): List<CommissionAgent> = send("GET", "/commission", null, ListSerializer(CommissionAgent.serializer()))
+    /** pays an agent ([key]: its one-time key, so a weak signal never pays twice) */
+    suspend fun payCommission(body: JsonObject, key: String) { send<Unit>("POST", "/commission/payouts", body, null, key = key) }
+    suspend fun updateReferrer(id: String, body: JsonObject) { send<Unit>("PATCH", "/referrers/$id", body, null) }
+    suspend fun setCommissionRule(r: CommissionRule) { send<Unit>("PUT", "/commission-rules", buildJsonObject { put("category", r.category); put("kind", r.kind); put("value", r.value) }, null) }
     suspend fun quotations(): List<QuoteRow> = send("GET", "/sales?kind=quotation", null, ListSerializer(QuoteRow.serializer()))
     suspend fun saleDoc(id: String): SaleDoc = send("GET", "/sales/$id", null, SaleDoc.serializer())
     // 8.6a: Sale Bills
