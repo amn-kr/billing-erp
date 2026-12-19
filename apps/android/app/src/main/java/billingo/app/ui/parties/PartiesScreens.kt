@@ -213,14 +213,18 @@ fun PartiesScreen(api: Api, startBal: String, onBack: () -> Unit, onParty: (Part
 fun PartyScreen(
     api: Api, id: String, name: String, shop: String, onBack: () -> Unit, onStatement: () -> Unit, onEdit: () -> Unit, onLater: () -> Unit,
     onBill: (id: String, number: String) -> Unit = { _, _ -> onLater() }, onNewBill: () -> Unit = onLater, onTakePayment: () -> Unit = onLater,
+    onCredit: (id: String, number: String) -> Unit = { _, _ -> onLater() },
 ) {
     val ctx = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    /** A sale opens its page (8.6a): the transactions name it by number, so its id is looked up first. */
+    /** A sale (8.6a) or credit note (8.6e-2) opens its page: the transactions name it by number, so its id is looked up first. */
     fun open(t: PartyTx) {
-        if (t.type != "Sale") { onLater(); return }
+        if (t.type != "Sale" && t.type != "Credit note") { onLater(); return }
         scope.launch {
-            try { api.bills().firstOrNull { it.number == t.no }?.let { onBill(it.id, it.number) } ?: onLater() }
+            try {
+                if (t.type == "Sale") api.bills().firstOrNull { it.number == t.no }?.let { onBill(it.id, it.number) } ?: onLater()
+                else api.creditNotes().firstOrNull { it.number == t.no }?.let { onCredit(it.id, it.number) } ?: onLater()
+            }
             catch (e: billingo.app.data.ApiError) { Toast.makeText(ctx, if (e.status == 0) ctx.getString(R.string.no_internet) else e.message, Toast.LENGTH_SHORT).show() }
         }
     }

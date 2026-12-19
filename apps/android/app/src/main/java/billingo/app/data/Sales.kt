@@ -306,3 +306,56 @@ data class Due(val to: String, val kind: String = "invoice", val number: String 
 
 @Serializable
 data class Received(val id: String, val number: String = "", val amount: String = "0", val partyName: String = "")
+
+// 8.6e-2: credit notes (goods returned by customers)
+
+/** A credit note in the list (GET /credit-notes): the bills it returns, and the credit not used yet. */
+@Serializable
+data class CreditRow(
+    val id: String,
+    val number: String,
+    val date: String,
+    val party: DocParty? = null,
+    val partyName: String = "",
+    val reason: String = "",
+    val settle: String = "adjust",
+    val refundMode: String = "",
+    val against: List<String> = emptyList(),
+    val qty: String = "0",
+    val total: String = "0",
+    val unused: String = "0",
+    val cancelled: Boolean = false,
+)
+
+@Serializable
+data class CreditLine(
+    /** one batch, null = No batch, [SOLD] when the server leaves it out (the batches the bill sold) */
+    val batchId: String? = SOLD,
+    val invoiceId: String? = null,
+    val itemId: String? = null,
+    val name: String = "",
+    val unit: String = "",
+    val qty: String = "0",
+    val price: String = "0",
+    val gstRate: String = "0",
+) {
+    companion object { const val SOLD = "" }
+}
+
+/** One credit note, to change it (GET /credit-notes/:id). */
+@Serializable
+data class CreditDoc(
+    val id: String,
+    val number: String,
+    val date: String,
+    val partyId: String? = null,
+    val reason: String = "",
+    val settle: String = "adjust",
+    val refundMode: String = "Cash",
+    val cancelled: Boolean = false,
+    val lines: List<CreditLine> = emptyList(),
+)
+
+/** A line of a bill and how much of it can still come back (GET /sales/:id/returnable), in the item's own unit. */
+@Serializable
+data class Returnable(val itemId: String? = null, val name: String = "", val unit: String = "", val sold: String = "0", val max: String = "0", val price: String = "0", val gstRate: String = "0")

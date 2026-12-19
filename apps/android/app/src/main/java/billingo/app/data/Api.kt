@@ -197,6 +197,15 @@ class Api(private val base: String, private val store: Store, private val client
         if (id == null) send("POST", "/receipts", body, Received.serializer()) else send("PUT", "/receipts/$id", body, Received.serializer(), passcode = passcode)
     /** Delete a payment received, as on the computer (owner, 23 Nov 2026): undone in the books, hidden from the lists, kept in the records */
     suspend fun deleteReceipt(id: String, passcode: String? = null) { send<Unit>("POST", "/receipts/$id/delete", buildJsonObject {}, null, passcode = passcode) }
+    // 8.6e-2: credit notes
+    suspend fun creditNotes(): List<CreditRow> = send("GET", "/credit-notes", null, ListSerializer(CreditRow.serializer()))
+    suspend fun creditNote(id: String): CreditDoc = send("GET", "/credit-notes/$id", null, CreditDoc.serializer())
+    /** what can still come back on a bill; [except]: a credit note being changed (what it returned can be returned again) */
+    suspend fun returnable(billId: String, except: String? = null): List<Returnable> =
+        send("GET", "/sales/$billId/returnable" + (except?.let { "?except=$it" } ?: ""), null, ListSerializer(Returnable.serializer()))
+    /** a new credit note ([key]: its one-time key), or a saved one changed (same number; the passcode when the shop asks for it) */
+    suspend fun saveCreditNote(body: JsonObject, key: String, id: String? = null, passcode: String? = null): SavedNo =
+        if (id == null) send("POST", "/credit-notes", body, SavedNo.serializer(), key = key) else send("PUT", "/credit-notes/$id", body, SavedNo.serializer(), passcode = passcode)
     suspend fun quotations(): List<QuoteRow> = send("GET", "/sales?kind=quotation", null, ListSerializer(QuoteRow.serializer()))
     suspend fun saleDoc(id: String): SaleDoc = send("GET", "/sales/$id", null, SaleDoc.serializer())
     // 8.6a: Sale Bills
