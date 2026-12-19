@@ -106,7 +106,7 @@ The app is not only for electrical shops. In the web, Windows and phone apps:
 ## On hold (waiting for a later phase or an owner decision)
 | Item | Waiting for |
 |---|---|
-| **Phase 5 — SaaS + launch**: Razorpay payments, admin console, shop sign-up / onboarding, security review, load test, beta. **On hold by the owner's decision (4 Oct 2026): do not start until the owner asks.** Hosting was done separately by the owner ("Phase 5-lite", below). | owner: do not start yet |
+| **Phase 5 — SaaS + launch**: Cashfree payments (chosen by the owner on 19 Dec 2026, instead of Razorpay), admin console, shop sign-up / onboarding, security review, load test, beta. **On hold by the owner's decision (4 Oct 2026): do not start until the owner asks.** Hosting was done separately by the owner ("Phase 5-lite", below). | owner: do not start yet |
 | **Paid hosting** (AWS Mumbai + Cloudflare Pages, as planned in ARCHITECTURE.md). For now the app runs on free plans set up by the owner — see *Live app* below and `docs/DEPLOY.md`. Moving to paid hosting costs money: owner approval first. | owner decision |
 | **Email provider** (password reset by email, invite emails) | owner: before selling starts |
 | **Google sign-in** | owner: later |

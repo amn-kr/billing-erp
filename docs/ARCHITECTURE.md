@@ -8,7 +8,7 @@ The full plan, with diagrams, is in the Claude doc "Billing ERP — Architecture
 - **Backend:** Node 22 + NestJS 10, Prisma ORM (raw SQL for reports), PostgreSQL 16 with row-level security on `business_id`.
 - **Jobs:** Redis + BullMQ. **Files:** S3 (ap-south-1). **Live updates:** Socket.IO room per business.
 - **Auth:** argon2 passwords, JWT access + refresh tokens, MSG91 phone OTP (optional).
-- **Payments:** Razorpay subscriptions and payment links.
+- **Payments:** Cashfree subscriptions and payment links (owner, 19 Dec 2026; it was Razorpay before). Not built yet. The two unused `razorpay_*` columns in the database get renamed when Phase 5 is built.
 - **Hosting:** AWS Mumbai (ECS Fargate, RDS, ElastiCache). The web app goes on Cloudflare Pages.
 - **Quality:** Vitest, Supertest, Playwright (flows; see `CLAUDE.md`), GitHub Actions. Errors go to Sentry.
 - **Repo:** pnpm workspaces + Turborepo.
@@ -51,10 +51,10 @@ Tables by area:
 | 2 | Masters: parties, items/variants, price lists, godowns, settings, importer | 4–6 | A real backup file imports cleanly |
 | 3 | Transactions: sale editor, quotations, challans, credit notes, payments, purchases, expenses, banking, commission | 7–12 | All flow tests pass against the API |
 | 4 | Reports + Home: tiles, 9 built reports, GSTR-1/3B, P&L, stock, day book, exports | 13–15 | Figures match the pilot for 3 shops |
-| 5 | SaaS + launch: Razorpay, admin console, onboarding, security review, load test, beta | 16–19 | Beta sign-off, restore drill passes |
+| 5 | SaaS + launch: Cashfree, admin console, onboarding, security review, load test, beta | 16–19 | Beta sign-off, restore drill passes |
 
 ## Desktop and mobile apps (owner's decisions, 10 Nov 2026)
-**Order (owner, 10 Nov 2026):** Phase 6 (Windows app) is built now, before Phase 5, which stays on hold until the owner asks. The offline subscription check (15 days without internet, then renew) moves into Phase 5, because there is no subscription to check before Razorpay. Phases 7–9 follow Phase 6 in order.
+**Order (owner, 10 Nov 2026):** Phase 6 (Windows app) is built now, before Phase 5, which stays on hold until the owner asks. The offline subscription check (15 days without internet, then renew) moves into Phase 5, because there is no subscription to check before Cashfree. Phases 7–9 follow Phase 6 in order.
 
 **Two ways a shop runs the software**
 - **Single PC (offline):** the shop's data lives on one Windows PC. Billing works without internet. That PC assigns document numbers itself, using the same prefix and counter rules as the server.
