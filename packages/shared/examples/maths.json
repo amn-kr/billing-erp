@@ -1250,6 +1250,552 @@
         "total": "580.00",
         "byRate": {}
       }
+    },
+    {
+      "name": "GST on transport and labour: one rate",
+      "kind": "sale",
+      "bill": {
+        "mode": "gst",
+        "incl": false,
+        "inter": false,
+        "roundOff": true,
+        "chGst": true,
+        "chTr": "150",
+        "chLab": "75.50",
+        "lines": [
+          {
+            "qty": "3",
+            "price": "1890",
+            "gst": "18",
+            "disc": "0"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "taxable": "5670.00",
+            "tax": "1020.60",
+            "amount": "6690.60"
+          }
+        ],
+        "items": "6690.60",
+        "billDiscount": "0.00",
+        "taxable": "5670.00",
+        "tax": "1061.19",
+        "cgst": "530.60",
+        "sgst": "530.59",
+        "igst": "0.00",
+        "tcs": "0.00",
+        "roundOff": "0.31",
+        "total": "6957.00",
+        "byRate": {
+          "18": {
+            "taxable": "5895.50",
+            "tax": "1061.19"
+          }
+        }
+      }
+    },
+    {
+      "name": "GST on transport and labour: shared over the rates",
+      "kind": "sale",
+      "bill": {
+        "mode": "gst",
+        "incl": false,
+        "inter": false,
+        "roundOff": true,
+        "chGst": true,
+        "chTr": "100",
+        "chLab": "33.33",
+        "lines": [
+          {
+            "qty": "3",
+            "price": "1890",
+            "gst": "18",
+            "disc": "0"
+          },
+          {
+            "qty": "12",
+            "price": "95",
+            "gst": "5",
+            "disc": "0"
+          },
+          {
+            "qty": "2",
+            "price": "40",
+            "gst": "0",
+            "disc": "0"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "taxable": "5670.00",
+            "tax": "1020.60",
+            "amount": "6690.60"
+          },
+          {
+            "taxable": "1140.00",
+            "tax": "57.00",
+            "amount": "1197.00"
+          },
+          {
+            "taxable": "80.00",
+            "tax": "0.00",
+            "amount": "80.00"
+          }
+        ],
+        "items": "7967.60",
+        "billDiscount": "0.00",
+        "taxable": "6890.00",
+        "tax": "1098.45",
+        "cgst": "549.23",
+        "sgst": "549.22",
+        "igst": "0.00",
+        "tcs": "0.00",
+        "roundOff": "0.22",
+        "total": "8122.00",
+        "byRate": {
+          "0": {
+            "taxable": "81.55",
+            "tax": "0.00"
+          },
+          "5": {
+            "taxable": "1162.06",
+            "tax": "58.10"
+          },
+          "18": {
+            "taxable": "5779.72",
+            "tax": "1040.35"
+          }
+        }
+      }
+    },
+    {
+      "name": "GST on charges: prices include GST, bill discount, bank charge without GST",
+      "kind": "sale",
+      "bill": {
+        "mode": "gst",
+        "incl": true,
+        "inter": false,
+        "roundOff": true,
+        "chGst": true,
+        "bdiscP": "7.5",
+        "chTr": "250",
+        "chBank": "20",
+        "lines": [
+          {
+            "qty": "1",
+            "price": "2230.20",
+            "gst": "18",
+            "disc": "0"
+          },
+          {
+            "qty": "4",
+            "price": "112.10",
+            "gst": "12",
+            "disc": "0"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "taxable": "1890.00",
+            "tax": "340.20",
+            "amount": "2230.20"
+          },
+          {
+            "taxable": "400.36",
+            "tax": "48.04",
+            "amount": "448.40"
+          }
+        ],
+        "items": "2678.60",
+        "billDiscount": "200.90",
+        "taxable": "2118.58",
+        "tax": "401.50",
+        "cgst": "200.75",
+        "sgst": "200.75",
+        "igst": "0.00",
+        "tcs": "0.00",
+        "roundOff": "-0.08",
+        "total": "2790.00",
+        "byRate": {
+          "12": {
+            "taxable": "414.03",
+            "tax": "49.68"
+          },
+          "18": {
+            "taxable": "1954.55",
+            "tax": "351.82"
+          }
+        }
+      }
+    },
+    {
+      "name": "GST on charges: IGST (other state, SEZ or overseas)",
+      "kind": "sale",
+      "bill": {
+        "mode": "gst",
+        "incl": false,
+        "inter": true,
+        "roundOff": true,
+        "chGst": true,
+        "chTr": "199.99",
+        "lines": [
+          {
+            "qty": "2",
+            "price": "1890",
+            "gst": "18",
+            "disc": "0"
+          },
+          {
+            "qty": "5",
+            "price": "62.5",
+            "gst": "5",
+            "disc": "0"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "taxable": "3780.00",
+            "tax": "680.40",
+            "amount": "4460.40"
+          },
+          {
+            "taxable": "312.50",
+            "tax": "15.63",
+            "amount": "328.13"
+          }
+        ],
+        "items": "4788.53",
+        "billDiscount": "0.00",
+        "taxable": "4092.50",
+        "tax": "730.04",
+        "cgst": "0.00",
+        "sgst": "0.00",
+        "igst": "730.04",
+        "tcs": "0.00",
+        "roundOff": "0.47",
+        "total": "5023.00",
+        "byRate": {
+          "5": {
+            "taxable": "327.77",
+            "tax": "16.39"
+          },
+          "18": {
+            "taxable": "3964.72",
+            "tax": "713.65"
+          }
+        }
+      }
+    },
+    {
+      "name": "GST on charges with TCS",
+      "kind": "sale",
+      "bill": {
+        "mode": "gst",
+        "incl": false,
+        "inter": false,
+        "roundOff": true,
+        "chGst": true,
+        "tcsRate": "0.1",
+        "chTr": "5000",
+        "chLab": "1200",
+        "lines": [
+          {
+            "qty": "40",
+            "price": "13999",
+            "gst": "18",
+            "disc": "0"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "taxable": "559960.00",
+            "tax": "100792.80",
+            "amount": "660752.80"
+          }
+        ],
+        "items": "660752.80",
+        "billDiscount": "0.00",
+        "taxable": "559960.00",
+        "tax": "101908.80",
+        "cgst": "50954.40",
+        "sgst": "50954.40",
+        "igst": "0.00",
+        "tcs": "668.07",
+        "roundOff": "0.13",
+        "total": "668737.00",
+        "byRate": {
+          "18": {
+            "taxable": "566160.00",
+            "tax": "101908.80"
+          }
+        }
+      }
+    },
+    {
+      "name": "GST on charges: nothing to tax on a bill of zero",
+      "kind": "sale",
+      "bill": {
+        "mode": "gst",
+        "incl": false,
+        "inter": false,
+        "roundOff": true,
+        "chGst": true,
+        "chTr": "100",
+        "bdiscP": "100",
+        "lines": [
+          {
+            "qty": "1",
+            "price": "500",
+            "gst": "18",
+            "disc": "0"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "taxable": "500.00",
+            "tax": "90.00",
+            "amount": "590.00"
+          }
+        ],
+        "items": "590.00",
+        "billDiscount": "590.00",
+        "taxable": "0.00",
+        "tax": "0.00",
+        "cgst": "0.00",
+        "sgst": "0.00",
+        "igst": "0.00",
+        "tcs": "0.00",
+        "roundOff": "0.00",
+        "total": "100.00",
+        "byRate": {
+          "18": {
+            "taxable": "0.00",
+            "tax": "0.00"
+          }
+        }
+      }
+    },
+    {
+      "name": "GST on charges asked for, but GST switched off",
+      "kind": "sale",
+      "bill": {
+        "mode": "none",
+        "incl": false,
+        "inter": false,
+        "roundOff": true,
+        "chGst": true,
+        "chTr": "100",
+        "lines": [
+          {
+            "qty": "3",
+            "price": "1890",
+            "gst": "18",
+            "disc": "0"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "taxable": "5670.00",
+            "tax": "0.00",
+            "amount": "5670.00"
+          }
+        ],
+        "items": "5670.00",
+        "billDiscount": "0.00",
+        "taxable": "5670.00",
+        "tax": "0.00",
+        "cgst": "0.00",
+        "sgst": "0.00",
+        "igst": "0.00",
+        "tcs": "0.00",
+        "roundOff": "0.00",
+        "total": "5770.00",
+        "byRate": {}
+      }
+    },
+    {
+      "name": "Purchase: GST on transport and labour",
+      "kind": "purchase",
+      "bill": {
+        "mode": "gst",
+        "incl": false,
+        "inter": false,
+        "roundOff": true,
+        "chGst": true,
+        "bdiscP": "2",
+        "chTr": "250",
+        "chLab": "40",
+        "lines": [
+          {
+            "qty": "10",
+            "price": "58",
+            "gst": "18",
+            "disc": "0"
+          },
+          {
+            "qty": "5",
+            "price": "1560",
+            "gst": "5",
+            "disc": "0"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "taxable": "580.00",
+            "tax": "104.40",
+            "amount": "684.40"
+          },
+          {
+            "taxable": "7800.00",
+            "tax": "390.00",
+            "amount": "8190.00"
+          }
+        ],
+        "items": "8874.40",
+        "billDiscount": "177.49",
+        "taxable": "8212.40",
+        "tax": "501.62",
+        "cgst": "250.81",
+        "sgst": "250.81",
+        "igst": "0.00",
+        "tcs": "0.00",
+        "roundOff": "-0.02",
+        "total": "9004.00",
+        "byRate": {
+          "5": {
+            "taxable": "7913.93",
+            "tax": "395.70"
+          },
+          "18": {
+            "taxable": "588.47",
+            "tax": "105.92"
+          }
+        }
+      }
+    },
+    {
+      "name": "Purchase: reverse charge, the GST is not paid to the supplier",
+      "kind": "purchase",
+      "bill": {
+        "mode": "gst",
+        "incl": false,
+        "inter": false,
+        "roundOff": true,
+        "rcm": true,
+        "chTr": "100",
+        "lines": [
+          {
+            "qty": "10",
+            "price": "58",
+            "gst": "18",
+            "disc": "0"
+          },
+          {
+            "qty": "3",
+            "price": "410.55",
+            "gst": "5",
+            "disc": "4"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "taxable": "580.00",
+            "tax": "104.40",
+            "amount": "580.00"
+          },
+          {
+            "taxable": "1182.38",
+            "tax": "59.12",
+            "amount": "1182.38"
+          }
+        ],
+        "items": "1762.38",
+        "billDiscount": "0.00",
+        "taxable": "1762.38",
+        "tax": "163.52",
+        "cgst": "81.76",
+        "sgst": "81.76",
+        "igst": "0.00",
+        "tcs": "0.00",
+        "roundOff": "-0.38",
+        "total": "1862.00",
+        "byRate": {
+          "5": {
+            "taxable": "1182.38",
+            "tax": "59.12"
+          },
+          "18": {
+            "taxable": "580.00",
+            "tax": "104.40"
+          }
+        }
+      }
+    },
+    {
+      "name": "Purchase: reverse charge, rates never include GST",
+      "kind": "purchase",
+      "bill": {
+        "mode": "gst",
+        "incl": true,
+        "inter": false,
+        "roundOff": true,
+        "rcm": true,
+        "chGst": true,
+        "chTr": "60",
+        "bdisc": "25",
+        "lines": [
+          {
+            "qty": "6",
+            "price": "1840.80",
+            "gst": "18",
+            "disc": "0"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "taxable": "11044.80",
+            "tax": "1988.06",
+            "amount": "11044.80"
+          }
+        ],
+        "items": "11044.80",
+        "billDiscount": "25.00",
+        "taxable": "11019.80",
+        "tax": "1994.36",
+        "cgst": "997.18",
+        "sgst": "997.18",
+        "igst": "0.00",
+        "tcs": "0.00",
+        "roundOff": "0.20",
+        "total": "11080.00",
+        "byRate": {
+          "18": {
+            "taxable": "11079.80",
+            "tax": "1994.36"
+          }
+        }
+      }
     }
   ],
   "words": [

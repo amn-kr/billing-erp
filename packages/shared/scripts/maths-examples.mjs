@@ -43,6 +43,17 @@ const BILLS = [
   ['Purchase: bill discount and charges', 'purchase', { ...base, bdiscP: '2', chTr: '250', chLab: '40', lines: [L('10', '58'), L('5', '1560')] }],
   ['Purchase: round off off', 'purchase', { ...base, roundOff: false, lines: [L('7', '13.37')] }],
   ['Purchase: GST switched off', 'purchase', { ...base, mode: 'none', lines: [L('10', '58')] }],
+  // GST on transport and labour, SEZ / other state with it, and reverse charge (phone, 19 Dec 2026)
+  ['GST on transport and labour: one rate', 'sale', { ...base, chGst: true, chTr: '150', chLab: '75.50', lines: [L('3', '1890')] }],
+  ['GST on transport and labour: shared over the rates', 'sale', { ...base, chGst: true, chTr: '100', chLab: '33.33', lines: [L('3', '1890', '18'), L('12', '95', '5'), L('2', '40', '0')] }],
+  ['GST on charges: prices include GST, bill discount, bank charge without GST', 'sale', { ...base, incl: true, chGst: true, bdiscP: '7.5', chTr: '250', chBank: '20', lines: [L('1', '2230.20'), L('4', '112.10', '12')] }],
+  ['GST on charges: IGST (other state, SEZ or overseas)', 'sale', { ...base, inter: true, chGst: true, chTr: '199.99', lines: [L('2', '1890'), L('5', '62.5', '5')] }],
+  ['GST on charges with TCS', 'sale', { ...base, chGst: true, tcsRate: '0.1', chTr: '5000', chLab: '1200', lines: [L('40', '13999')] }],
+  ['GST on charges: nothing to tax on a bill of zero', 'sale', { ...base, chGst: true, chTr: '100', bdiscP: '100', lines: [L('1', '500')] }],
+  ['GST on charges asked for, but GST switched off', 'sale', { ...base, mode: 'none', chGst: true, chTr: '100', lines: [L('3', '1890')] }],
+  ['Purchase: GST on transport and labour', 'purchase', { ...base, chGst: true, bdiscP: '2', chTr: '250', chLab: '40', lines: [L('10', '58'), L('5', '1560', '5')] }],
+  ['Purchase: reverse charge, the GST is not paid to the supplier', 'purchase', { ...base, rcm: true, chTr: '100', lines: [L('10', '58'), L('3', '410.55', '5', '4')] }],
+  ['Purchase: reverse charge, rates never include GST', 'purchase', { ...base, incl: true, rcm: true, chGst: true, chTr: '60', bdisc: '25', lines: [L('6', '1840.80')] }],
 ];
 
 const WORDS = ['0', '1', '15', '100', '105.50', '1000', '5717', '19999.99', '100000', '1234567.89', '10000000', '999999999.99'];

@@ -3,6 +3,7 @@ package billingo.app.ui.print
 import billingo.app.data.DocBatch
 import billingo.app.data.SaleDoc
 import billingo.app.ui.parts.Format
+import billingo.app.ui.sale.BillMaths
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -37,7 +38,29 @@ data class PDoc(
     val dcNo: String? = null,
     val dcSub: List<String> = emptyList(),
     val dcTransport: String = "",
+    /** transport and labour carry GST */
+    val chargeGst: Boolean = false,
 )
+
+/**
+ * Taxable value and tax by GST rate, after the bill discount and with taxed charges, so the printed
+ * table adds up to the bill's own tax (the web's byRate). Whole-number rates come first, smallest
+ * first, then the others as they came, like the web's JavaScript object.
+ */
+fun rateTable(d: PDoc): Map<String, Pair<BigDecimal, BigDecimal>> {
+    val dec = PFmt::dec
+    val value = dec(d.taxable) + if (d.chargeGst) dec(d.transport) + dec(d.labour) else BigDecimal.ZERO
+    val tv = BillMaths.spread(value, d.lines.map { dec(it.taxable) })
+    val tx = BillMaths.spread(dec(d.cgst) + dec(d.sgst) + dec(d.igst), d.lines.map { dec(it.tax) })
+    val sums = linkedMapOf<String, Pair<BigDecimal, BigDecimal>>()
+    d.lines.forEachIndexed { i, l ->
+        val k = dec(l.gst).stripTrailingZeros().toPlainString()
+        val r = sums[k] ?: (BigDecimal.ZERO to BigDecimal.ZERO)
+        sums[k] = (r.first + tv[i]) to (r.second + tx[i])
+    }
+    val whole = sums.keys.filter { it.all(Char::isDigit) }.sortedBy { it.toLong() }
+    return (whole + sums.keys.filter { it !in whole }).associateWith { sums.getValue(it) }
+}
 
 /** What the web's fromSale gets besides the bill: Settings › Items and Transactions, the UPI ID, the party's balance. */
 data class DocOpts(
@@ -174,7 +197,7 @@ fun fromSale(v: SaleDoc, o: DocOpts = DocOpts()): PDoc {
                 list = l.listPrice, whole = l.wholesalePrice, price = l.price, discPct = l.discPct, gst = l.gstRate, taxable = l.taxable, tax = l.tax, amount = l.amount,
             )
         },
-        billDiscount = v.billDiscount, taxable = v.taxable, cgst = v.cgst, sgst = v.sgst, igst = v.igst, tcs = v.tcs, transport = v.transport, labour = v.labour, bankCharge = v.bankCharge,
+        billDiscount = v.billDiscount, taxable = v.taxable, cgst = v.cgst, sgst = v.sgst, igst = v.igst, tcs = v.tcs, transport = v.transport, labour = v.labour, bankCharge = v.bankCharge, chargeGst = v.chargeGst,
         roundAmount = v.roundAmount, total = v.total, words = v.words,
         received = recv.setScale(2, RoundingMode.HALF_UP).toPlainString(), payMode = if (recv.signum() > 0) v.payment?.mode ?: "" else "",
         balance = (if (bal.signum() < 0) BigDecimal.ZERO else bal).setScale(2, RoundingMode.HALF_UP).toPlainString(), partyBalance = o.partyBalance, upi = o.upi,

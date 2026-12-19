@@ -78,6 +78,15 @@ class EditBillTest {
         assertEquals(BigDecimal("500.00"), SaleMaths.before(d, mehta))
     }
 
+    @Test fun `a saved bill keeps its own choice of GST on charges, a copy takes the shop's`() {
+        val on = c.copy(chGst = true)
+        fun charged(x: SaleMaths.Ctx, d: SaleMaths.Draft) = SaleMaths.bill(x, d).chGst
+        assertEquals(false, charged(on, SaleMaths.fromSaved(on, saved).first!!))
+        assertEquals(true, charged(c, SaleMaths.fromSaved(c, saved.copy(chargeGst = true)).first!!))
+        assertEquals(true, charged(on, SaleMaths.copyOf(on, saved, "2026-12-19").first!!))
+        assertEquals(false, charged(c, SaleMaths.copyOf(c, saved.copy(chargeGst = true), "2026-12-19").first!!))
+    }
+
     @Test fun `it goes back without a number, keeping what the phone doesn't change`() {
         val d = SaleMaths.fromSaved(c, saved).first!!
         val b = SaleMaths.body(c, d)

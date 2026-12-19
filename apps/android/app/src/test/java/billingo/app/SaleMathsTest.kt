@@ -73,6 +73,31 @@ class SaleMathsTest {
         assertTrue("another state is IGST", bill.inter)
     }
 
+    @Test fun `a SEZ or overseas party pays IGST even in the shop's own state`() {
+        val c = ctx()
+        val d = SaleMaths.Draft(date = "2026-12-19").let { it.copy(lines = listOf(SaleMaths.newLine(c, it, led))) }
+        for ((type, inter) in listOf("SEZ" to true, "Overseas" to true, "Registered business – regular" to false, "" to false)) {
+            val with = c.copy(parties = listOf(mehta.copy(gstType = type)))
+            val t = SaleMaths.totals(with, d.copy(partyId = "m"))
+            assertEquals(type, inter, t.inter)
+            assertEquals(type, inter, t.igst.signum() > 0 && t.cgst.signum() == 0)
+        }
+    }
+
+    @Test fun `GST on transport and labour follows the shop's setting`() {
+        fun set(on: Boolean, vararg more: Pair<String, JsonPrimitive>) = ShopSettings(true, JsonObject(mapOf("chGst" to JsonPrimitive(on), *more)))
+        fun total(s: ShopSettings): BigDecimal {
+            val c = ctx(settings = s)
+            val d = SaleMaths.Draft(date = "2026-12-19", cash = true, chTr = "100", chBank = "10")
+            return SaleMaths.totals(c, d.copy(lines = listOf(SaleMaths.newLine(c, d, led)))).total
+        }
+        // 85 with GST + 100 transport + 10 bank; the GST on the transport is 12 and never on the bank charge
+        assertEquals(0, BigDecimal("195").compareTo(total(set(false))))
+        assertEquals(0, BigDecimal("207").compareTo(total(set(true))))
+        // a composition shop charges no GST, whatever the switch says
+        assertEquals(0, BigDecimal("195").compareTo(total(set(true, "reg" to JsonPrimitive("composition")))))
+    }
+
     @Test fun `changing the customer re-prices every line`() {
         val c = ctx()
         val d = SaleMaths.Draft(date = "2026-11-21").let { it.copy(lines = listOf(SaleMaths.newLine(c, it, led))) }

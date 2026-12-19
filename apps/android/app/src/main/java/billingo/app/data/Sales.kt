@@ -162,6 +162,8 @@ data class SaleDoc(
     val tcs: String = "0",
     val transport: String = "0",
     val labour: String = "0",
+    /** transport and labour carry GST on this document */
+    val chargeGst: Boolean = false,
     val bankCharge: String = "0",
     val roundAmount: String = "0",
     val total: String = "0",
