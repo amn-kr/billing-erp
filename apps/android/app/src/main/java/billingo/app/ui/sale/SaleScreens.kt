@@ -687,7 +687,8 @@ fun SaleLineScreen(s: SaleSession, index: Int, startItem: String?, onBack: () ->
     val ctx = LocalContext.current
     val c = s.ctx
     val d = s.draft
-    val editing = index >= 0 && d != null && index < d.lines.size
+    // settled when the page opens, so its title does not change while it closes after Delete
+    val editing = remember(d != null) { index >= 0 && d != null && index < d.lines.size }
     // the line being edited lives here until Save; the bill changes only then
     var line by remember { mutableStateOf(if (editing) d!!.lines[index] else if (c != null && d != null && startItem != null) SaleMaths.item(c, startItem)?.let { SaleMaths.newLine(c, d, it) } else null) }
     var searching by remember { mutableStateOf(line == null) }

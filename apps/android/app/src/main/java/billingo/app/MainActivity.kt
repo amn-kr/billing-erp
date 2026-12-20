@@ -21,6 +21,9 @@ import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -84,7 +87,15 @@ import billingo.app.ui.signin.SignInScreen
 import billingo.app.ui.start.ChooseCompanyScreen
 import billingo.app.ui.start.LockScreen
 import billingo.app.ui.start.StartingScreen
+import billingo.app.ui.start.role
 import billingo.app.ui.start.words
+import billingo.app.ui.parts.Loaded
+import billingo.app.ui.parts.LocalKept
+import billingo.app.ui.parts.Page
+import billingo.app.ui.parts.Pop
+import billingo.app.ui.parts.pageMove
+import billingo.app.ui.parts.still
+import billingo.app.ui.theme.Colours
 import billingo.app.ui.theme.BillinGoTheme
 
 class MainActivity : AppCompatActivity() {
@@ -131,6 +142,8 @@ class MainActivity : AppCompatActivity() {
     /** English or Hindi for the whole app; Android keeps the choice (also on Android 7 to 12). */
     private fun setLanguage(code: String) = AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
 
+    private fun pageNow() = Page(model.screen, model.stack.lastOrNull().takeIf { model.screen is Screen.Home }, if (model.screen is Screen.Home) model.stack.size else 0)
+
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -150,12 +163,28 @@ class MainActivity : AppCompatActivity() {
                 var signOutOpen by rememberSaveable { mutableStateOf(false) }
                 val waking by api.slow.collectAsState()
                 val holder = rememberSaveableStateHolder()
-                val kept = remember { mutableSetOf<String>() }
+                val kept = remember { mutableMapOf<String, MutableMap<Any, Loaded<*>>>() }
                 val hindi = resources.configuration.locales[0].language == "hi"
                 if (blocks) { BlocksScreen(onBack = { blocks = false }); return@BillinGoTheme }
                 val problem = words(m.problem)
-                Box(Modifier.fillMaxSize()) {
-                    when (val s = m.screen) {
+                val now = pageNow()
+                // a closed page forgets what it kept, so a second New Item opens empty
+                val live = if (now.screen is Screen.Home) m.stack.mapIndexed { i, r -> "${i + 1}:$r" }.toSet() + now.copy(route = null, depth = 0).key else emptySet()
+                SideEffect { kept.keys.filter { it !in live }.forEach { holder.removeState(it); kept.remove(it) }; live.forEach { kept.getOrPut(it) { mutableMapOf() } } }
+                // with the keyboard open, Back only closes the keyboard (what was typed stays)
+                val imeOpen = WindowInsets.isImeVisible
+                val keyboard = LocalSoftwareKeyboardController.current
+                val focus = LocalFocusManager.current
+                BackHandler(enabled = now.route != null) { if (imeOpen) { focus.clearFocus(); keyboard?.hide() } else m.back() }
+                Box(Modifier.fillMaxSize().background(Colours.Page)) {
+                    AnimatedContent(now, transitionSpec = { pageMove() }, contentKey = { it.key }, label = "page") { p ->
+                    // a page on its way out no longer opens, closes or replaces anything
+                    fun here() = pageNow().key == p.key
+                    fun close() { if (here()) m.back() }
+                    fun swap(r: Route) { if (here()) m.replace(r) }
+                    CompositionLocalProvider(LocalKept provides if (p.screen is Screen.Home) kept.getOrPut(p.key) { mutableMapOf() } else null) {
+                    Box(Modifier.fillMaxSize().still(now.key != p.key)) {
+                    when (val s = p.screen) {
                         is Screen.Starting -> StartingScreen(s.problem, m::resume, { m.signOut() })
                         Screen.SignIn -> SignInScreen(
                             version = BuildConfig.VERSION_NAME,
@@ -175,70 +204,62 @@ class MainActivity : AppCompatActivity() {
                             val shop = s.me.business?.name ?: ""
                             val features = s.me.business?.features.orEmpty()
                             // a screen opened above Home; the phone's Back closes it
-                            val top = m.stack.lastOrNull()
-                            // a closed screen forgets what it kept, so a second New Item opens empty
-                            val live = m.stack.mapIndexed { i, r -> "${i + 1}:$r" }.toSet()
-                            SideEffect { kept.filter { it !in live }.forEach { holder.removeState(it); kept.remove(it) }; kept.addAll(live) }
+                            val top = p.route
                             if (top != null) {
-                                // with the keyboard open, Back only closes the keyboard (what was typed stays)
-                                val imeOpen = WindowInsets.isImeVisible
-                                val keyboard = LocalSoftwareKeyboardController.current
-                                val focus = LocalFocusManager.current
-                                BackHandler { if (imeOpen) { focus.clearFocus(); keyboard?.hide() } else m.back() }
                                 // each open screen keeps its own choices (tab, filter, search) while another is on top
-                                holder.SaveableStateProvider("${m.stack.size}:$top") {
+                                holder.SaveableStateProvider(p.key) {
                                 when (top) {
-                                    is Route.Parties -> PartiesScreen(m.server, top.bal, { m.back() }, { p -> m.open(Route.Party(p.id, p.name)) }, { m.open(Route.PartyForm(null)) })
+                                    is Route.Parties -> PartiesScreen(m.server, top.bal, { close() }, { p -> m.open(Route.Party(p.id, p.name)) }, { m.open(Route.PartyForm(null)) })
                                     is Route.Party -> PartyScreen(
-                                        m.server, top.id, top.name, shop, { m.back() }, { m.open(Route.Statement(top.id, top.name)) }, { m.open(Route.PartyForm(top.id)) }, later,
+                                        m.server, top.id, top.name, shop, { close() }, { m.open(Route.Statement(top.id, top.name)) }, { m.open(Route.PartyForm(top.id)) }, later,
                                         onBill = { id, no -> m.open(Route.Bill(id, no)) }, onNewBill = { m.newSale(features, partyId = top.id) },
                                         onTakePayment = { m.open(Route.Receive(partyId = top.id)) },
                                         onCredit = { id, no -> m.open(Route.Credit(id, no)) },
                                     )
-                                    Route.Items -> ItemsScreen(m.server, { m.back() }, { i -> m.open(Route.Item(i.id, i.name)) }, { code -> m.open(Route.ItemForm(null, code)) }) { n ->
+                                    Route.Items -> ItemsScreen(m.server, { close() }, { i -> m.open(Route.Item(i.id, i.name)) }, { code -> m.open(Route.ItemForm(null, code)) }) { n ->
                                         // Items › More: Price Manager, Bulk Active / Inactive, Brands And Series, Stock Adjustments, Godowns; the rate list comes with the PDF (8.5)
                                         when (n) { 0 -> m.open(Route.Prices); 1 -> m.open(Route.BulkActive); 2 -> m.open(Route.Brands); 3 -> m.open(Route.Adjustments); 4 -> m.open(Route.Godowns); else -> later() }
                                     }
-                                    Route.Prices -> PriceManagerScreen(m.server, { m.back() }, later)
-                                    Route.BulkActive -> BulkActiveScreen(m.server, { m.back() }) { m.loadHome() }
-                                    Route.Brands -> BrandsScreen(m.server) { m.back() }
-                                    Route.Adjustments -> AdjustmentsScreen(m.server, { m.back() }, { id, name -> m.open(Route.Item(id, name)) }) { id -> m.open(Route.Adjust(id)) }
-                                    Route.Godowns -> GodownsScreen(m.server, { m.back() }) { m.open(Route.Transfer) }
-                                    Route.Transfer -> TransferScreen(m.server, { m.back() }) { m.back(); m.loadHome() }
-                                    is Route.Item -> ItemScreen(m.server, top.id, top.name, { m.back() }, { m.open(Route.Adjust(top.id)) }, { m.open(Route.ItemForm(top.id)) }, later) { m.newSale(features, itemId = top.id) }
+                                    Route.Prices -> PriceManagerScreen(m.server, { close() }, later)
+                                    Route.BulkActive -> BulkActiveScreen(m.server, { close() }) { m.loadHome() }
+                                    Route.Brands -> BrandsScreen(m.server) { close() }
+                                    Route.Adjustments -> AdjustmentsScreen(m.server, { close() }, { id, name -> m.open(Route.Item(id, name)) }) { id -> m.open(Route.Adjust(id)) }
+                                    Route.Godowns -> GodownsScreen(m.server, { close() }) { m.open(Route.Transfer) }
+                                    Route.Transfer -> TransferScreen(m.server, { close() }) { close(); m.loadHome() }
+                                    is Route.Item -> ItemScreen(m.server, top.id, top.name, { close() }, { m.open(Route.Adjust(top.id)) }, { m.open(Route.ItemForm(top.id)) }, later) { m.newSale(features, itemId = top.id) }
                                     is Route.ItemForm -> ItemFormScreen(
-                                        m.server, top.id, top.code, s.me.business?.features.orEmpty(), { m.back() },
-                                        onSaved = { id, name -> m.replace(Route.Item(id, name)); m.loadHome() },
+                                        m.server, top.id, top.code, s.me.business?.features.orEmpty(), { close() },
+                                        onSaved = { id, name -> swap(Route.Item(id, name)); m.loadHome() },
                                         onGone = { top.id?.let(m::leaveItem); m.loadHome() },
                                     )
-                                    is Route.Adjust -> AdjustScreen(m.server, top.id) { m.back(); m.loadHome() }
+                                    is Route.Adjust -> AdjustScreen(m.server, top.id) { close(); m.loadHome() }
                                     is Route.PartyForm -> PartyFormScreen(
-                                        m.server, top.id, { m.back() },
+                                        m.server, top.id, { close() },
                                         // from Choose Customer: back to the bill, with the new party on it
-                                        onSaved = { id, name -> if (top.forSale) { m.back(); m.back(); m.saleParty(features, id) } else m.replace(Route.Party(id, name)); m.loadHome() },
+                                        onSaved = { id, name -> if (top.forSale) { if (here()) { m.back(); m.back(); m.saleParty(features, id) } } else swap(Route.Party(id, name)); m.loadHome() },
                                         onGone = { top.id?.let(m::leaveParty); m.loadHome() },
                                     )
-                                    is Route.Statement -> StatementScreen(m.server, top.id, top.name, { m.back() }, later)
+                                    is Route.Statement -> StatementScreen(m.server, top.id, top.name, { close() }, later)
                                     Route.Sale -> SaleScreen(
-                                        m.sale, { m.back() }, { m.open(Route.SaleCustomer) }, { k, item -> m.open(Route.SaleLine(k, item)) },
+                                        m.sale, { close() }, { m.open(Route.SaleCustomer) }, { k, item -> m.open(Route.SaleLine(k, item)) },
                                         onSaved = {
                                             val q = m.sale.saved
                                             // a quotation opens its own page once saved (design 7.4e); a bill shows Bill Saved
                                             if (q != null && q.second.quote) {
-                                                if (q.second.edit != null) m.back() else m.replace(Route.Quote(q.first.id, q.first.number, m.sale.after))
+                                                if (q.second.edit != null) close() else swap(Route.Quote(q.first.id, q.first.number, m.sale.after))
                                                 android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, q.first.number), android.widget.Toast.LENGTH_SHORT).show()
-                                            } else m.replace(Route.SaleSaved)
+                                            } else swap(Route.SaleSaved)
                                             m.loadHome(); m.docsChanged()
                                         },
                                         onNew = { m.saleAgain(features); m.loadHome() },
                                         onTryAgain = { m.saleRetry(features) },
                                         onLater = later,
                                     )
-                                    Route.SaleCustomer -> CustomerScreen(m.sale, { m.back() }) { m.open(Route.PartyForm(null, forSale = true)) }
-                                    is Route.SaleLine -> SaleLineScreen(m.sale, top.index, top.itemId) { m.back() }
-                                    Route.SaleBills -> SaleBillsScreen(m.server, { m.back() }, { b -> m.open(Route.Bill(b.id, b.number)) }) { m.newSale(features) }
+                                    Route.SaleCustomer -> CustomerScreen(m.sale, { close() }) { m.open(Route.PartyForm(null, forSale = true)) }
+                                    is Route.SaleLine -> SaleLineScreen(m.sale, top.index, top.itemId) { close() }
+                                    Route.SaleBills -> SaleBillsScreen(m.server, { close() }, { b -> m.open(Route.Bill(b.id, b.number)) }) { m.newSale(features) }
                                     is Route.Bill -> BillScreen(
-                                        m.server, top.id, top.number, features, s.me.business?.itemOptions, m.docsVersion, { m.back() },
+                                        m.server, top.id, top.number, features, s.me.business?.itemOptions, m.docsVersion, { close() },
                                         onParty = { id, name -> m.open(Route.Party(id, name)) },
                                         onChanged = { m.loadHome(); m.docsChanged() },
                                         onEdit = { m.sale.missingWords = { getString(R.string.eb_missing, it.joinToString(", ")) }; m.editSale(features, top.id) },
@@ -246,11 +267,11 @@ class MainActivity : AppCompatActivity() {
                                         onTakePayment = { p -> m.open(Route.Receive(partyId = p)) },
                                     )
                                     is Route.Quotes -> QuotesScreen(
-                                        m.server, top.pick, { m.back() }, { q -> m.open(Route.Quote(q.id, q.number)) },
+                                        m.server, top.pick, { close() }, { q -> m.open(Route.Quote(q.id, q.number)) },
                                         onItems = { m.newQuote(features) }, onBrand = { m.open(Route.BrandQuote()) },
                                     )
                                     is Route.Quote -> QuoteScreen(
-                                        m.server, top.id, top.number, top.after, features, s.me.business?.itemOptions, m.docsVersion, { m.back() },
+                                        m.server, top.id, top.number, top.after, features, s.me.business?.itemOptions, m.docsVersion, { close() },
                                         onParty = { id, name -> m.open(Route.Party(id, name)) },
                                         onBill = { id, no -> m.open(Route.Bill(id, no)) },
                                         onEdit = { m.sale.missingWords = { getString(R.string.eb_missing, it.joinToString(", ")) }; m.editSale(features, top.id) },
@@ -262,15 +283,15 @@ class MainActivity : AppCompatActivity() {
                                         onChanged = { m.loadHome(); m.docsChanged() },
                                         onLater = later,
                                     )
-                                    is Route.BrandQuote -> BrandQuoteScreen(m.server, features, top.id, top.copyOf, { m.back() }) { id, no ->
+                                    is Route.BrandQuote -> BrandQuoteScreen(m.server, features, top.id, top.copyOf, { close() }) { id, no ->
                                         // a changed one goes back to its page; a new one opens its page (design 7.4e)
-                                        if (top.id != null) m.back() else m.replace(Route.Quote(id, no))
+                                        if (top.id != null) close() else swap(Route.Quote(id, no))
                                         android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, no), android.widget.Toast.LENGTH_SHORT).show()
                                         m.loadHome(); m.docsChanged()
                                     }
-                                    Route.Challans -> ChallansScreen(m.server, { m.back() }, { c -> m.open(Route.Challan(c.id, c.number)) }) { m.newChallan(features) }
+                                    Route.Challans -> ChallansScreen(m.server, { close() }, { c -> m.open(Route.Challan(c.id, c.number)) }) { m.newChallan(features) }
                                     is Route.Challan -> ChallanScreen(
-                                        m.server, top.id, top.number, m.docsVersion, features, s.me.business?.itemOptions, { m.back() },
+                                        m.server, top.id, top.number, m.docsVersion, features, s.me.business?.itemOptions, { close() },
                                         onParty = { id, name -> m.open(Route.Party(id, name)) },
                                         onBill = { id, no -> m.open(Route.Bill(id, no)) },
                                         onEdit = { m.sale.missingWords = { getString(R.string.eb_missing, it.joinToString(", ")) }; m.editChallan(features, top.id) },
@@ -279,55 +300,56 @@ class MainActivity : AppCompatActivity() {
                                         onLater = later,
                                     )
                                     Route.ChallanForm -> ChallanFormScreen(
-                                        m.sale, { m.back() }, { m.open(Route.SaleCustomer) }, { k, item -> m.open(Route.SaleLine(k, item)) },
+                                        m.sale, { close() }, { m.open(Route.SaleCustomer) }, { k, item -> m.open(Route.SaleLine(k, item)) },
                                         onSaved = { id, no ->
                                             // a changed one goes back to its page; a new one opens its page (design 7.4e)
-                                            if (m.sale.draft?.edit != null) m.back() else m.replace(Route.Challan(id, no))
+                                            if (m.sale.draft?.edit != null) close() else swap(Route.Challan(id, no))
                                             android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, no), android.widget.Toast.LENGTH_SHORT).show()
                                             m.loadHome(); m.docsChanged()
                                         },
                                         onTryAgain = { m.saleRetry(features) },
                                     )
-                                    Route.Payments -> PaymentsScreen(m.server, { m.back() }, { r -> m.open(Route.Receipt(r.id, r.number)) }) { m.open(Route.Receive()) }
+                                    Route.Payments -> PaymentsScreen(m.server, { close() }, { r -> m.open(Route.Receipt(r.id, r.number)) }) { m.open(Route.Receive()) }
                                     is Route.Receipt -> ReceiptScreen(
-                                        m.server, top.id, top.number, m.docsVersion, { m.back() },
+                                        m.server, top.id, top.number, m.docsVersion, { close() },
                                         onParty = { id, name -> m.open(Route.Party(id, name)) },
                                         onBill = { id, no -> m.open(Route.Bill(id, no)) },
                                         onEdit = { m.open(Route.Receive(editId = top.id)) },
-                                        onGone = { m.back(); m.loadHome(); m.docsChanged() },
+                                        onGone = { close(); m.loadHome(); m.docsChanged() },
                                     )
-                                    is Route.Receive -> ReceiveScreen(m.server, top.partyId, top.editId, { m.back() }) { id, no ->
+                                    is Route.Receive -> ReceiveScreen(m.server, top.partyId, top.editId, { close() }) { id, no ->
                                         // a changed one goes back to its page; a new one opens its page
-                                        if (top.editId != null) m.back() else m.replace(Route.Receipt(id, no))
+                                        if (top.editId != null) close() else swap(Route.Receipt(id, no))
                                         android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, no), android.widget.Toast.LENGTH_SHORT).show()
                                         m.loadHome(); m.docsChanged()
                                     }
-                                    Route.Credits -> CreditsScreen(m.server, m.docsVersion, { m.back() }, { c -> m.open(Route.Credit(c.id, c.number)) }) { m.open(Route.CreditForm()) }
+                                    Route.Credits -> CreditsScreen(m.server, m.docsVersion, { close() }, { c -> m.open(Route.Credit(c.id, c.number)) }) { m.open(Route.CreditForm()) }
                                     is Route.Credit -> CreditScreen(
-                                        m.server, top.id, top.number, m.docsVersion, { m.back() },
+                                        m.server, top.id, top.number, m.docsVersion, { close() },
                                         onParty = { id, name -> m.open(Route.Party(id, name)) },
                                         onEdit = { m.open(Route.CreditForm(editId = top.id)) },
                                         onChanged = { m.loadHome(); m.docsChanged() },
                                     )
-                                    is Route.CreditForm -> CreditFormScreen(m.server, features, top.editId, { m.back() }) { id, no ->
+                                    is Route.CreditForm -> CreditFormScreen(m.server, features, top.editId, { close() }) { id, no ->
                                         // a changed one goes back to its page; a new one opens its page (design 7.4e)
-                                        if (top.editId != null) m.back() else m.replace(Route.Credit(id, no))
+                                        if (top.editId != null) close() else swap(Route.Credit(id, no))
                                         android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, no), android.widget.Toast.LENGTH_SHORT).show()
                                         m.loadHome(); m.docsChanged()
                                     }
-                                    Route.Commission -> CommissionScreen(m.server, m.docsVersion, { m.back() }, { e -> m.open(Route.Agent(e.id, e.name)) }) { m.loadHome(); m.docsChanged() }
+                                    Route.Commission -> CommissionScreen(m.server, m.docsVersion, { close() }, { e -> m.open(Route.Agent(e.id, e.name)) }) { m.loadHome(); m.docsChanged() }
                                     is Route.Agent -> AgentScreen(
-                                        m.server, top.id, top.name, m.docsVersion, { m.back() },
+                                        m.server, top.id, top.name, m.docsVersion, { close() },
                                         onParty = { id, name -> m.open(Route.Party(id, name)) },
                                         onBill = { id, no -> m.open(Route.Bill(id, no)) },
                                         onCredit = { id, no -> m.open(Route.Credit(id, no)) },
                                         onChanged = { m.loadHome(); m.docsChanged() },
                                     )
-                                    Route.SaleSaved -> SavedScreen(m.sale, features, s.me.business?.itemOptions, onNew = { m.saleAgain(features); m.replace(Route.Sale) }, onDone = { m.back() })
+                                    Route.SaleSaved -> SavedScreen(m.sale, features, s.me.business?.itemOptions, onNew = { m.saleAgain(features); swap(Route.Sale) }, onDone = { close() })
                                 }
                                 }
                                 return@Box
                             }
+                            holder.SaveableStateProvider(p.key) {
                             HomeScreen(
                                 me = s.me,
                                 data = m.home,
@@ -345,10 +367,11 @@ class MainActivity : AppCompatActivity() {
                                 onBill = { b -> m.open(Route.Bill(b.id, b.number)) },
                                 onTakePayment = { m.open(Route.Receive()) },
                             )
-                            if (menuOpen) {
-                                BackHandler { menuOpen = false }
+                            }
+                            Pop(menuOpen) {
                                 SideMenu(
                                     company = s.me.business?.name ?: "",
+                                    role = s.me.role?.let { role(it) }.orEmpty(),
                                     canChange = s.me.memberships.size > 1,
                                     version = BuildConfig.VERSION_NAME,
                                     update = m.update,
@@ -373,19 +396,19 @@ class MainActivity : AppCompatActivity() {
                                     onFingerprint = m::setFingerprint,
                                 )
                             }
-                            if (createOpen) {
-                                BackHandler { createOpen = false }
+                            Pop(createOpen) {
                                 // the sales documents (1st to 5th), New Party (10th) and New Item (11th) open; the others come in later steps
                                 CreateNewSheet({ createOpen = false }) { i -> createOpen = false; when (i) { 0 -> m.newSale(features); 1 -> m.open(Route.Quotes(pick = true)); 2 -> m.newChallan(features); 3 -> m.open(Route.Receive()); 4 -> m.open(Route.CreditForm()); 9 -> m.open(Route.PartyForm(null)); 10 -> m.open(Route.ItemForm(null)); else -> later() } }
                             }
-                            if (signOutOpen) {
-                                BackHandler { signOutOpen = false }
+                            Pop(signOutOpen) {
                                 SignOutBox({ signOutOpen = false }) { signOutOpen = false; m.signOut() }
                             }
                         }
                     }
-                    if (languageOpen) {
-                        BackHandler { languageOpen = false }
+                    }
+                    }
+                    }
+                    Pop(languageOpen) {
                         LanguageSheet(hindi, { languageOpen = false }) { code -> languageOpen = false; setLanguage(code) }
                     }
                 }

@@ -175,9 +175,9 @@ fun ReceiptScreen(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val hi = hindi()
-    val row = load(version) { api.receipts().firstOrNull { it.id == id } }
-    val doc = load(version) { api.receipt(id) }
-    val bills = load(version) { api.bills() }
+    val row = load(version = version) { api.receipts().firstOrNull { it.id == id } }
+    val doc = load(version = version) { api.receipt(id) }
+    val bills = load(version = version) { api.bills() }
     var menu by rememberSaveable { mutableStateOf(false) }
     var ask by rememberSaveable { mutableStateOf(false) }
     var pass by rememberSaveable { mutableStateOf(false) }
@@ -265,7 +265,7 @@ fun ReceiptScreen(
             BackHandler { ask = false }
             val text = (if (r.against.isNotBlank() && !r.atSale) stringResource(R.string.pr_delete_owed, r.against, r.partyName) else stringResource(R.string.pr_delete_adv, r.partyName)) +
                 (if (r.mode == "Cheque") " " + stringResource(R.string.pr_delete_cheque) else "") + "\n\n" + stringResource(R.string.pr_delete_kept)
-            Dim({ if (!busy) ask = false }, centre = true) {
+            Dim({ ask = false }, centre = true, canClose = !busy) {
                 ConfirmBox(stringResource(R.string.pr_delete_q, number), text, stringResource(R.string.go_back), stringResource(R.string.pr_yes_delete), { ask = false }, { if (!busy) delete(null) })
             }
         }
