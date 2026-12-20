@@ -474,14 +474,16 @@ private fun BatchOpt(name: String, sub: String, qty: String?, on: Boolean, subCo
 @Composable
 fun LastPricesSheet(s: SaleSession, itemId: String, itemName: String, unit: String, partyId: String?, partyName: String?, onClose: () -> Unit, onUse: (BigDecimal) -> Unit) {
     val hi = hindi()
+    // on a purchase (8.7b): what this supplier charged before
+    val buying = s.draft?.pur != null
     Dim(onClose) {
         Sheet(stringResource(R.string.sx_last), close = { IconBtn(Icons.Close, stringResource(R.string.close), onClose) }) {
             if (partyId == null) {
-                T(stringResource(R.string.sx_last_need), size = 14.sp, colour = Colours.Text2)
+                T(stringResource(if (buying) R.string.pu_last_need else R.string.sx_last_need), size = 14.sp, colour = Colours.Text2)
                 return@Sheet
             }
-            T(stringResource(R.string.sx_last_sub, partyName ?: "", itemName), size = 12.sp, colour = Colours.Text3)
-            val h = load(itemId, partyId) { s.server.pastPrices(itemId, partyId) }
+            T(stringResource(if (buying) R.string.pu_last_sub else R.string.sx_last_sub, partyName ?: "", itemName), size = 12.sp, colour = Colours.Text3)
+            val h = load(itemId, partyId) { if (buying) s.server.pastPurchases(itemId, partyId, s.draft?.edit?.id) else s.server.pastPrices(itemId, partyId) }
             val rows = h.data
             if (rows == null) { Waiting(h); return@Sheet }
             if (rows.isEmpty()) { T(stringResource(R.string.sx_last_none), Modifier.fillMaxWidth().padding(20.dp), weight = FontWeight.Bold, colour = Colours.Text3, align = TextAlign.Center); return@Sheet }

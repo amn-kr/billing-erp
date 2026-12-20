@@ -166,7 +166,7 @@ fun HomeScreen(
             }
         }
         FootBar {
-            Btn(stringResource(R.string.take_payment), onTakePayment, Modifier.weight(1f), Kind.Soft, Icons.Rupee)
+            Btn(stringResource(R.string.take_payment), onTakePayment, Modifier.weight(1.35f), Kind.Soft, Icons.Rupee)
             IconBtn(Icons.Plus, stringResource(R.string.create_new), onCreate, Kind.Blue)
             Btn(stringResource(R.string.new_bill), onNewBill, Modifier.weight(1f), Kind.Blue)
         }

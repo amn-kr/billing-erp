@@ -59,7 +59,17 @@ import billingo.app.ui.docs.AgentScreen
 import billingo.app.ui.docs.CommissionScreen
 import billingo.app.ui.docs.CreditScreen
 import billingo.app.ui.docs.CreditsScreen
+import billingo.app.ui.docs.DebitFormScreen
+import billingo.app.ui.docs.DebitNoteScreen
+import billingo.app.ui.docs.DebitNotesScreen
+import billingo.app.ui.docs.PayScreen
+import billingo.app.ui.docs.PaymentMadeScreen
+import billingo.app.ui.docs.PaymentsMadeScreen
 import billingo.app.ui.docs.PaymentsScreen
+import billingo.app.ui.docs.PurchaseBillScreen
+import billingo.app.ui.docs.PurchaseBillsScreen
+import billingo.app.ui.docs.PurchaseOrderScreen
+import billingo.app.ui.docs.PurchaseOrdersScreen
 import billingo.app.ui.docs.QuoteScreen
 import billingo.app.ui.docs.ReceiptScreen
 import billingo.app.ui.docs.ReceiveScreen
@@ -215,6 +225,12 @@ class MainActivity : AppCompatActivity() {
                                         onBill = { id, no -> m.open(Route.Bill(id, no)) }, onNewBill = { m.newSale(features, partyId = top.id) },
                                         onTakePayment = { m.open(Route.Receive(partyId = top.id)) },
                                         onCredit = { id, no -> m.open(Route.Credit(id, no)) },
+                                        onNewPurchase = { m.newPurchase(features, partyId = top.id) },
+                                        onPurchase = { id, no -> m.open(Route.PurchaseBill(id, no)) },
+                                        onPay = { m.open(Route.Pay(partyId = top.id)) },
+                                        onPaymentMade = { id, no -> m.open(Route.PaidOut(id, no)) },
+                                        onReceipt = { id, no -> m.open(Route.Receipt(id, no)) },
+                                        onDebit = { id, no -> m.open(Route.DebitNote(id, no)) },
                                     )
                                     Route.Items -> ItemsScreen(m.server, { close() }, { i -> m.open(Route.Item(i.id, i.name)) }, { code -> m.open(Route.ItemForm(null, code)) }) { n ->
                                         // Items › More: Price Manager, Bulk Active / Inactive, Brands And Series, Stock Adjustments, Godowns; the rate list comes with the PDF (8.5)
@@ -234,7 +250,7 @@ class MainActivity : AppCompatActivity() {
                                     )
                                     is Route.Adjust -> AdjustScreen(m.server, top.id) { close(); m.loadHome() }
                                     is Route.PartyForm -> PartyFormScreen(
-                                        m.server, top.id, { close() },
+                                        m.server, top.id, { close() }, supplier = top.forSale && m.sale.draft?.pur != null,
                                         // from Choose Customer: back to the bill, with the new party on it
                                         onSaved = { id, name -> if (top.forSale) { if (here()) { m.back(); m.back(); m.saleParty(features, id) } } else swap(Route.Party(id, name)); m.loadHome() },
                                         onGone = { top.id?.let(m::leaveParty); m.loadHome() },
@@ -245,13 +261,17 @@ class MainActivity : AppCompatActivity() {
                                         onSaved = {
                                             val q = m.sale.saved
                                             // a quotation opens its own page once saved (design 7.4e); a bill shows Bill Saved
-                                            if (q != null && q.second.quote) {
+                                            // a purchase bill or order opens its own page (design 7.4f)
+                                            if (q != null && q.second.pur != null) {
+                                                if (q.second.edit != null) close() else swap(if (q.second.pur?.order == true) Route.PurchaseOrder(q.first.id, q.first.number) else Route.PurchaseBill(q.first.id, q.first.number))
+                                                android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, q.first.number), android.widget.Toast.LENGTH_SHORT).show()
+                                            } else if (q != null && q.second.quote) {
                                                 if (q.second.edit != null) close() else swap(Route.Quote(q.first.id, q.first.number, m.sale.after))
                                                 android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, q.first.number), android.widget.Toast.LENGTH_SHORT).show()
                                             } else swap(Route.SaleSaved)
                                             m.loadHome(); m.docsChanged()
                                         },
-                                        onNew = { m.saleAgain(features); m.loadHome() },
+                                        onNew = { m.saleAgain(features); m.loadHome(); m.docsChanged() },
                                         onTryAgain = { m.saleRetry(features) },
                                         onLater = later,
                                     )
@@ -344,6 +364,57 @@ class MainActivity : AppCompatActivity() {
                                         onCredit = { id, no -> m.open(Route.Credit(id, no)) },
                                         onChanged = { m.loadHome(); m.docsChanged() },
                                     )
+                                    Route.PurchaseBills -> PurchaseBillsScreen(m.server, m.docsVersion, { close() }, { b -> m.open(Route.PurchaseBill(b.id, b.number)) }) { m.newPurchase(features) }
+                                    is Route.PurchaseBill -> PurchaseBillScreen(
+                                        m.server, top.id, top.number, m.docsVersion, { close() },
+                                        onParty = { id, name -> m.open(Route.Party(id, name)) },
+                                        onChanged = { m.loadHome(); m.docsChanged() },
+                                        onEdit = { m.sale.missingWords = { getString(R.string.eb_missing, it.joinToString(", ")) }; m.editPurchase(features, top.id) },
+                                        onOrder = { id, no -> m.open(Route.PurchaseOrder(id, no)) },
+                                        onPay = { p -> m.open(Route.Pay(partyId = p, billId = top.id)) },
+                                        onPayment = { id, no -> m.open(Route.PaidOut(id, no)) },
+                                        onReturn = { p -> m.open(Route.DebitForm(partyId = p, billId = top.id)) },
+                                        onNote = { id, no -> m.open(Route.DebitNote(id, no)) },
+                                        onLater = later,
+                                    )
+                                    Route.PurchaseOrders -> PurchaseOrdersScreen(m.server, m.docsVersion, { close() }, { o -> m.open(Route.PurchaseOrder(o.id, o.number)) }) { m.sale.orderNote = getString(R.string.po_note); m.newOrder(features) }
+                                    is Route.PurchaseOrder -> PurchaseOrderScreen(
+                                        m.server, top.id, top.number, m.docsVersion, { close() },
+                                        onParty = { id, name -> m.open(Route.Party(id, name)) },
+                                        onBill = { id, no -> m.open(Route.PurchaseBill(id, no)) },
+                                        onEdit = { m.sale.missingWords = { getString(R.string.eb_missing, it.joinToString(", ")) }; m.editPurchase(features, top.id) },
+                                        onConvert = { m.sale.missingWords = { getString(R.string.eb_missing, it.joinToString(", ")) }; m.orderToBill(features, top.id) },
+                                        onChanged = { m.docsChanged() },
+                                        onLater = later,
+                                    )
+                                    Route.DebitNotes -> DebitNotesScreen(m.server, m.docsVersion, { close() }, { x -> m.open(Route.DebitNote(x.id, x.number)) }) { m.open(Route.DebitForm()) }
+                                    is Route.DebitNote -> DebitNoteScreen(
+                                        m.server, top.id, top.number, m.docsVersion, { close() },
+                                        onParty = { id, name -> m.open(Route.Party(id, name)) },
+                                        onBill = { id, no -> m.open(Route.PurchaseBill(id, no)) },
+                                        onEdit = { m.open(Route.DebitForm(editId = top.id)) },
+                                        onChanged = { m.loadHome(); m.docsChanged() },
+                                    )
+                                    is Route.DebitForm -> DebitFormScreen(m.server, top.partyId, top.billId, top.editId, { close() }) { id, no ->
+                                        // a changed one goes back to its page; a new one opens its page (design 7.4f)
+                                        if (top.editId != null) close() else swap(Route.DebitNote(id, no))
+                                        android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, no), android.widget.Toast.LENGTH_SHORT).show()
+                                        m.loadHome(); m.docsChanged()
+                                    }
+                                    Route.PaymentsMade -> PaymentsMadeScreen(m.server, m.docsVersion, { close() }, { x -> m.open(Route.PaidOut(x.id, x.number)) }) { m.open(Route.Pay()) }
+                                    is Route.PaidOut -> PaymentMadeScreen(
+                                        m.server, top.id, top.number, m.docsVersion, { close() },
+                                        onParty = { id, name -> m.open(Route.Party(id, name)) },
+                                        onBill = { id, no -> m.open(Route.PurchaseBill(id, no)) },
+                                        onEdit = { m.open(Route.Pay(editId = top.id)) },
+                                        onGone = { close(); m.loadHome(); m.docsChanged() },
+                                    )
+                                    is Route.Pay -> PayScreen(m.server, top.partyId, top.billId, top.editId, { close() }) { id, no ->
+                                        // a changed one goes back to its page; a new one opens its page
+                                        if (top.editId != null) close() else swap(Route.PaidOut(id, no))
+                                        android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, no), android.widget.Toast.LENGTH_SHORT).show()
+                                        m.loadHome(); m.docsChanged()
+                                    }
                                     Route.SaleSaved -> SavedScreen(m.sale, features, s.me.business?.itemOptions, onNew = { m.saleAgain(features); swap(Route.Sale) }, onDone = { close() })
                                 }
                                 }
@@ -387,6 +458,10 @@ class MainActivity : AppCompatActivity() {
                                     onPayments = { menuOpen = false; m.open(Route.Payments) },
                                     onCredits = { menuOpen = false; m.open(Route.Credits) },
                                     onCommission = { menuOpen = false; m.open(Route.Commission) },
+                                    onPurchaseBills = { menuOpen = false; m.open(Route.PurchaseBills) },
+                                    onOrders = { menuOpen = false; m.open(Route.PurchaseOrders) },
+                                    onPaymentsMade = { menuOpen = false; m.open(Route.PaymentsMade) },
+                                    onDebits = { menuOpen = false; m.open(Route.DebitNotes) },
                                     onGst = gst,
                                     onSignOut = { menuOpen = false; signOutOpen = true },
                                     onCheckUpdate = { m.checkUpdate(BuildConfig.VERSION_NAME) },
@@ -397,8 +472,8 @@ class MainActivity : AppCompatActivity() {
                                 )
                             }
                             Pop(createOpen) {
-                                // the sales documents (1st to 5th), New Party (10th) and New Item (11th) open; the others come in later steps
-                                CreateNewSheet({ createOpen = false }) { i -> createOpen = false; when (i) { 0 -> m.newSale(features); 1 -> m.open(Route.Quotes(pick = true)); 2 -> m.newChallan(features); 3 -> m.open(Route.Receive()); 4 -> m.open(Route.CreditForm()); 9 -> m.open(Route.PartyForm(null)); 10 -> m.open(Route.ItemForm(null)); else -> later() } }
+                                // the sales documents (1st to 5th), Purchase Bill (6th), Purchase Order (7th), Payment Out (8th), New Party (10th) and New Item (11th) and Debit Note (12th) open; the others come in later steps
+                                CreateNewSheet({ createOpen = false }) { i -> createOpen = false; when (i) { 0 -> m.newSale(features); 1 -> m.open(Route.Quotes(pick = true)); 2 -> m.newChallan(features); 3 -> m.open(Route.Receive()); 4 -> m.open(Route.CreditForm()); 5 -> m.newPurchase(features); 6 -> { m.sale.orderNote = getString(R.string.po_note); m.newOrder(features) }; 7 -> m.open(Route.Pay()); 9 -> m.open(Route.PartyForm(null)); 10 -> m.open(Route.ItemForm(null)); 11 -> m.open(Route.DebitForm()); else -> later() } }
                             }
                             Pop(signOutOpen) {
                                 SignOutBox({ signOutOpen = false }) { signOutOpen = false; m.signOut() }
