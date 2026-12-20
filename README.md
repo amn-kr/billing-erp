@@ -40,7 +40,7 @@ Web · Windows (works offline) · Android and iPhone (coming)
 
 ## Latest
 
-_Last updated: 19 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
+_Last updated: 20 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 
 | | |
 |---|---|
@@ -357,7 +357,7 @@ node saas.js      # website version (needs: cd ../firebase-site/public && python
 | 5 | SaaS and launch: Cashfree, admin console, onboarding, beta | ⏸ On hold until the owner asks |
 | 6 | Windows app and single-PC offline mode | 🔄 Built; real-PC checks half done (18 Nov), trial pending |
 | 7 | Mobile design | ✅ Done (17 Nov 2026): colours, building blocks, app map and every screen (7.4a to 7.4j) approved |
-| 8 | Android app | 🔄 In progress: 8.1–8.5, 8.6a–8.6e merged, 8.6f (Agent Commission) built; phone app 1.0.14 released (19 Dec 2026) |
+| 8 | Android app | 🔄 In progress: 8.1–8.5, 8.6a–8.6e merged, 8.6f (Agent Commission) built; new side menu and smooth page movement built (20 Dec 2026), not in a release yet; staff on the phone planned as 8.10b; phone app 1.0.14 released (19 Dec 2026) |
 | 9 | iPhone and Mac builds | ⏳ Later |
 
 Each phase has a gate that must pass before the next starts. Full plan: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
