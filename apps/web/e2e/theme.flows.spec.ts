@@ -28,10 +28,11 @@ test('Dark / light button: switches at once, kept after reload, on the sign-in p
   await page.waitForSelector('#themeBtn');
   expect(await bg(page)).toBe(DARK);
   // someone already signed in is sent on from the sign-in page to the app: wait for that, as opening '/' by hand
-  // at the same moment makes one of the two cancel the other (net::ERR_ABORTED)
+  // at the same moment makes one of the two cancel the other (net::ERR_ABORTED). toHaveURL and not waitForURL,
+  // which fails with the same error when the app sends them on before the sign-in page has finished loading
   await page.goto(APP + '/login', { waitUntil: 'commit' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.waitForURL(APP + '/');
+  await expect(page).toHaveURL(APP + '/');
   await btn.click();
   expect(await bg(page)).toBe(LIGHT);
 });
