@@ -189,7 +189,7 @@ fun QuoteScreen(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val hi = hindi()
-    val doc = load(version) { api.saleDoc(id) }
+    val doc = load(version = version) { api.saleDoc(id) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var ask by rememberSaveable { mutableStateOf(false) }
     var pass by rememberSaveable { mutableStateOf(false) }
@@ -245,7 +245,7 @@ fun QuoteScreen(
     val st = d?.let { DocMaths.qState(it.cancelled, it.status) }
     val brand = d != null && DocMaths.isBrandWise(d)
     // a brand-wise quotation (8.6c-2): the grid and the shop's prices work out every brand's total
-    val bd = load(id, version, brand) { if (brand) brandData(api, features) else null }
+    val bd = load(id, brand, version = version) { if (brand) brandData(api, features) else null }
     val bq = bd.data?.let { b -> d?.let { BrandMaths.fromSaved(b.g, it) } }
     var conv by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
@@ -315,7 +315,7 @@ fun QuoteScreen(
         }
         if (ask && d != null) {
             BackHandler { ask = false }
-            Dim({ if (busy.isEmpty()) ask = false }, centre = true) {
+            Dim({ ask = false }, centre = true, canClose = busy.isEmpty()) {
                 ConfirmBox(
                     stringResource(R.string.dv_cancel_q, d.number), stringResource(R.string.qt_cancel_text) + "\n\n" + stringResource(R.string.dv_never_deleted),
                     stringResource(R.string.go_back), stringResource(R.string.dv_yes_cancel), { ask = false }, { if (busy.isEmpty()) cancel(null) },

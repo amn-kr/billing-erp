@@ -162,7 +162,7 @@ fun ChallanScreen(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val hi = hindi()
-    val doc = load(version) { api.saleDoc(id) }
+    val doc = load(version = version) { api.saleDoc(id) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var ask by rememberSaveable { mutableStateOf(false) }
     var pass by rememberSaveable { mutableStateOf(false) }
@@ -261,7 +261,7 @@ fun ChallanScreen(
         }
         if (ask && d != null) {
             BackHandler { ask = false }
-            Dim({ if (!busy) ask = false }, centre = true) {
+            Dim({ ask = false }, centre = true, canClose = !busy) {
                 ConfirmBox(
                     stringResource(R.string.dv_cancel_q, d.number), stringResource(R.string.ch_cancel_text) + "\n\n" + stringResource(R.string.dv_never_deleted),
                     stringResource(R.string.go_back), stringResource(R.string.dv_yes_cancel), { ask = false }, { if (!busy) cancel(null) },

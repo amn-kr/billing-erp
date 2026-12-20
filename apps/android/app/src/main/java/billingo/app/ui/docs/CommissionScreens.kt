@@ -107,7 +107,7 @@ private fun DueBadge(due: BigDecimal) = when (due.signum()) {
  */
 @Composable
 fun CommissionScreen(api: Api, version: Int, onBack: () -> Unit, onOpen: (CommissionAgent) -> Unit, onChanged: () -> Unit) {
-    val list = load(version) { api.commission() }
+    val list = load(version = version) { api.commission() }
     val today = Format.todayIso()
     var query by rememberSaveable { mutableStateOf("") }
     var f by rememberSaveable { mutableIntStateOf(0) }
@@ -192,9 +192,9 @@ fun AgentScreen(
     onBack: () -> Unit, onParty: (id: String, name: String) -> Unit, onBill: (id: String, number: String) -> Unit, onCredit: (id: String, number: String) -> Unit, onChanged: () -> Unit,
 ) {
     val hi = hindi()
-    val one = load(version) { api.commission().firstOrNull { it.id == id } }
+    val one = load(version = version) { api.commission().firstOrNull { it.id == id } }
     // the credit notes' ids, so a deduction can open its note; without them the row just doesn't open
-    val notes = load(version) { try { api.creditNotes() } catch (_: ApiError) { emptyList() } }
+    val notes = load(version = version) { try { api.creditNotes() } catch (_: ApiError) { emptyList() } }
     var menu by rememberSaveable { mutableStateOf(false) }
     var edit by rememberSaveable { mutableStateOf(false) }
     var pay by rememberSaveable { mutableStateOf(false) }
@@ -325,7 +325,7 @@ private fun PaySheet(api: Api, e: CommissionAgent, onClose: () -> Unit, onPaid: 
         }
     }
 
-    Dim({ if (!busy) onClose() }) {
+    Dim({ onClose() }, canClose = !busy) {
         Box(Modifier.statusBarsPadding().imePadding()) {
             Sheet(stringResource(R.string.cm_pay_to, e.name), close = { IconBtn(Icons.Close, stringResource(R.string.close), { if (!busy) onClose() }) }) {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -358,7 +358,7 @@ private fun AgentSheet(api: Api, e: CommissionAgent?, onClose: () -> Unit, onSav
     var problem by remember { mutableStateOf<ApiError?>(null) }
     var busy by remember { mutableStateOf(false) }
     fun err(f: String) = problem?.takeIf { it.field == f || (f == "name" && it.field != "phone") }?.let { why(ctx, it) }
-    Dim({ if (!busy) onClose() }) {
+    Dim({ onClose() }, canClose = !busy) {
         Box(Modifier.statusBarsPadding().imePadding()) {
             Sheet(stringResource(if (e == null) R.string.cm_add else R.string.cm_edit), close = { IconBtn(Icons.Close, stringResource(R.string.close), { if (!busy) onClose() }) }) {
                 Field(stringResource(R.string.sx_elec_name), name, { name = it.take(120); problem = null }, error = err("name"), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
@@ -402,7 +402,7 @@ private fun RulesSheet(api: Api, onClose: () -> Unit) {
     fun set(k: Int, f: (CommissionMaths.RuleRow) -> CommissionMaths.RuleRow) { rows = rows?.mapIndexed { i, r -> if (i == k) f(r) else r } }
     val words = listOf(stringResource(R.string.cm_r_none), stringResource(R.string.sx_pct), stringResource(R.string.sx_per_unit))
 
-    Dim({ if (!busy) onClose() }) {
+    Dim({ onClose() }, canClose = !busy) {
         Box(Modifier.statusBarsPadding().imePadding()) {
             Sheet(stringResource(R.string.cm_rules), close = { IconBtn(Icons.Close, stringResource(R.string.close), { if (!busy) onClose() }) }) {
                 T(stringResource(R.string.cm_rules_sub), size = 12.sp, colour = Colours.Text3)

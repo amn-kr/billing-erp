@@ -254,7 +254,7 @@ fun BillScreen(
     val hi = hindi()
     val today = Format.todayIso()
     // loaded again when a bill is saved anywhere in the app (Edit Bill comes back here)
-    val doc = load(version) { api.saleDoc(id) }
+    val doc = load(version = version) { api.saleDoc(id) }
     // referral names; without access the bill still shows
     val refs = load { try { api.referrers() } catch (e: ApiError) { if (e.status == 0) throw e; emptyList() } }
     var menu by rememberSaveable { mutableStateOf(false) }
@@ -384,7 +384,7 @@ fun BillScreen(
             var text = if (c.party != null) stringResource(R.string.dv_cancel_text_party, c.party, inr(c.dues)) else stringResource(R.string.dv_cancel_text)
             if (c.paid.signum() > 0) text += " " + stringResource(if (c.party != null) R.string.dv_cancel_adv else R.string.dv_cancel_refund, inr(c.paid))
             text += "\n\n" + stringResource(R.string.dv_never_deleted)
-            Dim({ if (busy.isEmpty()) ask = false }, centre = true) {
+            Dim({ ask = false }, centre = true, canClose = busy.isEmpty()) {
                 ConfirmBox(stringResource(R.string.dv_cancel_q, d.number), text, stringResource(R.string.go_back), stringResource(R.string.dv_yes_cancel), { ask = false }, { if (busy.isEmpty()) cancel(null) })
             }
         }
