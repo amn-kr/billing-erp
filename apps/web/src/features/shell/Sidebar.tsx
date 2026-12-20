@@ -184,7 +184,7 @@ export function Sidebar({ active, rsec, lowStock, acct, onView, onSoon, shop, fo
       {shop}
       <nav id="nav" ref={navRef} onMouseLeave={() => hideFly()}>
         {navFor(can).map((row) => {
-          if ('heading' in row) return <div className="nl" key={row.heading}>{row.heading}</div>;
+          if ('heading' in row) return <div className="nl" key={`h:${row.heading}`}>{row.heading}</div>;
           const e = row;
           if (e.kids) {
             const isOpen = open.includes(e.label);

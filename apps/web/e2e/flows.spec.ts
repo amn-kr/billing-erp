@@ -182,7 +182,7 @@ test('sidebar: version, shop menu, backup box, Settings at the bottom and the ac
   await expect(page.locator('#miOut')).toBeInViewport();
   await page.mouse.click(700, 400);
   await expect(page.locator('#avPop')).toBeHidden();
-  await expect(page.locator('#nav .nl')).toHaveText(['Overview', 'Sell', 'Catalog', 'Finance', 'Team setup']);
+  await expect(page.locator('#nav .nl')).toHaveText(['Overview', 'Sell', 'Catalog', 'Finance', 'Team']);
   await page.click('#bkpSide');
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.locator('#bkpCard')).toBeInViewport();

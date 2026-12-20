@@ -33,7 +33,7 @@ describe('who may use it', () => {
     const mgr = await member(app, o, 'manager');
     await get(mgr, `/team/payroll?month=${M}`, 403);
     await get(mgr, `/team/overview?from=${T}&to=${T}`);
-    for (const who of [s, b]) { await get(who, `/team/payroll?month=${M}`, 403); await get(who, `/team/overview?from=${T}&to=${T}`, 403); }
+    for (const who of [s, b]) { await get(who, `/team/payroll?month=${M}`, 403); await get(who, `/team/attendance/month?month=${M}`, 403); await get(who, `/team/overview?from=${T}&to=${T}`, 403); }
     await get(b, '/my-beat', 403);
     const other = await owner(app);
     expect(await get(other, `/team/payroll?month=${M}`)).toEqual([]);
@@ -47,6 +47,7 @@ describe('payroll', () => {
     const start = `${M}-01`;
     const h = await send(o, 'post', '/team/staff', { name: 'Raju Helper', job: 'Helper', salary: '31000', joinedOn: '2026-01-01' });
     await send(o, 'put', '/team/attendance', { staffId: h.id, date: start, mark: 'absent' });
+    expect((await get(o, `/team/attendance/month?month=${M}`)).find((a: { staffId: string }) => a.staffId === h.id)).toMatchObject({ joinedOn: '2026-01-01', leftOn: null, marks: [{ date: start, mark: 'absent' }] });
     const adv = await send(o, 'post', '/team/advances', { staffId: h.id, date: T, amount: '2000' });
     let r = await person('Raju Helper');
     const earned = Number(r.earned);
@@ -121,6 +122,7 @@ describe('beats', () => {
     expect(v.beats).toMatchObject([{ name: 'Station Road', planned: 2, done: 2, visits: 2, ordersValue: '400.00', customers: [{ name: 'Mehta', orders: 1, lastVisit: T }, { name: 'Anand', reason: 'Has enough stock' }] }]);
     expect(v.reasons).toEqual([{ reason: 'Has enough stock', count: 1 }]);
     expect((await get(s, '/my-beat')).beats[0].customers.map((c: { done: string }) => c.done)).toEqual(['order', 'no_order']);
+    expect(await get(s, '/my-beat')).toMatchObject({ staff: { ordersToday: '400.00', collectedToday: '150.00' }, beats: [{ customers: [{ amount: '400.00' }, { amount: '0.00' }] }] });
 
     // approved, the payment still counts once
     const asked = await get(o, '/receipt-requests');

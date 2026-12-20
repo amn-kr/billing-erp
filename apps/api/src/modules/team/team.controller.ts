@@ -65,6 +65,12 @@ export class TeamController {
   }
 
   @RequirePermission('payroll.manage')
+  @Get('team/attendance/month')
+  attendanceMonth(@Ctx() ctx: RequestContext, @Query(new ZodPipe(monthQuerySchema)) q: { month: string }) {
+    return this.payroll.attendanceMonth(ctx, q.month);
+  }
+
+  @RequirePermission('payroll.manage')
   @Put('team/attendance')
   mark(@Ctx() ctx: RequestContext, @Body(new ZodPipe(attendanceSchema)) body: AttendanceInput) {
     return this.payroll.mark(ctx, body);

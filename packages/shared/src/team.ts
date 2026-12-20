@@ -112,6 +112,8 @@ export interface PayrollRow extends StaffRow {
   advances: { id: string; date: string; mode: string; amount: string; note: string; number: string }[];
 }
 export interface AttendanceRow { staffId: string; name: string; job: string; mark: Mark | null; startedAt: string | null; endedAt: string | null; locked: boolean }
+/** One person's month, for the day by day list. */
+export interface AttendanceMonthRow { staffId: string; name: string; job: string; joinedOn: string; leftOn: string | null; marks: { date: string; mark: Mark }[] }
 export interface OverviewStaff {
   id: string; name: string; job: string; role: RoleKey | null; leftOn: string | null; today: Mark | null; startedAt: string | null; endedAt: string | null;
   orders: number; ordersValue: string; bills: number; billsValue: string; collected: string;
@@ -127,7 +129,7 @@ export interface BeatRow {
 }
 export interface TeamOverview { staff: OverviewStaff[]; beats: BeatRow[]; reasons: { reason: string; count: number }[] }
 export interface MyBeat {
-  staff: { id: string; name: string; target: string; achieved: string; achievedPct: number | null } | null;
+  staff: { id: string; name: string; target: string; achieved: string; achievedPct: number | null; /** today's orders and payments, from any customer */ ordersToday: string; collectedToday: string } | null;
   startedAt: string | null; endedAt: string | null;
-  beats: { id: string; name: string; customers: { id: string; done: 'order' | 'payment' | 'no_order' | null; reason: string }[] }[];
+  beats: { id: string; name: string; customers: { id: string; done: 'order' | 'payment' | 'no_order' | null; reason: string; /** today's order, or payment when there was no order */ amount: string }[] }[];
 }

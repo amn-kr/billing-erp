@@ -172,13 +172,13 @@ export class BeatsService {
       const ok = new Set((await tx.party.findMany({ where: { id: { in: plans.flatMap((p) => p.partyIds) }, deletedAt: null, archivedAt: null }, select: { id: true } })).map((p) => p.id));
       const achieved = total(acts.map((x) => x.order)), target = money(s.target.toString());
       return {
-        staff: { id: s.id, name: s.name, target: target.toFixed(2), achieved, achievedPct: share(Number(achieved), target.toNumber()) },
+        staff: { id: s.id, name: s.name, target: target.toFixed(2), achieved, achievedPct: share(Number(achieved), target.toNumber()), ordersToday: total(now.map((x) => x.order)), collectedToday: total(now.map((x) => x.paid)) },
         startedAt: a?.startedAt?.toISOString() ?? null, endedAt: a?.endedAt?.toISOString() ?? null,
         beats: plans.map((p) => ({
           id: p.beatId, name: names.get(p.beatId) ?? '',
           customers: p.partyIds.filter((id) => ok.has(id)).map((id) => {
             const V = now.filter((x) => x.partyId === id);
-            return { id, done: V.some((x) => x.order !== undefined) ? 'order' as const : V.some((x) => x.paid !== undefined) ? 'payment' as const : V.length ? 'no_order' as const : null, reason: V.find((x) => x.reason)?.reason ?? '' };
+            return { id, done: V.some((x) => x.order !== undefined) ? 'order' as const : V.some((x) => x.paid !== undefined) ? 'payment' as const : V.length ? 'no_order' as const : null, reason: V.find((x) => x.reason)?.reason ?? '', amount: total(V.some((x) => x.order !== undefined) ? V.map((x) => x.order) : V.map((x) => x.paid)) };
           }),
         })),
       };

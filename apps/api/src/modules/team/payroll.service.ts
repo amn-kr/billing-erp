@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { BOOK_EXPENSE_CATEGORY, ROLE_LABELS, formatLongDate, money, monthEnd, monthStart, salaryFor, sum, todayIst, type AdvanceInput, type AttendanceInput, type AttendanceRow, type Mark, type PayrollRow, type RoleKey, type SalaryInput, type StaffInput, type StaffRow } from '@billing/shared';
+import { BOOK_EXPENSE_CATEGORY, ROLE_LABELS, formatLongDate, money, monthEnd, monthStart, salaryFor, sum, todayIst, type AdvanceInput, type AttendanceInput, type AttendanceMonthRow, type AttendanceRow, type Mark, type PayrollRow, type RoleKey, type SalaryInput, type StaffInput, type StaffRow } from '@billing/shared';
 import type { Prisma } from '@prisma/client';
 import { DbService, type Tx } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
@@ -100,6 +100,15 @@ export class PayrollService {
       const roles = await rolesByUser(tx, ctx.businessId!), d = day(date);
       const all = await tx.staff.findMany({ where: { joinedOn: { lte: d }, OR: [{ leftOn: null }, { leftOn: { gte: d } }] }, orderBy: { name: 'asc' }, include: { days: { where: { date: d } }, payments: { where: { kind: 'salary', month: date.slice(0, 7) }, include: WITH } } });
       return all.map((s) => ({ staffId: s.id, name: s.name, job: jobOf(s, roles), mark: (s.days[0]?.mark ?? null) as Mark | null, startedAt: s.days[0]?.startedAt?.toISOString() ?? null, endedAt: s.days[0]?.endedAt?.toISOString() ?? null, locked: s.payments.some(live) }));
+    });
+  }
+
+  /** Everybody's marks in a month; a day nobody marked is left out. */
+  attendanceMonth(ctx: RequestContext, month: string): Promise<AttendanceMonthRow[]> {
+    return this.db.scoped(this.scope(ctx), async (tx) => {
+      const roles = await rolesByUser(tx, ctx.businessId!), from = day(monthStart(month)), to = day(monthEnd(month));
+      const all = await tx.staff.findMany({ where: { joinedOn: { lte: to }, OR: [{ leftOn: null }, { leftOn: { gte: from } }] }, orderBy: { name: 'asc' }, include: { days: { where: { date: { gte: from, lte: to }, mark: { not: null } }, orderBy: { date: 'asc' } } } });
+      return all.map((s) => ({ staffId: s.id, name: s.name, job: jobOf(s, roles), joinedOn: isoOf(s.joinedOn)!, leftOn: isoOf(s.leftOn), marks: s.days.map((d) => ({ date: isoOf(d.date)!, mark: d.mark as Mark })) }));
     });
   }
 

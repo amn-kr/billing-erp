@@ -24,6 +24,7 @@ import searchSelectCss from '../../components/search-select.css?inline';
 import itemFiguresCss from '../items/item-figures.css?inline';
 import rateTableCss from '../items/rate-table.css?inline';
 import settingsCss from '../settings/settings.css?inline';
+import teamCss from '../team/team.css?inline';
 import { useShell } from './store';
 
 export interface Display { density: Density; textSize: TextSize }
@@ -34,7 +35,7 @@ const TEXT = '<path d="M4 7V5h10v2M9 5v14M7 19h4M14 13v-1h6v1M17 12v7M15.5 19h3"
 const tile = (c: string) => ({ background: `color-mix(in srgb,${c} 14%,transparent)`, color: c });
 
 /** Every screen stylesheet, in the order they reach the page (print.css is paper only, so not here). */
-const SHEETS = [...APP_STYLES, toastCss, rowMenuCss, rowHeightCss, gridFitCss, entryFrameCss, editGridCss, sheetGridCss, searchSelectCss, itemFiguresCss, rateTableCss, settingsCss];
+const SHEETS = [...APP_STYLES, toastCss, rowMenuCss, rowHeightCss, gridFitCss, entryFrameCss, editGridCss, sheetGridCss, searchSelectCss, itemFiguresCss, rateTableCss, settingsCss, teamCss];
 
 export const isDefault = (d: Display) => d.density === 'comfortable' && d.textSize === 'normal';
 export const displayLabel = (d: Display) => `${DENSITIES.find((x) => x[0] === d.density)![1]} · ${TEXT_SIZES.find((x) => x[0] === d.textSize)![1]} text`;

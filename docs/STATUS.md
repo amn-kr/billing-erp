@@ -124,13 +124,14 @@ Built on the branch `feat/staff-roles`, to be looked at on this computer first. 
 - **Later:** the salesman's screens in the phone app; the three other roles.
 - **Try it:** `apps/api/scripts/seed-roles-demo.mjs` makes the sample staff logins in a local test database.
 
-## Team setup: overview, payroll and beats (owner, 19 Dec 2026)
-On the same branch as the staff roles, to be looked at on this computer first. Not merged and not live. The owner will change the layout of these screens before it is merged. In the side menu **Team setup** takes the place of *Apps* (Payment links and WhatsApp reminders are gone from the menu; the Payment links card in Settings stays).
+## Team pages: overview, payroll and beats (owner, 19 Dec 2026; new layout 20 Dec 2026)
+On the same branch as the staff roles, to be looked at on this computer first. Not merged and not live. On 20 Dec 2026 the pages got the larger, easier layout the owner approved as a design first (its look is in `apps/web/src/features/team/team.css`, only the theme's colours). In the side menu the heading **Team** takes the place of *Apps* (Payment links and WhatsApp reminders are gone from the menu; the Payment links card in Settings stays).
 
 - **Team overview:** today, this week, this month or last month. Each person: present or not, planned visits done, visits that brought an order, sale orders, bills made, payments collected, and sales against a monthly target. Each beat: the same, and per customer the last visit and why there was no order. A salesman's target counts his sale orders, anyone else's the bills made. Everything is counted from saved documents and visits.
-- **Team:** the same Team card as in Settings › Team & safety.
+- **Team:** three lists (Working, Invited, Past) with name, email, role and dates; the row's ⋮ has Details, Edit role, Reset password and Remove, or Cancel invite. The Team card in Settings › Team & safety stays and does the same things.
 - **Payroll** (the owner only): attendance (Present, Half day, Absent, Paid leave), salaries and advances, also for helpers and drivers without a login. Salary = monthly salary ÷ days in that month × days paid, in whole rupees. Only absent and half days cut it; an unmarked day is paid. A payment becomes an expense under *Salary & wages*, so it comes out of cash or bank; it is cancelled, never deleted, and a paid month's attendance is closed. No PF, ESI or TDS.
-- **Beat setup:** a beat has customers, fixed days and one person. A change counts from that day on, so past figures stay as they were.
+- **Attendance by month:** the same page shows everybody's month day by day; clicking a date opens that day.
+- **Beat setup:** a week table (who goes where), a card per beat, and customers on no beat can be added to one. A beat has customers, fixed days and one person. A change counts from that day on, so past figures stay as they were.
 - **My beat** (the salesman): Start day and End day, today's customers with their dues, Take order, Take payment, or No order with a reason. An order or a payment is a visit by itself, counted once per customer a day.
 - **Differs from the prototype on purpose:** it has none of these.
 - **Ideas from other field-sales apps, not built:** location at the visit, shop photo, travel allowance, incentive by slab, working without internet. These belong to the phone app.

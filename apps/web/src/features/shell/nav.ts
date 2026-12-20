@@ -84,7 +84,7 @@ export const NAV: NavRow[] = [
       { label: 'Order reports', view: 'rep', rsec: 'ord', bare: true }, { label: 'Loan accounts', view: 'rep', rsec: 'loan', bare: true },
     ],
   },
-  { heading: 'Team setup' },
+  { heading: 'Team' },
   { icon: 'chart', label: 'Team overview', view: 'tov' },
   { icon: 'users', label: 'Team', view: 'team' },
   { icon: 'wallet', label: 'Payroll', view: 'payr' },
