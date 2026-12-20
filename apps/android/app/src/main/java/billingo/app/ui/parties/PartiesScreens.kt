@@ -214,15 +214,25 @@ fun PartyScreen(
     api: Api, id: String, name: String, shop: String, onBack: () -> Unit, onStatement: () -> Unit, onEdit: () -> Unit, onLater: () -> Unit,
     onBill: (id: String, number: String) -> Unit = { _, _ -> onLater() }, onNewBill: () -> Unit = onLater, onTakePayment: () -> Unit = onLater,
     onCredit: (id: String, number: String) -> Unit = { _, _ -> onLater() },
+    onNewPurchase: () -> Unit = onLater,
+    onPurchase: (id: String, number: String) -> Unit = { _, _ -> onLater() },
+    onPay: () -> Unit = onLater,
+    onPaymentMade: (id: String, number: String) -> Unit = { _, _ -> onLater() },
+    onReceipt: (id: String, number: String) -> Unit = { _, _ -> onLater() },
+    onDebit: (id: String, number: String) -> Unit = { _, _ -> onLater() },
 ) {
     val ctx = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    /** A sale (8.6a) or credit note (8.6e-2) opens its page: the transactions name it by number, so its id is looked up first. */
+    /** A sale (8.6a), credit note (8.6e-2), purchase bill (8.7a), payment (8.7d) or debit note (8.7e) opens its page: the transactions name it by number, so its id is looked up first. */
     fun open(t: PartyTx) {
-        if (t.type != "Sale" && t.type != "Credit note") { onLater(); return }
+        if (t.type !in setOf("Sale", "Credit note", "Purchase", "Payment-In", "Payment-Out", "Debit note")) { onLater(); return }
         scope.launch {
             try {
                 if (t.type == "Sale") api.bills().firstOrNull { it.number == t.no }?.let { onBill(it.id, it.number) } ?: onLater()
+                else if (t.type == "Purchase") api.purchaseBills().firstOrNull { it.number == t.no }?.let { onPurchase(it.id, it.number) } ?: onLater()
+                else if (t.type == "Payment-Out") api.paymentsMade().firstOrNull { it.number == t.no }?.let { onPaymentMade(it.id, it.number) } ?: onLater()
+                else if (t.type == "Debit note") api.debitNotes().firstOrNull { it.number == t.no }?.let { onDebit(it.id, it.number) } ?: onLater()
+                else if (t.type == "Payment-In") api.receipts().firstOrNull { it.number == t.no }?.let { onReceipt(it.id, it.number) } ?: onLater()
                 else api.creditNotes().firstOrNull { it.number == t.no }?.let { onCredit(it.id, it.number) } ?: onLater()
             }
             catch (e: billingo.app.data.ApiError) { Toast.makeText(ctx, if (e.status == 0) ctx.getString(R.string.no_internet) else e.message, Toast.LENGTH_SHORT).show() }
@@ -246,8 +256,8 @@ fun PartyScreen(
             right = { IconBtn(Icons.Edit, stringResource(R.string.pf_edit), onEdit) },
             foot = if (p == null) null else ({
                 if (sup) {
-                    Btn(stringResource(R.string.pp_pay_supplier), onLater, Modifier.weight(1f), Kind.Soft, Icons.Rupee)
-                    Btn(stringResource(R.string.t_purchase_bill), onLater, Modifier.weight(1f), Kind.Blue, Icons.Plus)
+                    Btn(stringResource(R.string.pp_pay_supplier), onPay, Modifier.weight(1f), Kind.Soft, Icons.Rupee)
+                    Btn(stringResource(R.string.t_purchase_bill), onNewPurchase, Modifier.weight(1f), Kind.Blue, Icons.Plus)
                 } else {
                     Btn(stringResource(R.string.take_payment), onTakePayment, Modifier.weight(1f), Kind.Soft, Icons.Rupee)
                     Btn(stringResource(R.string.new_bill), onNewBill, Modifier.weight(1f), Kind.Blue, Icons.Plus)
@@ -264,7 +274,7 @@ fun PartyScreen(
                 val rows = tx.data
                 if (rows == null) { item { Waiting(tx) }; return@LazyColumn }
                 val shown = PartyMaths.filtered(rows, PartyMaths.Filter.entries[filter], today)
-                if (shown.isEmpty()) item { EmptyState(Icons.Bill, stringResource(R.string.pp_none), stringResource(R.string.pp_none_sub), stringResource(R.string.new_bill), if (sup) onLater else onNewBill) }
+                if (shown.isEmpty()) item { EmptyState(Icons.Bill, stringResource(R.string.pp_none), stringResource(R.string.pp_none_sub), stringResource(if (sup) R.string.t_purchase_bill else R.string.new_bill), if (sup) onNewPurchase else onNewBill) }
                 items(shown, key = { it.type + it.no + it.date }) { t -> TxRow(t, today, hi) { open(t) } }
             }
         }

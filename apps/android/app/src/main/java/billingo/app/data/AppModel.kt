@@ -65,6 +65,24 @@ sealed interface Route {
     data object Credits : Route
     data class Credit(val id: String, val number: String) : Route
     data class CreditForm(val editId: String? = null) : Route
+    // 8.6f: agent commission
+    data object Commission : Route
+    data class Agent(val id: String, val name: String) : Route
+    // 8.7: purchases
+    data object PurchaseBills : Route
+    data class PurchaseBill(val id: String, val number: String) : Route
+    data object PurchaseOrders : Route
+    data class PurchaseOrder(val id: String, val number: String) : Route
+    // 8.7e: debit notes
+    data object DebitNotes : Route
+    data class DebitNote(val id: String, val number: String) : Route
+    /** [billId]: from that bill's Return Goods, so it is already chosen */
+    data class DebitForm(val partyId: String? = null, val billId: String? = null, val editId: String? = null) : Route
+    // 8.7d: payments made
+    data object PaymentsMade : Route
+    data class PaidOut(val id: String, val number: String) : Route
+    /** [billId]: from that bill's Record Payment, so only that bill is ticked */
+    data class Pay(val partyId: String? = null, val billId: String? = null, val editId: String? = null) : Route
 }
 
 /** Home's lists; null when the server refused one (no permission) or it hasn't come yet. */
@@ -157,7 +175,7 @@ class AppModel(private val api: Api, private val store: Store, private val finge
     fun saleRetry(features: List<String>) { sale.again(viewModelScope, features) }
 
     /** a bill saved with Save & New: an empty one in its place (a quotation: another quotation) */
-    fun saleAgain(features: List<String>) { sale.start(viewModelScope, features, quote = sale.draft?.quote == true) }
+    fun saleAgain(features: List<String>) { if (sale.draft?.pur != null) sale.startPurchase(viewModelScope, features, order = sale.draft?.pur?.order == true) else sale.start(viewModelScope, features, quote = sale.draft?.quote == true) }
 
     /** New Quotation, item-wise (8.6c): the Sale screen as a quotation */
     fun newQuote(features: List<String>) { sale.start(viewModelScope, features, quote = true); open(Route.Sale) }
@@ -171,6 +189,13 @@ class AppModel(private val api: Api, private val store: Store, private val finge
     fun challanToBill(features: List<String>, id: String) { sale.fromChallan(viewModelScope, features, id); open(Route.Sale) }
     /** Convert To Bill (item-wise) */
     fun quoteToBill(features: List<String>, id: String) { sale.fromQuote(viewModelScope, features, id); open(Route.Sale) }
+
+    /** New Purchase Bill, maybe from a supplier, and Edit Purchase Bill (8.7b): the Sale screen */
+    fun newPurchase(features: List<String>, partyId: String? = null) { sale.startPurchase(viewModelScope, features, partyId); open(Route.Sale) }
+    /** New Purchase Order, and Convert To Bill for one (8.7c); Edit Purchase Order is editPurchase */
+    fun newOrder(features: List<String>) { sale.startPurchase(viewModelScope, features, order = true); open(Route.Sale) }
+    fun orderToBill(features: List<String>, id: String) { sale.fromOrder(viewModelScope, features, id); open(Route.Sale) }
+    fun editPurchase(features: List<String>, id: String) { sale.editPurchase(viewModelScope, features, id); open(Route.Sale) }
 
     /** a party just added from Choose Customer goes on the bill */
     fun saleParty(features: List<String>, id: String) { sale.addParty(viewModelScope, features, id) }

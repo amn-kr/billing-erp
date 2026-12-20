@@ -10,11 +10,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -112,11 +115,12 @@ internal fun BillBadge(s: DocMaths.State) = when (s) {
 
 /** The two boxes at the top of a list (.dsum): a small label over a bold figure. */
 @Composable
-internal fun DocSum(a: Pair<String, String>, b: Pair<String, String>, bColour: Color = Colours.Text) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(a to Colours.Text, b to bColour).forEach { (x, c) ->
+internal fun DocSum(a: Pair<String, String>, b: Pair<String, String>, bColour: Color = Colours.Text, aColour: Color = Colours.Text) {
+    // both boxes as tall as the taller one (in Hindi the arrow makes its line a little taller)
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(a to aColour, b to bColour).forEach { (x, c) ->
             val shape = RoundedCornerShape(Size.Radius)
-            Column(Modifier.weight(1f).background(Colours.Card, shape).border(1.dp, Colours.Border, shape).padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight().background(Colours.Card, shape).border(1.dp, Colours.Border, shape).padding(horizontal = 10.dp, vertical = 8.dp)) {
                 T(x.first, size = 12.sp, weight = FontWeight.SemiBold, colour = Colours.Text2, oneLine = true)
                 T(x.second, size = 17.sp, weight = FontWeight.Bold, colour = c, numbers = true, oneLine = true)
             }
@@ -250,7 +254,7 @@ fun BillScreen(
     val hi = hindi()
     val today = Format.todayIso()
     // loaded again when a bill is saved anywhere in the app (Edit Bill comes back here)
-    val doc = load(version) { api.saleDoc(id) }
+    val doc = load(version = version) { api.saleDoc(id) }
     // referral names; without access the bill still shows
     val refs = load { try { api.referrers() } catch (e: ApiError) { if (e.status == 0) throw e; emptyList() } }
     var menu by rememberSaveable { mutableStateOf(false) }
@@ -380,7 +384,7 @@ fun BillScreen(
             var text = if (c.party != null) stringResource(R.string.dv_cancel_text_party, c.party, inr(c.dues)) else stringResource(R.string.dv_cancel_text)
             if (c.paid.signum() > 0) text += " " + stringResource(if (c.party != null) R.string.dv_cancel_adv else R.string.dv_cancel_refund, inr(c.paid))
             text += "\n\n" + stringResource(R.string.dv_never_deleted)
-            Dim({ if (busy.isEmpty()) ask = false }, centre = true) {
+            Dim({ ask = false }, centre = true, canClose = busy.isEmpty()) {
                 ConfirmBox(stringResource(R.string.dv_cancel_q, d.number), text, stringResource(R.string.go_back), stringResource(R.string.dv_yes_cancel), { ask = false }, { if (busy.isEmpty()) cancel(null) })
             }
         }
@@ -392,7 +396,7 @@ fun BillScreen(
 }
 
 @Composable
-private fun modeWord(mode: String) = stringResource(
+internal fun modeWord(mode: String) = stringResource(
     when (mode) { "UPI" -> R.string.pm_upi; "Bank transfer" -> R.string.pm_bank; "Cheque" -> R.string.pm_cheque; "Card" -> R.string.pm_card; else -> R.string.pm_cash },
 )
 

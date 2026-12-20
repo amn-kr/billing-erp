@@ -18,6 +18,9 @@ Owner's decisions from 13 to 15 Nov 2026. This file is the full plan for Phases 
 | 15 Nov | Languages: **English and Hindi**. |
 | 15 Nov | Lowest Android version: **Android 7.0** (chosen by us, as the owner asked). It covers almost every phone in use, and fingerprint unlock works on it. |
 | 15 Nov | Field salesman screens and staff access rules come **after the owner's app is built**, as a separate discussion. |
+| 20 Dec | **Side menu, new design ("Shop Card"):** replaces the side menu of 7.4a in `reference/design/mobile.html`. The shop's letters, name and the person's role on navy, with a Change Company button; the list with a light blue pill on the open screen; Settings and Sign Out fixed at the foot. No money amounts in it. Its width follows its longest line, from 60% to 86% of the phone; a long shop name ends with "…". |
+| 20 Dec | **Nothing jumps:** pages slide in from the right and back out to the right; sheets rise, the side menu slides in from the left and boxes fade, and all of them close the same way. Going back shows the page as it was left, at once, and asks the server again quietly. |
+| 20 Dec | **Staff in the phone app too:** what the web gets for staff is also built in the phone app, as step 8.10b, after the owner's own screens and before the trial. |
 | 18 Nov | The **app version** shows at the bottom of Sign In as "BillinGo v1.0.0" and at the bottom of Settings as "BillinGo v1.0.0 · 17 Nov 2026, 6:48 pm" (the date and time of the last update; no build number). Under it in Settings, a half-size round **Check For Update** button (still a 44 px touch area) and one short result line: when an update exists it shows the new version and size, then **Download Update** (small progress bar) and **Install** (Android's own install question; the first time Android also asks to allow installs from BillinGo). After install the app restarts on the new version and the data stays as it is. How updates are delivered (our own download, or Play Store) is settled in Phase 8. |
 | 18 Nov | **Kotlin** (Jetpack Compose) for the Android app, after comparing Capacitor, React Native, Flutter and Kotlin. App ID `in.billingo.app`. English font **Inter** from now on (also on the design page); Hindi stays Noto Sans Devanagari. iPhone code reuse decided later. All start answers are in `docs/PHASE8-PLAN.md` section 2. |
 | 18 Nov | **Document numbers come only from the server, everywhere** (phone, web and Windows): no invoice, quotation, challan, payment, note or bill number can be typed or edited. **Live numbers:** when a document is saved anywhere, every open screen making the same kind of document shows the new next number at once, without tapping anything (with a short note). Built in step 8.1. |
@@ -82,7 +85,7 @@ Every screen of the web app (audited on `main`, 15 Nov 2026) is listed below.
 | Display and keyboard shortcuts | Not needed on the phone |
 | Windows-only: This PC only, pen drive backup, recovery key, Move to cloud, printer on this PC | Not on the phone |
 | "Coming soon" in the web (GSTR-1/3B, e-invoice, e-way bill, payment links, WhatsApp reminders, sale orders, loans, accounting, subscription) | When built in the web |
-| Field salesman screens, staff access rules | Later, after the owner's app (section 1) |
+| Field salesman screens, staff access rules | Yes, step 8.10b, after the owner's own screens (owner, 20 Dec 2026) |
 
 ## 4. One design that fits every phone, and how it is checked
 **Building.** Each screen is built once, from flexible pieces, with no fixed widths:
@@ -157,9 +160,10 @@ The detailed step-by-step plan, with the owner's answers, is in [`docs/PHASE8-PL
 | 8.8 | Expenses, bank, cash, cheques | " |
 | 8.9 | Reports | " |
 | 8.10 | Settings and special states | " |
+| 8.10b | **Staff** (added by the owner, 20 Dec 2026): staff roles, sale orders, payment approval, My Beat, Team Overview, Team, Payroll, Beat Setup; pages in `docs/PHASE8-PLAN.md` | After the web's staff work is merged and the phone design is approved; then " |
 | 8.11 | **Full testing and trial:** the owner's phone and a cheap older phone, Android 7 and the newest, slow internet, sunlight reading, Hindi throughout; about two weeks of use in the owner's shop; checklist `docs/ANDROID-TRIAL.md` | The checklist passes and the owner is happy to give it to another shop |
 | 8.12 | Play Store (₹2,100 once) | Later, owner's decision |
-| Later | iPhone (decide then whether to reuse Kotlin code), field salesman screens and staff access, offline | After the owner's decisions |
+| Later | iPhone (decide then whether to reuse Kotlin code), offline | After the owner's decisions |
 
 ## 8. Alongside, after the Windows trial: web and Windows apps
 - Switch to the 20 colours, when the owner asks. Since 22 Nov 2026 the look follows the app's own theme (`CLAUDE.md`), so this means changing the theme once, with the owner's approval of the pictures.

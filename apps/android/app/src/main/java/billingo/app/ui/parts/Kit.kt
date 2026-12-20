@@ -231,7 +231,7 @@ fun SwitchRow(text: String, on: Boolean, onChange: (Boolean) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        T(text, Modifier.weight(1f))
+        T(text, Modifier.weight(1f).padding(end = 8.dp))
         Box(Modifier.width(46.dp).height(28.dp).background(if (on) Colours.Blue else Colours.Border, RoundedCornerShape(999.dp))) {
             Box(
                 Modifier
@@ -299,19 +299,6 @@ fun BottomBar(content: @Composable androidx.compose.foundation.layout.RowScope.(
             .padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
-}
-
-/**
- * The dimmed layer behind a sheet or a confirm box (.dim): tapping outside closes it (owner,
- * 17 Nov 2026). Put it last in a screen's Box so it covers everything.
- */
-@Composable
-fun Dim(onDismiss: () -> Unit, centre: Boolean = false, left: Boolean = false, content: @Composable BoxScope.() -> Unit) {
-    Box(
-        Modifier.fillMaxSize().background(see(Colours.Text, 0.45f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
-        contentAlignment = when { centre -> Alignment.Center; left -> Alignment.TopStart; else -> Alignment.BottomCenter },
         content = content,
     )
 }
@@ -412,6 +399,7 @@ fun TileGrid(tiles: List<Pair<ImageVector, String>>, onTap: (Int) -> Unit) {
 /** A confirm box (.dlg): a question, what will happen, and two buttons. */
 @Composable
 fun ConfirmBox(title: String, text: String, keep: String, act: String, onKeep: () -> Unit, onAct: () -> Unit, danger: Boolean = true) {
+    val close = LocalClose.current
     val shape = RoundedCornerShape(Size.RadiusLarge)
     Column(
         Modifier
@@ -426,7 +414,7 @@ fun ConfirmBox(title: String, text: String, keep: String, act: String, onKeep: (
         T(title, size = 17.sp, weight = FontWeight.Bold)
         T(text, size = 13.sp, colour = Colours.Text2)
         ButtonRow {
-            Btn(keep, onKeep, Modifier.weight(1f), kind = Kind.Line)
+            Btn(keep, { close(onKeep) }, Modifier.weight(1f), kind = Kind.Line)
             Btn(act, onAct, Modifier.weight(1f), kind = if (danger) Kind.Delete else Kind.Blue)
         }
     }
@@ -554,6 +542,7 @@ fun TotalBox(label: String, amount: String, colour: androidx.compose.ui.graphics
 @Composable
 fun ChoiceSheet(title: String, options: List<String>, selected: Int, onClose: () -> Unit, onPick: (Int) -> Unit) {
     Dim(onClose) {
+        val close = LocalClose.current
         Sheet(title) {
             options.forEachIndexed { i, name ->
                 val on = i == selected
@@ -564,7 +553,7 @@ fun ChoiceSheet(title: String, options: List<String>, selected: Int, onClose: ()
                         .heightIn(min = 52.dp)
                         .background(if (on) Colours.LightBlue else Colours.Card, shape)
                         .border(1.dp, if (on) Colours.Blue else Colours.Border, shape)
-                        .clickable(role = Role.RadioButton) { onPick(i) }
+                        .clickable(role = Role.RadioButton) { close { onPick(i) } }
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

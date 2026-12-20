@@ -145,7 +145,7 @@ fun initials(name: String): String =
     name.split(' ', '&').filter { it.isNotBlank() && it.first().isLetterOrDigit() }.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "B" }
 
 @Composable
-private fun role(key: String) = when (key) {
+fun role(key: String) = when (key) {
     "owner" -> stringResource(R.string.role_owner)
     "manager" -> stringResource(R.string.role_manager)
     "billing_staff" -> stringResource(R.string.role_billing_staff)

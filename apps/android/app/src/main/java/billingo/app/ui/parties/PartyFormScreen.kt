@@ -57,6 +57,7 @@ import billingo.app.data.ApiError
 import billingo.app.data.Contacts
 import billingo.app.data.PartyFull
 import billingo.app.data.PhoneContact
+import billingo.app.ui.parts.CodeKeys
 import billingo.app.ui.parts.Btn
 import billingo.app.ui.parts.CheckRow
 import billingo.app.ui.parts.ChoiceField
@@ -114,14 +115,14 @@ fun rememberContactsAccess(then: () -> Unit): () -> Unit {
  * Edit: Delete (or Make Inactive when the party has bills) and Save Changes.
  */
 @Composable
-fun PartyFormScreen(api: Api, id: String?, onBack: () -> Unit, onSaved: (id: String, name: String) -> Unit, onGone: () -> Unit) {
+fun PartyFormScreen(api: Api, id: String?, onBack: () -> Unit, onSaved: (id: String, name: String) -> Unit, onGone: () -> Unit, /** from a purchase bill: the new party is a supplier (To Pay) */ supplier: Boolean = false) {
     val ctx = LocalContext.current
     val hi = LocalConfiguration.current.locales[0].language == "hi"
     val scope = rememberCoroutineScope()
     val today = Format.todayIso()
     val before = if (id != null) load(id) { api.party(id) } else null
     val groups = load { api.partyGroups() }
-    var f by rememberSaveable(stateSaver = PartyForm.saver) { mutableStateOf(PartyForm(asOf = today)) }
+    var f by rememberSaveable(stateSaver = PartyForm.saver) { mutableStateOf(PartyForm(asOf = today, pay = supplier)) }
     var filled by rememberSaveable { mutableStateOf(id == null) }
     LaunchedEffect(before?.data) { val p = before?.data; if (p != null && !filled) { f = PartyForm.of(p); filled = true } }
 
@@ -153,7 +154,7 @@ fun PartyFormScreen(api: Api, id: String?, onBack: () -> Unit, onSaved: (id: Str
                 val body = f.toJson(before?.data, today)
                 val r = if (id == null) api.createParty(body) else api.updateParty(id, body)
                 if (id != null) { toast(ctx, changed); onBack() }
-                else if (again) { toast(ctx, savedWord); f = PartyForm(group = f.group, asOf = today); open = emptySet() }
+                else if (again) { toast(ctx, savedWord); f = PartyForm(group = f.group, asOf = today, pay = supplier); open = emptySet() }
                 else { toast(ctx, savedWord); onSaved(r.id, r.name) }
             } catch (e: ApiError) {
                 problem = e
@@ -195,7 +196,7 @@ fun PartyFormScreen(api: Api, id: String?, onBack: () -> Unit, onSaved: (id: Str
 
                 Section(stringResource(R.string.pf_sec_gst), 0 in open, { open = if (0 in open) open - 0 else open + 0 }) {
                     Field("GSTIN", f.gstin, { f = f.copy(gstin = it.uppercase().take(15)) }, placeholder = "09AAJPM7745Q1Z2", error = errorFor("gstin"),
-                        keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
+                        keyboard = CodeKeys)
                     ChoiceField(stringResource(R.string.pf_gst_type), PartyForm.GST_TYPE_WORDS[f.gstType]) { sheet = "type" }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         ChoiceField(stringResource(R.string.pf_state), STATES.firstOrNull { it.first == f.state }?.let { "${it.first} · ${it.second}" } ?: stringResource(R.string.pf_no_state)) { sheet = "state" }
@@ -344,8 +345,9 @@ internal fun Seg2(a: Pair<String, String?>, b: Pair<String, String?>, selected: 
 internal fun DateField(label: String, iso: String, hindi: Boolean, empty: String, onPick: (String) -> Unit) {
     val ctx = LocalContext.current
     val today = Format.todayIso()
-    Box {
-        Field(label, if (iso.isBlank()) "" else Format.date(iso, hindi), {}, placeholder = empty, leading = Icons.Calendar, readOnly = true)
+    androidx.compose.foundation.layout.BoxWithConstraints {
+        // in half the width of a small phone the date needs the calendar's place, so it is never cut
+        Field(label, if (iso.isBlank()) "" else Format.date(iso, hindi), {}, placeholder = empty, leading = Icons.Calendar.takeIf { maxWidth >= 155.dp }, readOnly = true)
         Box(Modifier.matchParentSize().clickable(role = Role.Button) {
             val (y, m, d) = (iso.ifBlank { today }).split("-").map { it.toInt() }
             DatePickerDialog(ctx, { _, yy, mm, dd -> onPick("%04d-%02d-%02d".format(yy, mm + 1, dd)) }, y, m - 1, d).show()

@@ -121,7 +121,7 @@ private fun reasonName(r: String) = when (CreditMaths.REASONS.indexOf(r)) {
  */
 @Composable
 fun CreditsScreen(api: Api, version: Int, onBack: () -> Unit, onOpen: (CreditRow) -> Unit, onNew: () -> Unit) {
-    val list = load(version) { api.creditNotes() }
+    val list = load(version = version) { api.creditNotes() }
     val hi = hindi()
     var query by rememberSaveable { mutableStateOf("") }
     var f by rememberSaveable { mutableIntStateOf(0) }
@@ -179,7 +179,7 @@ fun CreditScreen(
     val scope = rememberCoroutineScope()
     val hi = hindi()
     // the list's row has the bills and the credit left; the document has the items and the GST
-    val both = load(version) { api.creditNotes().firstOrNull { it.id == id } to api.saleDoc(id) }
+    val both = load(version = version) { api.creditNotes().firstOrNull { it.id == id } to api.saleDoc(id) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var ask by rememberSaveable { mutableStateOf(false) }
     var pass by rememberSaveable { mutableStateOf(false) }
@@ -247,7 +247,7 @@ fun CreditScreen(
             BackHandler { ask = false }
             val text = (if (c.settle == "refund") stringResource(R.string.cn_cancel_refund, inr(n(c.total))) else stringResource(R.string.cn_cancel_adj, c.partyName, inr(n(c.total)))) +
                 "\n\n" + stringResource(R.string.dv_never_deleted)
-            Dim({ if (!busy) ask = false }, centre = true) {
+            Dim({ ask = false }, centre = true, canClose = !busy) {
                 ConfirmBox(stringResource(R.string.dv_cancel_q, c.number), text, stringResource(R.string.go_back), stringResource(R.string.dv_yes_cancel), { ask = false }, { if (!busy) cancel(null) })
             }
         }
@@ -509,7 +509,7 @@ private fun batchWord(l: CreditMaths.Line, all: List<billingo.app.data.StockBatc
 
 /** One bill to tick (.srow.cpr): its number, date and total; a counter sale also shows its name. */
 @Composable
-private fun BillTick(b: BillRow, on: Boolean, opening: Boolean, counter: Boolean, hi: Boolean, onTap: () -> Unit) {
+internal fun BillTick(b: BillRow, on: Boolean, opening: Boolean, counter: Boolean, hi: Boolean, onTap: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Checkbox, onClick = onTap).padding(horizontal = 12.dp, vertical = 6.dp).semantics { contentDescription = b.number },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),

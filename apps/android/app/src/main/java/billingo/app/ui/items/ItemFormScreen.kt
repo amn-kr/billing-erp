@@ -41,6 +41,7 @@ import billingo.app.ui.parties.DateField
 import billingo.app.ui.parties.NewGroupSheet
 import billingo.app.ui.parties.Section
 import billingo.app.ui.parties.Seg2
+import billingo.app.ui.parts.CodeKeys
 import billingo.app.ui.parts.Btn
 import billingo.app.ui.parts.ChoiceField
 import billingo.app.ui.parts.ChoiceSheet
@@ -168,7 +169,7 @@ fun ItemFormScreen(api: Api, id: String?, startCode: String, features: List<Stri
                     LinkButton(stringResource(R.string.if_add_category), { sheet = "newCategory" })
                 }
                 Column {
-                    Field(stringResource(R.string.if_code), f.code, { f = f.copy(code = it) }, placeholder = stringResource(R.string.if_code_ph), error = errorFor("code"),
+                    Field(stringResource(R.string.if_code), f.code, { f = f.copy(code = it) }, keyboard = CodeKeys.copy(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None), placeholder = stringResource(R.string.if_code_ph), error = errorFor("code"),
                         trailing = { IconTap(Icons.Scan, stringResource(R.string.sc_title), { sheet = "scan" }, tint = Colours.Blue) })
                     nextCode?.data?.code?.let { c -> if (f.code.isBlank()) LinkButton(stringResource(R.string.if_assign, c), { f = f.copy(code = c) }) }
                 }
