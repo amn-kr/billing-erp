@@ -108,10 +108,31 @@ Every step from 8.3 on follows the same routine:
 | **8.8** | Expenses, bank and cash books, transfers, cash count, cheques | Routine | 1 week |
 | **8.9** | Reports (the 12 built ones) with PDF, Excel and WhatsApp share | Routine; numbers match the web's reports | 1 week |
 | **8.10** | Settings (everything in 7.4i) and the special states of 7.4j (staff "Ask The Owner", view only, trial ended, update needed, signed out) | Routine | 1 week |
+| **8.10b** | **Staff** (owner, 20 Dec 2026): the staff work of the web, in the phone app too. Pages and parts: "Step 8.10b: Staff" below | Starts when the web's staff work (`feat/staff-roles`) has its final layout and is merged; the phone design is approved by the owner first; then the routine, plus a sign-in with each role | not estimated yet |
 | **8.11** | **Full test and trial:** the owner's phone and a cheap older phone, Android 7 and the newest, slow internet, sunlight reading, Hindi throughout; about **two weeks of real use in the shop**; checklist `docs/ANDROID-TRIAL.md` | The checklist passes and the owner is happy to give the app to another shop | 2 weeks |
 | **8.12** | Play Store listing (₹2,100 once) | Owner's decision, later | — |
 
-**Total:** about **17 weeks** from the start, including the two-week trial. After the phone app is launched, the rest of the Windows trial continues (owner, 18 Nov 2026).
+**Total:** about **17 weeks** from the start, including the two-week trial, without step 8.10b (Staff), which was added later. After the phone app is launched, the rest of the Windows trial continues (owner, 18 Nov 2026).
+
+---
+
+### Step 8.10b: Staff (owner, 20 Dec 2026)
+
+The web's staff work is on the branch `feat/staff-roles` (19 Dec 2026): not merged, and the owner will still change its layout. The phone follows the web as it is finally merged. The server does the checking; the phone only hides what a role can't use.
+
+| Part | Page in the phone app | Where it opens from | What is on it | Who sees it |
+|---|---|---|---|---|
+| **8.10b-1** | **Every page already built** (Home, side menu, Create New, Parties, Items, Sales) | — | Menus, buttons, purchase rates and profit a role can't use are hidden | Billing Staff, Field Salesman |
+| **8.10b-2** | **Sale Orders** (new): list, order page, New Sale Order | Side menu › Sales; Create New | Order at the customer's rates, no effect on stock or dues; Convert To Bill | Owner, Manager, Billing Staff; a Field Salesman takes orders but can't make bills |
+| **8.10b-2** | **Payments Received** (page exists, gets more) | Side menu › Sales | A salesman's payment shows Pending Confirmation; Approve, Reject, Allow Edit | Salesman takes the payment; Owner or Manager approves |
+| **8.10b-3** | **My Beat** (new) | Side menu, under Home | Start Day, End Day, today's customers with dues, Take Order, Take Payment, No Order with a reason | Field Salesman |
+| **8.10b-4** | **Team Overview** (new) | Side menu › Team Setup | Each person and each beat: present, visits, orders, bills, payments, sales against target | Owner, Manager |
+| **8.10b-4** | **Team** (the Settings › Team page of 7.4i, also opened from here) | Side menu › Team Setup; Settings | Invite with name, email and role; change role; remove; past staff and cancelled invites with dates | Owner, Manager |
+| **8.10b-4** | **Payroll** (new) | Side menu › Team Setup | Attendance, salaries, advances, salary payment | Owner only |
+| **8.10b-4** | **Beat Setup** (new) | Side menu › Team Setup | A beat's customers, fixed days and person | Owner, Manager |
+
+- **Design first:** Phase 7 has no approved design for the new pages. They are drawn in `reference/design/mobile.html` and approved by the owner before they are built, in English and Hindi.
+- **Not included:** location at the visit, shop photo, travel allowance, incentive by slab, working without internet. These are only ideas until the owner asks.
 
 ---
 
@@ -158,6 +179,6 @@ Every step from 8.3 on follows the same routine:
 |---|---|
 | 8.1 | Nothing to install yet; approves the server changes and says "merge" |
 | 8.2 | Installs the first APK, signs in, keeps the copy of the signing key |
-| 8.3 to 8.10 | Installs each new version (Check For Update), tries the new screens, says "approved" or what to change, then "merge" |
+| 8.3 to 8.10b | Installs each new version (Check For Update), tries the new screens, says "approved" or what to change, then "merge" |
 | 8.11 | Uses the app in the shop for about two weeks with the checklist |
 | 8.12 | Decides about the Play Store |
