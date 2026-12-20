@@ -231,7 +231,7 @@ fun SwitchRow(text: String, on: Boolean, onChange: (Boolean) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        T(text, Modifier.weight(1f))
+        T(text, Modifier.weight(1f).padding(end = 8.dp))
         Box(Modifier.width(46.dp).height(28.dp).background(if (on) Colours.Blue else Colours.Border, RoundedCornerShape(999.dp))) {
             Box(
                 Modifier

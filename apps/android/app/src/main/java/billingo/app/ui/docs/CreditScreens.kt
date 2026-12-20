@@ -509,7 +509,7 @@ private fun batchWord(l: CreditMaths.Line, all: List<billingo.app.data.StockBatc
 
 /** One bill to tick (.srow.cpr): its number, date and total; a counter sale also shows its name. */
 @Composable
-private fun BillTick(b: BillRow, on: Boolean, opening: Boolean, counter: Boolean, hi: Boolean, onTap: () -> Unit) {
+internal fun BillTick(b: BillRow, on: Boolean, opening: Boolean, counter: Boolean, hi: Boolean, onTap: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Checkbox, onClick = onTap).padding(horizontal = 12.dp, vertical = 6.dp).semantics { contentDescription = b.number },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),

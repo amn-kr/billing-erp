@@ -219,6 +219,35 @@ class Api(private val base: String, private val store: Store, private val client
     /** Cancel a sale document; with the transaction passcode switched on, [passcode] is sent along (asked every time). */
     suspend fun cancelSale(id: String, passcode: String? = null): Cancelled =
         send("POST", "/sales/$id/cancel", buildJsonObject {}, Cancelled.serializer(), passcode = passcode)
+    // 8.7: purchases
+    suspend fun purchaseBills(): List<PurchaseRow> = send("GET", "/purchases?kind=bill", null, ListSerializer(PurchaseRow.serializer()))
+    /** 8.7c */
+    suspend fun purchaseOrders(): List<PurchaseRow> = send("GET", "/purchases?kind=order", null, ListSerializer(PurchaseRow.serializer()))
+    suspend fun purchase(id: String): PurchaseDoc = send("GET", "/purchases/$id", null, PurchaseDoc.serializer())
+    /** 8.7b: the next purchase number for a date */
+    suspend fun nextPurchaseNumber(date: String, kind: String = "bill"): NextNumber = send("GET", "/purchases/next-number?kind=$kind&date=$date", null, NextNumber.serializer())
+    /** a new purchase ([key]: its one-time key), or a saved one changed (the passcode when the shop asks for it) */
+    suspend fun savePurchase(body: JsonObject, key: String, id: String? = null, passcode: String? = null): SaleSaved =
+        if (id == null) send("POST", "/purchases", body, SaleSaved.serializer(), key = key) else send("PUT", "/purchases/$id", body, SaleSaved.serializer(), passcode = passcode)
+    /** what this supplier charged for an item before; [exclude]: the bill being changed */
+    suspend fun pastPurchases(itemId: String, partyId: String, exclude: String? = null): List<PastPrice> =
+        send("GET", "/purchases/price-history?item=$itemId&party=$partyId" + (if (exclude != null) "&exclude=$exclude" else ""), null, ListSerializer(PastPrice.serializer()))
+    suspend fun cancelPurchase(id: String, passcode: String? = null): Cancelled =
+        send("POST", "/purchases/$id/cancel", buildJsonObject {}, Cancelled.serializer(), passcode = passcode)
+    /** 8.7e: goods returned to suppliers (one is read with [purchase], saved with [savePurchase], cancelled with [cancelPurchase]) */
+    suspend fun debitNotes(): List<PurchaseRow> = send("GET", "/purchases?kind=debit_note", null, ListSerializer(PurchaseRow.serializer()))
+    // 8.7d: payments made to suppliers
+    suspend fun paymentsMade(): List<PaymentMade> = send("GET", "/payments-made", null, ListSerializer(PaymentMade.serializer()))
+    /** one payment made: the same shape as a payment received */
+    suspend fun paymentMade(id: String): ReceiptDoc = send("GET", "/payments-made/$id", null, ReceiptDoc.serializer())
+    /** a supplier's unpaid bills, oldest first; [payment]: a payment being changed (what it settled counts as unpaid) */
+    suspend fun unpaidBills(partyId: String, payment: String? = null): List<Due> =
+        send("GET", "/parties/$partyId/unpaid-bills" + (payment?.let { "?payment=$it" } ?: ""), null, ListSerializer(UnpaidBill.serializer())).map { it.due() }
+    /** a new payment ([key]: its one-time key, so a weak signal never pays twice), or a saved one changed */
+    suspend fun savePaymentMade(body: JsonObject, key: String, id: String? = null, passcode: String? = null): Received =
+        if (id == null) send("POST", "/payments-made", body, Received.serializer(), key = key) else send("PUT", "/payments-made/$id", body, Received.serializer(), passcode = passcode)
+    /** undone in the books, hidden from the lists, kept in the records */
+    suspend fun deletePaymentMade(id: String, passcode: String? = null) { send<Unit>("POST", "/payments-made/$id/delete", buildJsonObject {}, null, passcode = passcode) }
     suspend fun saleCost(body: JsonObject): SaleCost = send("POST", "/sales/cost", body, SaleCost.serializer())
 
     /** Check For Update: the newest phone version on the releases page (no sign-in needed). */

@@ -56,6 +56,10 @@ object SaleMaths {
         val batches: Map<String, List<StockBatch>> = emptyMap(),
         /** Settings › Taxes & GST › GST on transport and labour, for new documents */
         val chGst: Boolean = false,
+        /** the shop's switched-on features (a purchase line's batch, dates and MRP) */
+        val features: Set<String> = emptySet(),
+        /** Settings › Taxes & GST › Reverse charge */
+        val rcm: Boolean = false,
     )
 
     /** A commission rule: n = none, p = % of the sale price, f = ₹ per unit (the server's commRule). */
@@ -81,6 +85,7 @@ object SaleMaths {
             packOn = "pack_loose" in features, cashDefault = flag("txnCash"),
             items = items.filter { !it.archived }, parties = parties.filter { !it.archived },
             rules = rules.associate { it.category to rule(it) }, referrers = referrers, batches = batches, chGst = mode == BillMaths.Mode.Gst && flag("chGst"),
+            features = features.toSet(), rcm = mode == BillMaths.Mode.Gst && flag("rcm"),
         )
     }
 
@@ -108,6 +113,11 @@ object SaleMaths {
         val alloc: List<Pair<String?, BigDecimal>> = emptyList(),
         /** 8.6b, a saved line: its own commission rule from the web (sent back unchanged) */
         val commOv: kotlinx.serialization.json.JsonElement? = null,
+        /** 8.7b, a purchase line of an item with batches: the batch as printed on the goods (dates as 2027-03-31) */
+        val batchNo: String = "",
+        val mfg: String = "",
+        val expiry: String = "",
+        val mrp: String = "",
     )
 
     data class QuoteRef(val id: String, val no: String, val date: String, val cust: String, val brand: String = "Item-wise")
@@ -180,6 +190,8 @@ object SaleMaths {
         val challan: Boolean = false,
         /** 8.6d: the challan a bill is made from (id, number): it is marked invoiced when the bill is saved */
         val fromChallan: Pair<String, String>? = null,
+        /** 8.7b: a purchase bill on the same screen (design 7.4f); the rules are in PurMaths */
+        val pur: PurMaths.Pur? = null,
     )
 
     fun party(c: Ctx, d: Draft): PartyFull? = d.partyId?.let { id -> c.parties.firstOrNull { it.id == id } }
@@ -193,7 +205,7 @@ object SaleMaths {
         else -> c.state
     }
 
-    private fun pack(i: ItemFull): Pair<String, BigDecimal>? {
+    internal fun pack(i: ItemFull): Pair<String, BigDecimal>? {
         val u = i.packUnit?.takeIf { it.isNotBlank() } ?: return null
         val s = i.packSize?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return null
         return u to s
@@ -205,21 +217,29 @@ object SaleMaths {
     /** The list price of an item for this customer, in this unit (a loose unit: the pack's ÷ its size). */
     fun priceFor(c: Ctx, i: ItemFull, p: PartyFull?, unit: String): BigDecimal {
         val list = (p?.let { c.listForGroup[it.group] }) ?: c.defaultList
-        val v = list?.let { c.listPrice[i.id]?.get(it) } ?: i.sale
+        return perUnit(i, list?.let { c.listPrice[i.id]?.get(it) } ?: i.sale, unit)
+    }
+
+    private fun perUnit(i: ItemFull, v: BigDecimal, unit: String): BigDecimal {
         val pk = pack(i)
         return if (pk != null && unit != pk.first) v.divide(pk.second, 2, RoundingMode.HALF_UP) else v
     }
 
+    /** The rate a line starts with: the customer's list price, or on a purchase the item's last purchase price. */
+    fun rateFor(c: Ctx, d: Draft, i: ItemFull, unit: String): BigDecimal = if (d.pur != null) perUnit(i, i.purchase, unit) else priceFor(c, i, party(c, d), unit)
+
     fun newLine(c: Ctx, d: Draft, i: ItemFull): Line {
         val pk = pack(i)
         val unit = if (pk != null && c.packOn) pk.first else i.unit
-        val l = Line(i.id, i.name, i.hsn, unit, "1", priceFor(c, i, party(c, d), unit), BigDecimal.ZERO, if (c.mode == BillMaths.Mode.Gst) i.gstRate.toBigDecimalOrNull() ?: BigDecimal.ZERO else BigDecimal.ZERO, i.category)
+        val l = Line(i.id, i.name, i.hsn, unit, "1", rateFor(c, d, i, unit), BigDecimal.ZERO, if (c.mode == BillMaths.Mode.Gst) i.gstRate.toBigDecimalOrNull() ?: BigDecimal.ZERO else BigDecimal.ZERO, i.category)
         return withCommission(c, d, l)
     }
 
     /** Another customer: every line gets that customer's list price again (as on the web). */
     fun withParty(c: Ctx, d: Draft, p: PartyFull?): Draft {
         val nd = d.copy(partyId = p?.id, confirmed = emptySet())
+        // another supplier: the rates are from the supplier's paper, so they stay
+        if (d.pur != null) return if (p?.id == d.partyId || d.pur.order) nd else nd.copy(pur = d.pur.copy(due = null))
         return nd.copy(lines = nd.lines.map { l ->
             val i = item(c, l.itemId)
             if (i == null || l.fromQ != null) l
@@ -237,11 +257,12 @@ object SaleMaths {
      * and however large it is the sale price is never changed (owner, 21 Nov 2026): above the list
      * rate it is a minus discount. Only with no list rate does the typed rate become the price.
      */
-    fun withFinal(l: Line, typed: BigDecimal): Line {
+    fun withFinal(l: Line, typed: BigDecimal, buying: Boolean = false): Line {
         val v = typed.max(BigDecimal.ZERO)
         val p = l.price
-        if (p.signum() <= 0) return l.copy(price = v, disc = BigDecimal.ZERO)
-        return l.copy(disc = (p - v).divide(p, 20, RoundingMode.HALF_UP).movePointRight(2).setScale(8, RoundingMode.HALF_UP).stripTrailingZeros())
+        // a purchase has no minus discount: a final rate above the rate becomes the rate
+        if (p.signum() <= 0 || (buying && v > p)) return l.copy(price = v, disc = BigDecimal.ZERO)
+        return l.copy(disc = (p - v).divide(p, 20, RoundingMode.HALF_UP).movePointRight(2).setScale(if (buying) 6 else 8, RoundingMode.HALF_UP).stripTrailingZeros())
     }
 
     /** The place of supply: a saved bill keeps its own while its customer is the same. */
@@ -253,7 +274,9 @@ object SaleMaths {
     /** What the customer owed before this bill: a saved bill's own dues are taken out while it is changed (web editBal). */
     fun before(d: Draft, p: PartyFull): BigDecimal {
         val e = d.edit ?: return p.balance
-        return if (e.partyId == p.id) p.balance - e.bal else p.balance
+        if (e.partyId != p.id) return p.balance
+        // what the shop owes a supplier is a minus balance
+        return if (d.pur != null) p.balance + e.bal else p.balance - e.bal
     }
 
     fun bill(c: Ctx, d: Draft): BillMaths.Bill = BillMaths.Bill(
@@ -265,7 +288,7 @@ object SaleMaths {
         chGst = d.edit?.chGst ?: c.chGst,
     )
 
-    fun totals(c: Ctx, d: Draft): BillMaths.Totals = BillMaths.sale(bill(c, d))
+    fun totals(c: Ctx, d: Draft): BillMaths.Totals = if (d.pur != null) BillMaths.purchase(PurMaths.bill(c, d, d.pur)) else BillMaths.sale(bill(c, d))
 
     /** The payments as they will be saved: untouched, a cash bill is fully received and a credit bill not at all. */
     fun payments(d: Draft, total: BigDecimal): List<Pay> {
@@ -280,9 +303,9 @@ object SaleMaths {
     fun received(d: Draft, total: BigDecimal): BigDecimal = payments(d, total).fold(BigDecimal.ZERO) { a, p -> a + num(p.amount) }
 
     /** What this bill leaves unpaid (more received than the bill: nothing). */
-    fun dues(d: Draft, total: BigDecimal): BigDecimal = (total - received(d, total)).max(BigDecimal.ZERO)
+    fun dues(d: Draft, total: BigDecimal): BigDecimal = (total - (d.pur?.settled ?: BigDecimal.ZERO) - received(d, total)).max(BigDecimal.ZERO)
 
-    enum class Problem { NoParty, NoItems, NoQty }
+    enum class Problem { NoParty, NoItems, NoQty, NoRate, NoBatch }
 
     fun problem(d: Draft): Problem? = when {
         !d.cash && d.partyId == null -> Problem.NoParty
@@ -291,7 +314,7 @@ object SaleMaths {
         else -> null
     }
 
-    private fun plain(v: BigDecimal) = v.stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }.toPlainString()
+    internal fun plain(v: BigDecimal) = v.stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }.toPlainString()
 
     /** The body of POST /sales, as the web sends it. */
     fun body(c: Ctx, d: Draft): JsonObject {

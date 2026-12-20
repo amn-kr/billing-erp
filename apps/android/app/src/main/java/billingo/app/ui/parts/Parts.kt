@@ -241,6 +241,12 @@ fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier)
 }
 
 /**
+ * For codes: batch no., bill no., GSTIN, item code. Only English letters, because with the app in Hindi
+ * the phone's keyboard turns a typed "AB" into Hindi letters.
+ */
+val CodeKeys = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Characters, keyboardType = androidx.compose.ui.text.input.KeyboardType.Ascii)
+
+/**
  * A labelled input (.fld + .inp). Optional: [prefix] ("+91", "₹"), a [leading] icon (calendar,
  * search), a [trailing] tap (contacts), the show/hide eye for a [password], and an [error] line.
  * [label] null leaves the label out (the search box).

@@ -119,6 +119,50 @@ class SaleSession(private val api: Api) {
         }
     }
 
+    /** New Purchase Bill (8.7b), maybe from a supplier, or New Purchase Order (8.7c). */
+    fun startPurchase(scope: CoroutineScope, features: List<String>, partyId: String? = null, order: Boolean = false) {
+        fresh(features, Opened.NewPurchase(partyId, order))
+        number = ""
+        val empty = SaleMaths.Draft(date = Format.todayIso(), chgOk = true, pur = PurMaths.Pur(order = order, notes = if (order) orderNote else ""))
+        draft = empty
+        load(scope, features) { c -> draft = empty.copy(partyId = c.parties.firstOrNull { it.id == partyId }?.id) }
+    }
+
+    /** Convert To Bill for a purchase order (8.7c): a new bill with its items; saving it marks the order received. */
+    fun fromOrder(scope: CoroutineScope, features: List<String>, id: String) {
+        fresh(features, Opened.ConvertOrder(id))
+        load(scope, features) { c ->
+            val v = api.purchase(id)
+            // turned into a bill on another phone or computer meanwhile
+            if (v.locked.isNotBlank()) throw ApiError(400, v.locked)
+            val (d, gone) = PurMaths.billFromOrder(c, v, Format.todayIso())
+            if (d.lines.isEmpty() && gone.isNotEmpty()) throw ApiError(400, missingWords(gone))
+            dropped = gone
+            imported = d.lines.size
+            draft = d
+        }
+    }
+
+    /** the note a new order starts with (set by the app, in its language) */
+    var orderNote = "Please deliver within the expected date."
+    /** items of the order that are no longer in the shop's list, so not on the bill (said once) */
+    var dropped: List<String> = emptyList()
+
+    /** Edit Purchase Bill or Order: the saved one as it was; it keeps its number. */
+    fun editPurchase(scope: CoroutineScope, features: List<String>, id: String) {
+        fresh(features, Opened.EditPurchase(id))
+        load(scope, features, number = false) { c0 ->
+            val v = api.purchase(id)
+            if (v.locked.isNotBlank()) throw ApiError(400, v.locked)
+            val c = PurMaths.withSupplier(c0, v)
+            val (d, missing) = PurMaths.fromSaved(c, v)
+            if (d == null) throw ApiError(400, missingWords(missing))
+            ctx = c
+            number = v.number
+            draft = d
+        }
+    }
+
     /** items brought in by Convert To Bill (shown once in a short message) */
     var imported by mutableStateOf(0)
 
@@ -132,6 +176,9 @@ class SaleSession(private val api: Api) {
         data object NewChallan : Opened
         data class EditChallan(val id: String) : Opened
         data class ConvertChallan(val id: String) : Opened
+        data class NewPurchase(val partyId: String?, val order: Boolean) : Opened
+        data class ConvertOrder(val id: String) : Opened
+        data class EditPurchase(val id: String) : Opened
     }
     var opened: Opened = Opened.New(false)
         private set
@@ -144,6 +191,7 @@ class SaleSession(private val api: Api) {
         ask = null
         pass = null
         imported = 0
+        dropped = emptyList()
     }
 
     /** Try Again after a refusal: the same again. */
@@ -155,6 +203,9 @@ class SaleSession(private val api: Api) {
         Opened.NewChallan -> startChallan(scope, features)
         is Opened.EditChallan -> editChallan(scope, features, o.id)
         is Opened.ConvertChallan -> fromChallan(scope, features, o.id)
+        is Opened.NewPurchase -> startPurchase(scope, features, o.partyId, o.order)
+        is Opened.ConvertOrder -> fromOrder(scope, features, o.id)
+        is Opened.EditPurchase -> editPurchase(scope, features, o.id)
         is Opened.New -> start(scope, features, quote = o.quote)
     }
 
@@ -206,6 +257,7 @@ class SaleSession(private val api: Api) {
         val d = draft ?: return
         // a saved bill keeps its number for good
         if (d.edit != null) return
+        if (d.pur != null) { scope.launch { try { number = api.nextPurchaseNumber(d.date, if (d.pur.order) "order" else "bill").number } catch (_: ApiError) {} }; return }
         scope.launch { try { number = api.nextSaleNumber(d.date, when { d.challan -> "challan"; d.quote -> "quotation"; else -> "invoice" }).number } catch (_: ApiError) {} }
     }
 
@@ -222,6 +274,7 @@ class SaleSession(private val api: Api) {
         try {
             val e = d.edit
             val r = when {
+                d.pur != null -> api.savePurchase(PurMaths.body(c, d), d.key, e?.id, passcode)
                 // a challan (8.6d) has its own endpoint; its edit keeps the number
                 d.challan -> api.saveChallan(SaleMaths.challanBody(c, d), e?.id, passcode)
                 e != null -> api.updateSale(e.id, SaleMaths.body(c, d), passcode)

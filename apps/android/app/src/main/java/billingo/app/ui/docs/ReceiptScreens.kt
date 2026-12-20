@@ -1,5 +1,6 @@
 package billingo.app.ui.docs
 
+import android.app.DatePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -13,10 +14,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -56,6 +61,7 @@ import billingo.app.data.Due
 import billingo.app.data.ReceiptRow
 import billingo.app.ui.parties.Frame
 import billingo.app.ui.parties.Waiting
+import billingo.app.ui.parts.CodeKeys
 import billingo.app.ui.parts.Badge
 import billingo.app.ui.parts.BadgeKind
 import billingo.app.ui.parts.Btn
@@ -86,6 +92,7 @@ import java.math.BigDecimal
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -276,19 +283,19 @@ fun ReceiptScreen(
     }
 }
 
-/** A customer to receive from: search, each with what they owe. [onCounter]: Counter Sales (no account) first, for a credit note. */
+/** A customer to receive from: search, each with what they owe. [onCounter]: Counter Sales (no account) first, for a credit note. [supplier]: a supplier to pay, each with what you owe them. */
 @Composable
-internal fun CustomerPick(api: Api, onClose: () -> Unit, onCounter: (() -> Unit)? = null, onPick: (id: String, name: String) -> Unit) {
+internal fun CustomerPick(api: Api, onClose: () -> Unit, onCounter: (() -> Unit)? = null, supplier: Boolean = false, onPick: (id: String, name: String) -> Unit) {
     val list = load { api.partiesFull() }
     var q by remember { mutableStateOf("") }
     Dim(onClose) {
-        Sheet(stringResource(R.string.sl_choose_customer)) {
+        Sheet(stringResource(if (supplier) R.string.pu_choose else R.string.sl_choose_customer)) {
             Field(null, q, { q = it }, Modifier.fillMaxWidth(), placeholder = stringResource(R.string.p_search), leading = Icons.Search)
             val all = list.data
             if (all == null) { Waiting(list); return@Sheet }
             val t = q.trim().lowercase()
-            val shown = all.filter { it.kind != "supplier" && (t.isEmpty() || it.name.lowercase().contains(t) || it.phone.contains(t)) }
-                .sortedWith(compareByDescending<billingo.app.data.PartyFull> { it.balance.signum() > 0 }.thenBy { it.name.lowercase() }).take(30)
+            val shown = all.filter { (it.kind == "supplier") == supplier && (t.isEmpty() || it.name.lowercase().contains(t) || it.phone.contains(t)) }
+                .sortedWith(compareByDescending<billingo.app.data.PartyFull> { if (supplier) it.balance.signum() < 0 else it.balance.signum() > 0 }.thenBy { it.name.lowercase() }).take(30)
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 Grp {
                     if (onCounter != null && t.isEmpty()) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onCounter).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -298,7 +305,8 @@ internal fun CustomerPick(api: Api, onClose: () -> Unit, onCounter: (() -> Unit)
                         if (k > 0 || (onCounter != null && t.isEmpty())) Line()
                         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { onPick(p.id, p.name) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             T(p.name, Modifier.weight(1f), oneLine = true)
-                            if (p.balance.signum() > 0) T(stringResource(R.string.sl_dues, m2(p.balance)), size = 12.sp, weight = FontWeight.SemiBold, colour = Colours.Red, numbers = true)
+                            if (supplier) { if (p.balance.signum() < 0) T(stringResource(R.string.px_to_pay, m2(p.balance.abs())), size = 12.sp, weight = FontWeight.SemiBold, colour = Colours.Red, numbers = true) }
+                            else if (p.balance.signum() > 0) T(stringResource(R.string.sl_dues, m2(p.balance)), size = 12.sp, weight = FontWeight.SemiBold, colour = Colours.Red, numbers = true)
                         }
                     }
                 }
@@ -313,6 +321,7 @@ internal fun CustomerPick(api: Api, onClose: () -> Unit, onCounter: (() -> Unit)
  * oldest first, all ticked; the amount settles them in that order and the rest is kept as advance.
  * Choosing a customer fills in everything they owe.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReceiveScreen(api: Api, startParty: String?, editId: String?, onBack: () -> Unit, onSaved: (id: String, number: String) -> Unit) {
     val ctx = LocalContext.current
@@ -346,7 +355,7 @@ fun ReceiveScreen(api: Api, startParty: String?, editId: String?, onBack: () -> 
         ticked = s.allocations.map { it.to }.toSet(); filled = true
     }
     // the next number (shown, never typed)
-    LaunchedEffect(editId) { if (editId == null) try { no = api.nextSaleNumber(today, "receipt").number } catch (_: ApiError) {} }
+    LaunchedEffect(editId, date) { if (editId == null) try { no = api.nextSaleNumber(date, "receipt").number } catch (_: ApiError) {} }
     val parties = load { api.partiesFull() }
     LaunchedEffect(partyId, parties.data) { parties.data?.firstOrNull { it.id == partyId }?.let { partyName = it.name } }
     val dues = load(partyId, editId) { partyId?.let { api.dues(it, editId) } }
@@ -366,7 +375,7 @@ fun ReceiveScreen(api: Api, startParty: String?, editId: String?, onBack: () -> 
         if (mode == "Cheque" && ref.isBlank()) { say(ctx, ctx.getString(R.string.pr_need_cheque)); return }
         val split = DocMaths.allocate(dues.data.orEmpty(), ticked.orEmpty(), amt)
         val body = buildJsonObject {
-            put("partyId", p); put("date", date); put("amount", plain(amt)); put("mode", mode); put("accountId", JsonNull)
+            put("partyId", p); put("date", date); put("amount", plain(amt)); put("mode", mode); put("accountId", PurchaseMaths.keepAccount(saved.data, mode)?.let { JsonPrimitive(it) } ?: JsonNull)
             put("ref", ref.trim()); put("notes", notes)
             put("allocations", JsonArray(split.to.filter { it.second.signum() > 0 }.map { (to, a) -> buildJsonObject { put("to", to); put("amount", plain(a)) } }))
         }
@@ -385,37 +394,19 @@ fun ReceiveScreen(api: Api, startParty: String?, editId: String?, onBack: () -> 
 
     // leaving with an amount entered asks first, so it isn't lost by a stray tap
     val close = { if (partyId != null && n(amount).signum() > 0) leave = true else onBack() }
+    BackHandler(enabled = partyId != null && n(amount).signum() > 0 && !leave && !WindowInsets.isImeVisible) { leave = true }
     Box(Modifier.fillMaxSize()) {
         Frame(stringResource(if (editId != null) R.string.pr_edit else R.string.pr_receive), onBack = close, foot = {
             Btn(stringResource(R.string.pr_save), { save() }, Modifier.weight(1f), Kind.Green, Icons.Check, busy = busy)
         }) {
             if (editId != null && saved.data == null) { Waiting(saved); return@Frame }
             Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val shape = RoundedCornerShape(Size.Radius)
-                Row(Modifier.fillMaxWidth().background(Colours.Card, shape).border(1.dp, Colours.Border, shape).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        T(stringResource(R.string.pr_no), size = 11.5.sp, weight = FontWeight.SemiBold, colour = Colours.Text3, oneLine = true)
-                        T(no.ifBlank { "…" }, size = 14.sp, weight = FontWeight.Bold, oneLine = true)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        T(stringResource(R.string.sl_date), size = 11.5.sp, weight = FontWeight.SemiBold, colour = Colours.Text3, oneLine = true)
-                        T(Format.date(date, hi), size = 14.sp, weight = FontWeight.Bold, oneLine = true)
-                    }
-                }
-                val small = RoundedCornerShape(Size.RadiusSmall)
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = Size.Tap).background(Colours.Card, small).border(1.dp, Colours.Border, small)
-                        .clickable(role = Role.Button, enabled = editId == null) { pickCust = true }.padding(horizontal = 10.dp).semantics { contentDescription = "Customer" },
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(Icons.User, contentDescription = null, tint = Colours.Text3, modifier = Modifier.size(18.dp))
-                    if (partyId != null) T(partyName.ifBlank { "…" }, Modifier.weight(1f), oneLine = true) else T(stringResource(R.string.sl_choose_customer), Modifier.weight(1f), colour = Colours.Text3, oneLine = true)
-                    if (editId == null) Icon(Icons.Next, contentDescription = null, tint = Colours.Text3, modifier = Modifier.size(18.dp).rotate(90f))
-                }
+                NoDate(stringResource(R.string.pr_no), no, date, hi) { date = it }
+                PartyField(partyId?.let { partyName }, stringResource(R.string.sl_choose_customer), "Customer", null, editId == null) { pickCust = true }
                 Field(stringResource(R.string.pr_amount_recv), amount, { v -> amount = v.filter { it.isDigit() || it == '.' }.take(12) }, keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal), placeholder = "0", prefix = "₹", bold = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
                     Box(Modifier.weight(1f)) { ChoiceField(stringResource(R.string.pr_recv_in), modeName(mode)) { pickMode = true } }
-                    if (mode != "Cash") Field(stringResource(R.string.pr_ref), ref, { ref = it.take(80) }, Modifier.weight(1f), placeholder = stringResource(R.string.pr_ref_ph))
+                    if (mode != "Cash") Field(stringResource(R.string.pr_ref), ref, { ref = it.take(80) }, Modifier.weight(1f), CodeKeys.copy(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None), placeholder = stringResource(R.string.pr_ref_ph))
                     else Box(Modifier.weight(1f))
                 }
                 SectionTitle(stringResource(R.string.pr_settle))
@@ -462,7 +453,7 @@ fun ReceiveScreen(api: Api, startParty: String?, editId: String?, onBack: () -> 
 
 /** One unpaid bill to settle (.srow.cpr with a tick): its number, date and dues, and what this payment puts on it. */
 @Composable
-private fun DueRow(x: Due, on: Boolean, put: BigDecimal?, hi: Boolean, onTap: () -> Unit) {
+internal fun DueRow(x: Due, on: Boolean, put: BigDecimal?, hi: Boolean, colour: Color = Colours.Green, onTap: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Checkbox, onClick = onTap).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -475,6 +466,48 @@ private fun DueRow(x: Due, on: Boolean, put: BigDecimal?, hi: Boolean, onTap: ()
             T(if (x.kind == "opening") stringResource(R.string.pr_opening) else x.number, oneLine = true)
             T(listOfNotNull(x.date.takeIf { it.isNotBlank() }?.let { Format.date(it, hi) }, stringResource(R.string.pr_due_amt, m2(n(x.balance)))).joinToString(" · "), size = 12.sp, colour = Colours.Text3)
         }
-        T(if (put != null && put.signum() > 0) "₹" + m2(put) else "—", weight = FontWeight.Bold, colour = if (put != null && put.signum() > 0) Colours.Green else Colours.Text3, numbers = true)
+        T(if (put != null && put.signum() > 0) "₹" + m2(put) else "—", weight = FontWeight.Bold, colour = if (put != null && put.signum() > 0) colour else Colours.Text3, numbers = true)
+    }
+}
+
+/** A payment form's top box (design noDate): its number (the server's) and the date; tap the date to change it. */
+@Composable
+internal fun NoDate(label: String, no: String, date: String, hi: Boolean, onDate: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val shape = RoundedCornerShape(Size.Radius)
+    Row(Modifier.fillMaxWidth().background(Colours.Card, shape).border(1.dp, Colours.Border, shape).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            T(label, size = 11.5.sp, weight = FontWeight.SemiBold, colour = Colours.Text3, oneLine = true)
+            T(no.ifBlank { "…" }, size = 14.sp, weight = FontWeight.Bold, oneLine = true)
+        }
+        Column(
+            Modifier.weight(1f).heightIn(min = 50.dp).clickable(role = Role.Button) {
+                val (y, mo, d) = date.split("-").map { it.toInt() }
+                DatePickerDialog(ctx, { _, yy, mm, dd -> onDate("%04d-%02d-%02d".format(java.util.Locale.ROOT, yy, mm + 1, dd)) }, y, mo - 1, d).show()
+            },
+            verticalArrangement = Arrangement.Center,
+        ) {
+            T(stringResource(R.string.sl_date), size = 11.5.sp, weight = FontWeight.SemiBold, colour = Colours.Text3, oneLine = true)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                T(Format.date(date, hi), size = 14.sp, weight = FontWeight.Bold, oneLine = true)
+                Icon(Icons.Next, contentDescription = null, tint = Colours.Blue, modifier = Modifier.size(16.dp).rotate(90f))
+            }
+        }
+    }
+}
+
+/** Who a payment is from or to (.pfield); [name]: null until chosen; [balance]: what is owed, at the right. A saved payment keeps its party. */
+@Composable
+internal fun PartyField(name: String?, empty: String, label: String, balance: String?, canChange: Boolean, onTap: () -> Unit) {
+    val small = RoundedCornerShape(Size.RadiusSmall)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = Size.Tap).background(Colours.Card, small).border(1.dp, Colours.Border, small)
+            .clickable(role = Role.Button, enabled = canChange, onClick = onTap).padding(horizontal = 10.dp).semantics { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.User, contentDescription = null, tint = Colours.Text3, modifier = Modifier.size(18.dp))
+        if (name != null) T(name.ifBlank { "…" }, Modifier.weight(1f), oneLine = true) else T(empty, Modifier.weight(1f), colour = Colours.Text3, oneLine = true)
+        if (balance != null) T(balance, size = 12.sp, weight = FontWeight.SemiBold, colour = Colours.Text2, oneLine = true, numbers = true)
+        if (canChange) Icon(Icons.Next, contentDescription = null, tint = Colours.Text3, modifier = Modifier.size(18.dp).rotate(90f))
     }
 }

@@ -396,7 +396,7 @@ fun BillScreen(
 }
 
 @Composable
-private fun modeWord(mode: String) = stringResource(
+internal fun modeWord(mode: String) = stringResource(
     when (mode) { "UPI" -> R.string.pm_upi; "Bank transfer" -> R.string.pm_bank; "Cheque" -> R.string.pm_cheque; "Card" -> R.string.pm_card; else -> R.string.pm_cash },
 )
 
