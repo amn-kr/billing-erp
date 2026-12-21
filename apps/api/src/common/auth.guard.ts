@@ -88,10 +88,11 @@ export class AuthGuard implements CanActivate {
       ip: req.ip ?? '',
     };
 
-    const need = this.reflector.getAllAndOverride<Permission | undefined>(PERMISSION, targets);
-    if (need) {
+    const any = this.reflector.getAllAndOverride<Permission[] | undefined>(PERMISSION, targets);
+    if (any) {
       if (!claims.bid) throw new ForbiddenException({ message: 'Set up or choose a shop first.' });
-      if (!permissions.includes(need)) throw new ForbiddenException({ message: 'Your role does not allow this. Ask the shop owner.' });
+      const need = any.find((p) => permissions.includes(p));
+      if (!need) throw new ForbiddenException({ message: 'Your role does not allow this. Ask the shop owner.' });
       // moved to a PC: every change to the shop is refused; looking (and the few reads sent as POST) still work
       if (movedToPcAt && !READS.has(req.method) && !need.endsWith('.view')) throw new ForbiddenException({ message: movedToPcMessage(movedToPcAt), code: 'moved_to_pc' });
     }

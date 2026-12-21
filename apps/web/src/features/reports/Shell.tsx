@@ -6,6 +6,7 @@
 import { useRef, type ReactNode } from 'react';
 import { fileTitle, printNow, usePrintSource } from '../print/printer';
 import { Icon, RawIcon } from '../../components/Icon';
+import { useCan } from '../../lib/access';
 import { saveFile, xlsxBlob } from '../../lib/files';
 import { dmy } from '../../lib/format';
 import { today } from '../../lib/time';
@@ -47,6 +48,8 @@ export function Sel({ id, label, opts, value, onChange }: { id: string; label: s
 }
 
 export function ListToggle({ onToggle }: { onToggle: () => void }) {
+  // no report list to open for someone who only sees the customer statement
+  if (!useCan()('reports.view')) return null;
   return <button type="button" className="ib rptg" id="rpTg" title="Show / hide report list" aria-label="Show or hide report list" onClick={onToggle}><Icon name="menu" /></button>;
 }
 

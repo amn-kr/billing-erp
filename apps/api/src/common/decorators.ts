@@ -12,7 +12,7 @@ export const WithTempPassword = () => SetMetadata(WITH_TEMP_PASSWORD, true);
 
 export const NEEDS_BUSINESS = 'needsBusiness';
 export const PERMISSION = 'permission';
-/** Needs a current shop and this permission in it. */
-export const RequirePermission = (p: Permission) => SetMetadata(PERMISSION, p);
+/** Needs a current shop and this permission in it (given several: any one of them). */
+export const RequirePermission = (...any: [Permission, ...Permission[]]) => SetMetadata(PERMISSION, any);
 
 export const Ctx = createParamDecorator((_: unknown, ec: ExecutionContext): RequestContext => ec.switchToHttp().getRequest().ctx);

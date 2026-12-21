@@ -1,11 +1,11 @@
 import { useShell } from './store';
 
 /** Every kind of transaction the app saves. */
-export type SavedDoc = 'invoice' | 'quotation' | 'receipt' | 'credit_note' | 'challan' | 'bill' | 'order' | 'payment' | 'debit_note' | 'expense';
+export type SavedDoc = 'invoice' | 'quotation' | 'receipt' | 'credit_note' | 'challan' | 'bill' | 'order' | 'sale_order' | 'payment' | 'debit_note' | 'expense';
 
 const NAME: Record<SavedDoc, string> = {
   invoice: 'Invoice', quotation: 'Quotation', receipt: 'Payment In', credit_note: 'Credit Note', challan: 'Delivery Challan',
-  bill: 'Purchase Bill', order: 'Purchase Order', payment: 'Payment Out', debit_note: 'Debit Note', expense: 'Expense',
+  bill: 'Purchase Bill', order: 'Purchase Order', sale_order: 'Sale Order', payment: 'Payment Out', debit_note: 'Debit Note', expense: 'Expense',
 };
 
 /** The short message after a save, new or edited (the number and amounts are on the preview and the lists). */

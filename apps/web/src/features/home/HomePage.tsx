@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useFeature } from '../../lib/features';
 import { expirySummary, useExpiry } from '../reports/expiry';
 import { useNavigate, useOutletContext } from 'react-router-dom';
-import { can, gstChoices, gstDues, sum, type MeResponse } from '@billing/shared';
+import { can, gstChoices, gstDues, sum, type MeResponse, type Permission } from '@billing/shared';
 import { useSettings } from '../../lib/settings';
 import { api } from '../../lib/api';
 import { inr } from '../../lib/format';
@@ -23,6 +23,7 @@ import { useExpenses } from '../expenses/ExpensesPage';
 import type { Item } from '../items/ItemsPage';
 import type { Party } from '../parties/PartiesPage';
 import type { SaleRow } from '../sales/model';
+import { useRequests } from '../sales/ReceiptRequests';
 import type { PurchaseRow } from '../purchases/model';
 import { dt } from '../reports/periods';
 
@@ -62,7 +63,48 @@ function Look({ icon, color, title, sub, value, cls, view, onGo }: { icon: IconN
   );
 }
 
+/** The whole picture for those who see reports; the day's work for everyone else (billing staff, salesman). */
 export function HomePage() {
+  const me = useOutletContext<MeResponse>();
+  return can(me.permissions, 'reports.view') ? <BusinessHome /> : <StaffHome me={me} />;
+}
+
+/** Home without money totals of the business: what this person can start, and what is waiting. */
+function StaffHome({ me }: { me: MeResponse }) {
+  const nav = useNavigate();
+  const ok = (p: Permission) => can(me.permissions, p);
+  const first = (me.user.name || '').trim().split(/\s+/)[0];
+  const sales = useQuery({ ...opt<SaleRow[]>('/sales?kind=invoice', ['sales', 'invoice']), enabled: ok('sales.view') });
+  const orders = useQuery({ ...opt<SaleRow[]>('/sale-orders', ['sale-orders']), enabled: ok('orders.view') });
+  const parties = useQuery(opt<Party[]>('/parties', ['parties']));
+  const asked = useRequests();
+  const T = today();
+  const mine = (sales.data ?? []).filter((s) => s.mine && !s.cancelled && s.date === T);
+  const open = (orders.data ?? []).filter((o) => o.status === 'open');
+  const owe = (parties.data ?? []).filter((p) => p.kind !== 'supplier' && Number(p.balance) > 0);
+  const wait = (asked.data ?? []).filter((r) => r.status === 'pending');
+  const pay = () => nav('/payments-received?party=');
+  return (
+    <section id="vDash">
+      <div className="hero">
+        <div><h1>{greeting()}{first ? ', ' + first : ''}</h1><p>{longDate(T)} · {me.business?.name}</p></div>
+        <div className="acts" id="heroActs">
+          {ok('receipts.create') || ok('receipts.request') ? <button className="btn" data-soon="Payments" onClick={pay}><Icon name="dn" />Receive payment</button> : null}
+          {ok('orders.create') ? <button className={ok('sales.create') ? 'btn' : 'btn p'} id="heroOrder" onClick={() => nav('/sale-orders?new=1')}><Icon name="plus" />New sale order</button> : null}
+          {ok('sales.create') ? <button className="btn p" data-soon="New invoice" onClick={() => nav(`/sales/new?n=${Date.now()}`)}><Icon name="plus" />New invoice</button> : null}
+        </div>
+      </div>
+      <div className="stats" id="stats">
+        {ok('sales.view') ? <Stat icon="receipt" color="--ac" label="My bills today" value={inr(tot(mine.map((s) => s.total)))} em={plural(mine.length, 'bill', 'bills')} emc="" sub=" made by you" view="sales" onGo={() => nav('/sales')} /> : null}
+        {ok('orders.view') ? <Stat icon="doc" color="--blue" label="Open sale orders" value={String(open.length)} em={inr(tot(open.map((o) => o.total)))} emc="" sub=" to bill" view="sos" onGo={() => nav('/sale-orders')} /> : null}
+        {ok('receipts.request') ? <Stat icon="clock" color="--amber" label="Payments waiting" value={inr(tot(wait.map((r) => r.amount)))} em={plural(wait.length, 'payment', 'payments')} emc="" sub=" for the owner to approve" view="pin" onGo={() => nav('/payments-received')} /> : null}
+        <Stat icon="users" color="--green" label="To collect" value={inr(tot(owe.map((p) => p.balance)))} em={plural(owe.length, 'customer', 'customers')} emc="" sub=" with dues" view="parties" onGo={() => nav('/parties')} />
+      </div>
+    </section>
+  );
+}
+
+function BusinessHome() {
   const me = useOutletContext<MeResponse>();
   const nav = useNavigate();
   const first = (me.user.name || '').trim().split(/\s+/)[0];

@@ -7,6 +7,7 @@ import { fileTitle, printNow, usePrintSource } from '../print/printer';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api';
+import { useCan } from '../../lib/access';
 import { inr2f } from '../../lib/format';
 import { Icon, RawIcon } from '../../components/Icon';
 import { useSettings } from '../../lib/settings';
@@ -55,6 +56,8 @@ const psWord = (v: number, sup: boolean) => (v > 0 ? (sup ? 'You are owed' : 'To
 
 /* ---------- Party Statement ---------- */
 function PStmt({ onToggle }: RpProps) {
+  // a salesman reads the statement but has no bills or receipts screen to open
+  const opens = useCan()('sales.view');
   const parties = useParties();
   const biz = useBiz().data;
   const nav = useNavigate();
@@ -84,6 +87,7 @@ function PStmt({ onToggle }: RpProps) {
   const grp = (lbl: string, L: RParty[]) => (L.length ? <optgroup label={lbl}>{L.map((x) => <option value={x.id} key={x.id}>{x.name}{x.city ? ' · ' + x.city : ''}</option>)}</optgroup> : null);
   const title = `${P.name} · ${dmyOf(D.from).replace('01/01/2000', 'start')} to ${dmyOf(D.to).replace('31/12/2099', 'today')}`;
   const open = (r: StRow) => {
+    if (!opens) return;
     if (r.type === 'Sale' && r.ref) nav('/sales', { state: { preview: r.ref } });
     else if (r.type === 'Payment-In') nav('/payments-received', { state: { view: r.no } });
     else if (r.type === 'Credit note') nav('/credit-notes', { state: { view: r.no } });
@@ -125,7 +129,7 @@ function PStmt({ onToggle }: RpProps) {
     const msg = `Dear ${P.name},\nYour account statement (${dmyOf(D.from).replace('01/01/2000', 'start')} to ${dmyOf(D.to).replace('31/12/2099', 'today')}):\nOpening: ${inr2f(Math.abs(D.open))} ${D.open > 0 ? 'Dr' : D.open < 0 ? 'Cr' : ''}\n${sup ? 'Payments' : 'Bills'}: ${inr2f(D.dr)}\n${sup ? 'Bills' : 'Payments received'}: ${inr2f(D.cr)}\nBalance: ${inr2f(Math.abs(D.close))} ${D.close > 0 ? (sup ? 'Dr' : 'due from you') : D.close < 0 ? (sup ? 'payable by us' : 'advance with us') : ''}\n— ${bzName(biz)}`;
     window.open(`https://wa.me/91${P.phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
   };
-  const clk = (t: string) => t === 'Sale' || t === 'Payment-In' || t === 'Credit note';
+  const clk = (t: string) => opens && (t === 'Sale' || t === 'Payment-In' || t === 'Credit note');
   return (
     <>
       <div className="psh"><ListToggle onToggle={onToggle} /><div><small className="mu">Party report</small><h2>Party Statement</h2></div>
@@ -149,7 +153,7 @@ function PStmt({ onToggle }: RpProps) {
           ];
         }) : <tr><td colSpan={7} className="ptempty">No transactions in this period.</td></tr>}
       </tbody><tfoot><tr><td colSpan={4}><b>Total</b> <span className="mu">· {D.rows.length} transaction{D.rows.length === 1 ? '' : 's'}</span></td><td className="n"><b>{inr2f(D.dr)}</b></td><td className="n"><b>{inr2f(D.cr)}</b></td><td className="n"><b>{psBal(D.close)}</b></td></tr></tfoot></table></div>
-      <p className="hint" style={{ margin: ui.sp('10px 0 0') }}>Dr = {sup ? 'you paid or returned' : 'bills and charges'} · Cr = {sup ? 'their bills' : 'payments and returns'}. Click a bill, receipt or credit note to open it.</p></>}
+      <p className="hint" style={{ margin: ui.sp('10px 0 0') }}>Dr = {sup ? 'you paid or returned' : 'bills and charges'} · Cr = {sup ? 'their bills' : 'payments and returns'}.{opens ? ' Click a bill, receipt or credit note to open it.' : ''}</p></>}
       {printing ? <StPrint D={D} L={acc ? L : null} span={lspan} onClose={() => setPrinting(false)} /> : null}
     </>
   );
@@ -177,7 +181,7 @@ function AccTable({ D, clk, open }: { D: Statement; clk: (t: string) => boolean;
       <div className="psk" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}><div><small>Total Sale <span className="mu">(Sale − Sale Return)</span></small><b>{inr2f(S.sale)}</b></div><div><small>Total Purchase <span className="mu">(Purchase − Purchase Return)</span></small><b>{inr2f(S.purchase)}</b></div>
         <div><small>Total Money-In</small><b>{inr2f(S.moneyIn)}</b></div><div><small>Total Money-Out</small><b>{inr2f(S.moneyOut)}</b></div>
         <div className={`pscl ${D.close > 0 && !sup ? 'neg' : D.close < 0 && sup ? 'neg' : 'pos'}`}><small>{D.close >= 0 ? 'Total Receivable' : 'Total Payable'}</small><b>{inr2f(Math.abs(D.close))}</b></div></div></div>
-    <p className="hint" style={{ margin: ui.sp('10px 0 0') }}>Payment Status shows what is still unpaid on a bill, or unused of a payment or note. Print opens the bill, receipt or credit note to print or share.</p></>
+    <p className="hint" style={{ margin: ui.sp('10px 0 0') }}>Payment Status shows what is still unpaid on a bill, or unused of a payment or note. {clk('Sale') ? 'Print opens the bill, receipt or credit note to print or share.' : ''}</p></>
   );
 }
 const rangeTxt2 = (D: Statement) => `${dmyOf(D.from).replace('01/01/2000', 'Start')} to ${dmyOf(D.to).replace('31/12/2099', 'Today')}`;

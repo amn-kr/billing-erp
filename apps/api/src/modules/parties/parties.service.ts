@@ -1,10 +1,11 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { formatInr0, formatInr2, money, todayIst, toDb, type Money, type PartyInput, DEFAULT_PARTY_GROUPS } from '@billing/shared';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { can, formatInr0, formatInr2, money, todayIst, toDb, type Money, type PartyInput, DEFAULT_PARTY_GROUPS } from '@billing/shared';
 import type { Prisma } from '@prisma/client';
 import { DbService, type Tx } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
 import { LedgerService } from '../../common/ledger.service';
 import type { RequestContext } from '../../common/context';
+import { seesCost } from '../../common/access';
 import { ALREADY_DELETED, count, usedMessage } from '../../common/deleting';
 import { day, isoOf, namedId, uniqueMessage } from '../../common/lookups';
 import { openingSettled } from '../sales/dues';
@@ -48,6 +49,8 @@ export class PartiesService {
       const rows = await tx.party.findMany({
         where: {
           archivedAt: q.archived ? { not: null } : null, deletedAt: null,
+          // suppliers only for someone who sees purchases
+          ...(!seesCost(ctx) && { NOT: { kind: 'supplier' } }),
           ...(q.kind === 'customer' || q.kind === 'supplier' ? { kind: q.kind } : {}),
           ...(q.group ? { group: { name: q.group } } : {}),
           ...(s ? { OR: [{ name: { contains: s, mode: 'insensitive' } }, { phone: { contains: s } }, { gstin: { contains: s.toUpperCase() } }] } : {}),
@@ -61,7 +64,11 @@ export class PartiesService {
   }
 
   get(ctx: RequestContext, id: string) {
-    return this.db.scoped(this.scope(ctx), async (tx) => partyView(await this.find(tx, id), (await this.ledger.partyBalances(tx, [id])).get(id)));
+    return this.db.scoped(this.scope(ctx), async (tx) => {
+      const p = await this.find(tx, id);
+      if (p.kind === 'supplier' && !seesCost(ctx)) throw new NotFoundException({ message: 'That party was not found.' });
+      return partyView(p, (await this.ledger.partyBalances(tx, [id])).get(id));
+    });
   }
 
   private async find(tx: Tx, id: string) {
@@ -132,6 +139,7 @@ export class PartiesService {
   }
 
   async create(ctx: RequestContext, input: PartyInput) {
+    if (input.kind === 'supplier' && !can(ctx.permissions, 'masters.manage')) throw new ForbiddenException({ message: 'You can add customers only.' });
     try {
       return await this.db.scoped(this.scope(ctx), (tx) => this.insert(tx, ctx, input));
     } catch (e) {
@@ -199,23 +207,24 @@ export class PartiesService {
    * Every document and payment counts (cancelled and deleted ones too); its opening balance doesn't.
    */
   private async uses(tx: Tx, id: string) {
-    const [sales, purchases, payments, expenses, cheques, books, referrers] = await Promise.all([
+    const [sales, purchases, payments, expenses, cheques, books, waiting, referrers] = await Promise.all([
       tx.salesDocument.findMany({ where: { partyId: id }, select: { kind: true } }),
       tx.purchaseDocument.findMany({ where: { partyId: id }, select: { kind: true } }),
       tx.payment.findMany({ where: { partyId: id }, select: { direction: true } }),
       tx.expense.count({ where: { partyId: id } }),
       tx.cheque.count({ where: { partyId: id, paymentId: null } }),
       tx.journalLine.count({ where: { partyId: id } }),
+      tx.receiptRequest.count({ where: { partyId: id, paymentId: null } }),
       // an electrician's account (Commission): its referred bills and payouts are commission records
       tx.referrer.findMany({ where: { partyId: id }, select: { _count: { select: { salesDocuments: true, payouts: true } } } }),
     ]);
     const n = (rows: { kind: string }[], k: string) => rows.filter((r) => r.kind === k).length;
     const commission = referrers.reduce((a, r) => a + r._count.salesDocuments + r._count.payouts, 0);
     const uses = [
-      ...count(n(sales, 'invoice'), 'sale invoice'), ...count(n(sales, 'quotation'), 'quotation'), ...count(n(sales, 'challan'), 'delivery challan'), ...count(n(sales, 'credit_note'), 'credit note'),
+      ...count(n(sales, 'invoice'), 'sale invoice'), ...count(n(sales, 'quotation'), 'quotation'), ...count(n(sales, 'challan'), 'delivery challan'), ...count(n(sales, 'order'), 'sale order'), ...count(n(sales, 'credit_note'), 'credit note'),
       ...count(n(purchases, 'bill'), 'purchase bill'), ...count(n(purchases, 'order'), 'purchase order'), ...count(n(purchases, 'debit_note'), 'debit note'),
       ...count(payments.filter((p) => p.direction === 'in').length, 'payment received', 'payments received'), ...count(payments.filter((p) => p.direction !== 'in').length, 'payment made', 'payments made'),
-      ...count(expenses, 'expense'), ...count(cheques, 'cheque'), ...count(commission, 'commission record'),
+      ...count(waiting, 'salesman payment'), ...count(expenses, 'expense'), ...count(cheques, 'cheque'), ...count(commission, 'commission record'),
     ];
     // entries in the books always come from one of the above; any other is listed too
     return uses.length || !books ? uses : count(books, 'entry in the books', 'entries in the books');

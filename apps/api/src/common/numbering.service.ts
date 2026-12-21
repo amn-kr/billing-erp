@@ -10,10 +10,12 @@ const DOCS: Record<string, { table: string; where: string }> = {
   quotation: { table: 'sales_documents', where: `kind = 'quotation'` },
   challan: { table: 'sales_documents', where: `kind = 'challan'` },
   credit_note: { table: 'sales_documents', where: `kind = 'credit_note'` },
+  sale_order: { table: 'sales_documents', where: `kind = 'order'` },
   purchase_order: { table: 'purchase_documents', where: `kind = 'order'` },
   bill: { table: 'purchase_documents', where: `kind = 'bill'` },
   debit_note: { table: 'purchase_documents', where: `kind = 'debit_note'` },
-  receipt: { table: 'payments', where: `direction = 'in'` },
+  // a payment waiting for approval has its number already, before it is in payments
+  receipt: { table: `(SELECT number FROM payments WHERE direction = 'in' UNION SELECT number FROM receipt_requests) AS r`, where: 'true' },
   payment: { table: 'payments', where: `direction = 'out'` },
   expense: { table: 'expenses', where: 'true' },
   stock_adjustment: { table: 'stock_adjustments', where: 'true' },

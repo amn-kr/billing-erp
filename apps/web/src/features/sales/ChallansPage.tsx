@@ -3,6 +3,7 @@
  * renderDcs / dcOpen / dcSave / dcPrint. A challan changes neither stock nor dues;
  * "Convert to invoice" opens the invoice editor filled in.
  */
+import { useCan } from '../../lib/access';
 import { useFeature } from '../../lib/features';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -21,7 +22,7 @@ import { qfmt, type Item } from '../items/ItemsPage';
 import { useSale, useSales, type SaleDoc, type SaleRow } from './model';
 import { InvoicePreview } from './InvoicePreview';
 import { cancelAsk, editAsk, withPasscode } from '../settings/passcode';
-import { atButton, RowMenu, RowMenuButton, rowMenuHandlers, type RowAction, type RowMenuAt } from '../../components/RowMenu';
+import { actionsFor, atButton, RowMenu, RowMenuButton, rowMenuHandlers, type RowAction, type RowMenuAt } from '../../components/RowMenu';
 import { HIST_ACTION, openHistory } from '../../components/EditHistory';
 import { SlModal, type SlModalProps } from './SlModal';
 import { ui } from '../../styles/uiSize';
@@ -32,6 +33,7 @@ const DC_ACT: RowAction[] = [['edit', 'Edit'], ['print', 'Print'], ['conv', 'Con
 const ST: Record<string, { t: string; c: string }> = { open: { t: 'Open', c: 'b' }, invoiced: { t: 'Invoiced', c: 'g' }, cancelled: { t: 'Cancelled', c: 'x' } };
 
 export function ChallansPage() {
+  const can = useCan();
   useFitTables();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -72,7 +74,7 @@ export function ChallansPage() {
     if (a === 'hist') return void openHistory('sales', d.id, setModal, showToast);
   };
   const m = menu?.row;
-  const editOff = !m ? '' : m.cancelled || m.status === 'cancelled' ? 'Cancelled document' : m.status === 'invoiced' ? `Already turned into invoice ${m.invoiceNo}. Edit the invoice instead.` : '';
+  const editOff = !m ? '' : m.cancelled || m.status === 'cancelled' ? 'Cancelled document' : m.status === 'invoiced' ? `Already turned into invoice ${m.invoiceNo}. Edit the invoice instead.` : !m.mine && !can('sales.edit_all') ? 'Made by someone else' : '';
   return (
     <section id="vDcs">
       <div className="pthd"><h1 className="ptkind" style={{ cursor: 'default' }}>Delivery challans</h1><span className="pttot">Goods sent before billing</span><div className="sp"></div><button className="btn p" id="dcNew" onClick={() => setOpen(true)}><RawIcon d={PLUS} />New delivery challan</button></div>
@@ -85,10 +87,10 @@ export function ChallansPage() {
               <tr tabIndex={0} data-dcno={d.number} key={d.id} className={menu?.row.id === d.id ? 'ctxon' : undefined} onClick={(e) => { if (!(e.target as HTMLElement).closest('button')) setPrint(d.id); }}><td>{dmy(d.date)}</td><td className="mono">{d.number}</td><td><b style={{ fontWeight: 600 }}>{d.partyName}</b></td>
                 <td>{d.lineNames.slice(0, 2).map((n) => n.split(' · ')[0]).join(', ')}{d.items > 2 ? <> <small className="mu">+{d.items - 2} more</small></> : null}</td><td className="n">{qfmt(d.qty)}</td><td>{[d.transport, d.vehicle].filter(Boolean).join(' · ') || '—'}</td>
                 <td><span className={`stt ${ST[d.status]?.c ?? 'b'}`}>{ST[d.status]?.t ?? d.status}</span>{d.invoiceNo ? <small className="mu" style={{ display: 'block' }}>{d.invoiceNo}</small> : null}</td>
-                <td className="n" style={{ whiteSpace: 'nowrap' }}><button className="btn sm" data-dcprint={d.number} onClick={() => setPrint(d.id)}>Print</button>{d.status === 'open' ? <> <button className="btn p sm" data-dcconv={d.number} onClick={() => navigate(`/sales/new?challan=${d.id}`)}>Convert to invoice</button> <button className="btn sm" data-dccan={d.number} onClick={() => void cancel(d)}>{sure === d.id ? 'Click again to cancel' : 'Cancel'}</button></> : null} <RowMenuButton no={d.number} label={`Actions for ${d.number}`} onOpen={(b) => setMenu({ row: d, ...atButton(b), tr: b.closest('tr') })} /></td></tr>
+                <td className="n" style={{ whiteSpace: 'nowrap' }}><button className="btn sm" data-dcprint={d.number} onClick={() => setPrint(d.id)}>Print</button>{d.status === 'open' ? <> <button className="btn p sm" data-dcconv={d.number} onClick={() => navigate(`/sales/new?challan=${d.id}`)}>Convert to invoice</button>{can('sales.cancel') ? <> <button className="btn sm" data-dccan={d.number} onClick={() => void cancel(d)}>{sure === d.id ? 'Click again to cancel' : 'Cancel'}</button></> : null}</> : null} <RowMenuButton no={d.number} label={`Actions for ${d.number}`} onOpen={(b) => setMenu({ row: d, ...atButton(b), tr: b.closest('tr') })} /></td></tr>
             )) : <tr><td colSpan={8}><div className="ptempty pue"><b>No delivery challans</b><span>Send goods with a challan when the bill comes later. Convert it to an invoice in one click.</span><button className="btn p sm" id="dcNew2" onClick={() => setOpen(true)}>New delivery challan</button></div></td></tr>}
           </tbody></table></div></div>
-      <RowMenu id="dcCtx" label="Challan actions" rows="#dcRows tr[data-dcno]" menu={menu} head={m ? <><b>{m.number}</b> · {m.partyName}</> : null} actions={DC_ACT}
+      <RowMenu id="dcCtx" label="Challan actions" rows="#dcRows tr[data-dcno]" menu={menu} head={m ? <><b>{m.number}</b> · {m.partyName}</> : null} actions={actionsFor(DC_ACT, (k) => k !== 'conv' || can('sales.create'))}
         off={{ edit: editOff, conv: m && m.status !== 'open' ? (m.status === 'invoiced' ? 'Already invoiced' : 'Cancelled document') : '' }} onClose={() => { const tr = menu?.tr; setMenu(null); return tr; }} onPick={(a) => menu && pick(a, menu.row)} />
       <ChallanDialog open={open || !!edit} editId={edit} onClose={() => { setOpen(false); setEdit(null); }} onSaved={(id, pr) => { if (pr) setPrint(id); }} />
       <ChallanPrint id={print} onClose={() => setPrint(null)} />

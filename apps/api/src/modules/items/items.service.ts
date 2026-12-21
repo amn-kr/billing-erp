@@ -6,6 +6,7 @@ import { AuditService } from '../../common/audit.service';
 import { fieldChanges } from '../../common/editing';
 import { ALREADY_DELETED, count, usedMessage } from '../../common/deleting';
 import type { RequestContext } from '../../common/context';
+import { seesCost } from '../../common/access';
 import { day, isoOf, namedId, unitIdFor, uniqueMessage } from '../../common/lookups';
 import { invoiceBalances } from '../sales/dues';
 import { withoutEditedLines } from './item-history';
@@ -18,6 +19,9 @@ type Row = Prisma.ItemGetPayload<{ include: typeof include }>;
 const q3 = (v: Prisma.Decimal | string | number) => money(v.toString()).toDecimalPlaces(3).toFixed(3);
 /** the fields of an item whose old and new values an edit's audit entry keeps */
 const ITEM_AUDIT_FIELDS = ['name', 'kind', 'code', 'hsn', 'unit', 'secondaryUnit', 'unitRate', 'packUnit', 'packSize', 'category', 'brand', 'group', 'series', 'gstRate', 'taxClass', 'sale', 'purchase', 'mrp', 'listPrice', 'wholesale', 'wholesaleMinQty', 'minStock', 'location', 'description', 'trackBatch'];
+
+/** What someone who may not see purchases gets in place of the purchase price. */
+const NO_COST = { purchase: '0.00' };
 
 export function itemView(i: Row, stock: Prisma.Decimal | string | null) {
   const st = i.kind === 'service' ? null : q3(stock ?? '0');
@@ -75,7 +79,7 @@ export class ItemsService {
       const out = rows.map((i) => {
         const t = lots.get(i.id);
         return { ...itemView(i, stock.get(i.id) ?? null), value: t ? t.value : null, avgRate: t ? t.avgRate : null };
-      });
+      }).map((i) => (seesCost(ctx) ? i : { ...i, ...NO_COST, value: null, avgRate: null }));
       return q.level ? out.filter((i) => (q.level === 'low' ? i.level !== 'ok' : i.level === q.level)) : out;
     });
   }
@@ -94,6 +98,8 @@ export class ItemsService {
   get(ctx: RequestContext, id: string) {
     return this.db.scoped(this.scope(ctx), async (tx) => {
       const item = await this.view(tx, id);
+      // sale price and the stock left: not where it is kept, its history, or what it was bought at
+      if (!seesCost(ctx)) return { ...item, ...NO_COST, hasStockHistory: false, rateTable: null, bought: false, batches: null, godowns: [], movements: [] };
       const movements = await tx.stockMovement.findMany({ where: { itemId: id }, include: { godown: true }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] });
       const byGodown = await tx.stockMovement.groupBy({ by: ['godownId'], where: { itemId: id }, _sum: { qty: true } });
       const godowns = await tx.godown.findMany({ where: { archivedAt: null } });
@@ -406,7 +412,7 @@ export class ItemsService {
     ]);
     const n = (rows: { kind: string }[], k: string) => rows.filter((r) => r.kind === k).length;
     return [
-      ...count(n(sales, 'invoice'), 'sale invoice'), ...count(n(sales, 'quotation'), 'quotation'), ...count(n(sales, 'challan'), 'delivery challan'), ...count(n(sales, 'credit_note'), 'credit note'),
+      ...count(n(sales, 'invoice'), 'sale invoice'), ...count(n(sales, 'quotation'), 'quotation'), ...count(n(sales, 'challan'), 'delivery challan'), ...count(n(sales, 'order'), 'sale order'), ...count(n(sales, 'credit_note'), 'credit note'),
       ...count(n(purchases, 'bill'), 'purchase bill'), ...count(n(purchases, 'order'), 'purchase order'), ...count(n(purchases, 'debit_note'), 'debit note'),
       ...count(adjustments, 'stock adjustment'), ...count(transfers, 'stock transfer'), ...count(other, 'stock entry', 'stock entries'),
     ];

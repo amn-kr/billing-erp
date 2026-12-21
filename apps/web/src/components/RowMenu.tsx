@@ -11,6 +11,9 @@ import { P } from './icon-paths';
 
 /** A menu item: key, words, class ("dz" = red); '-' is a divider. */
 export type RowAction = [string, string, string?] | '-';
+/** The menu without the actions this person's role has no use for, and without a divider left at an end. */
+export const actionsFor = (acts: RowAction[], open: (key: string) => boolean): RowAction[] =>
+  acts.filter((a) => a === '-' || open(a[0])).filter((a, i, all) => a !== '-' || (i > 0 && i < all.length - 1 && all[i + 1] !== '-'));
 export interface RowMenuAt<R> { row: R; x: number; y: number; tr: HTMLElement | null }
 
 /** Where the menu opens for a row's ⋮ button (prototype: right edge of the button, just below it). */

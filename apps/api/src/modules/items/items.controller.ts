@@ -77,7 +77,7 @@ export class ItemsController {
     return this.items.update(ctx, id, body);
   }
 
-  @RequirePermission('masters.view')
+  @RequirePermission('masters.manage')
   @Get('items/:id/usage')
   usage(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.items.usage(ctx, id);

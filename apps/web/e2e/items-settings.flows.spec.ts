@@ -201,10 +201,10 @@ test('with Exp Date off the item card and Item Batch Report have no expiry, and 
   await expect(page.locator('#rpMain')).toContainText('This report is being built');
 });
 
-test('staff don’t see the Items row or page, and the old Features address opens Items for the owner only', async ({ browser, request }) => {
+test('billing staff have no Settings, and the old Features address opens Items for the owner only', async ({ browser, request }) => {
   test.setTimeout(120_000);
   const owner = await freshShop(request);
-  const manager = await addStaff(owner, 'Mohan Lal');
+  const staff = await addStaff(owner, 'Mohan Lal');
   const page = await newPage(browser, 1366);
   await signInAs(page, owner);
   await page.goto(APP + '/settings/features');
@@ -217,16 +217,15 @@ test('staff don’t see the Items row or page, and the old Features address open
   await page.click('#miOut');
   await page.click('#soYes');
   await page.waitForSelector('#vAuth:not([hidden])');
-  await page.fill('#aEmail', manager.email);
-  await page.fill('#aPass', manager.password);
+  await page.fill('#aEmail', staff.email);
+  await page.fill('#aPass', staff.password);
   await page.click('#aGo');
   await page.waitForSelector('#app');
-  await page.click('aside a:has-text("Settings")');
-  await page.waitForSelector('#subnav');
-  await expect(page.locator('#subnav button:has-text("Items")')).toHaveCount(0);
   await expect(page.locator('#cItemSet')).toHaveCount(0);
+  await expect(page.locator('aside a:has-text("Parties")')).toBeVisible();
+  await expect(page.locator('aside a:has-text("Settings")')).toHaveCount(0);
   await page.goto(APP + '/settings/features');
-  await expect(page.locator('#subnav button.on')).toHaveText('Business');
+  await expect(page).toHaveURL(APP + '/');
 
   // and the server refuses, whatever the screen shows
   const status = await page.evaluate(async () => {

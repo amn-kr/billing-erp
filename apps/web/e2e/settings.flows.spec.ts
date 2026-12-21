@@ -132,13 +132,11 @@ test('amount in words has one tick, which also brings back words hidden the old 
   await expect(words).toHaveCount(1);
 });
 
-test('staff: no Items tab, and the search doesn’t offer it', async ({ browser, request }) => {
+test('billing staff: the Settings address opens Home', async ({ browser, request }) => {
   const owner = await freshShop(request);
   const page = await newPage(browser, 1440);
   await signInAs(page, await addStaff(owner, 'Mohan Lal'));
   await page.goto(APP + '/settings');
-  await page.waitForSelector('#setQ');
-  await expect(page.locator('#subnav [data-settab="items"]')).toHaveCount(0);
-  await page.fill('#setQ', 'rack');
-  await expect(page.locator('#setHits')).toHaveText('No setting found. Try another word.');
+  await expect(page).toHaveURL(APP + '/');
+  await expect(page.locator('#setQ')).toHaveCount(0);
 });

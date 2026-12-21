@@ -6,6 +6,7 @@ import { AuditService } from '../../common/audit.service';
 import { NumberingService } from '../../common/numbering.service';
 import { LedgerService } from '../../common/ledger.service';
 import type { RequestContext } from '../../common/context';
+import { refuseIfNotMine } from '../../common/access';
 import { day, isoOf } from '../../common/lookups';
 import { invoiceBalances, openDues, unusedAmounts } from './dues';
 import { accountFor, cashBankFor, cancelPayment, cancelPendingCheques, moneyInLines } from './money-in';
@@ -75,7 +76,7 @@ export class ReceiptsService {
    * invoice belongs to that invoice, a commission adjustment to its payout, a cheque already
    * cleared or bounced has its own entry, and an entry ticked in Reconciliation must stay as it is.
    */
-  private async receiptLock(tx: Tx, p: { id: string; atSale: boolean; sourceId: string | null; mode: string }, verb: 'edit' | 'delete') {
+  async receiptLock(tx: Tx, p: { id: string; atSale: boolean; sourceId: string | null; mode: string }, verb: 'edit' | 'delete') {
     if (p.atSale) {
       const inv = p.sourceId ? await tx.salesDocument.findFirst({ where: { id: p.sourceId }, select: { number: true } }) : null;
       return `This payment was taken with ${inv?.number ?? 'an invoice'}. ${verb === 'edit' ? 'Edit the invoice instead.' : 'Edit or delete the invoice instead.'}`;
@@ -87,8 +88,11 @@ export class ReceiptsService {
     return bank ? reconciledMessage(bank) : '';
   }
 
-  /** A new payment received, or an edited one (`before`: its old settlements are already undone). */
-  private async writeReceipt(tx: Tx, ctx: RequestContext, input: ReceiptInput, before: (Prisma.PaymentGetPayload<{ include: { allocations: true } }>) | null) {
+  /**
+   * A new payment received, or an edited one (`before`: its old settlements are already undone).
+   * `approved`: a salesman's payment, which has its number already and stays in their name.
+   */
+  async writeReceipt(tx: Tx, ctx: RequestContext, input: ReceiptInput, before: (Prisma.PaymentGetPayload<{ include: { allocations: true } }>) | null, approved?: { number: string; createdBy: string }) {
     const businessId = ctx.businessId!;
     const party = await tx.party.findFirst({ where: { id: input.partyId } });
     if (!party) throw new BadRequestException({ message: 'Choose the customer.', field: 'partyId' });
@@ -105,15 +109,15 @@ export class ReceiptsService {
       .filter((a) => a.amount.gt(0));
     if (alloc.reduce((s, a) => s.plus(a.amount), money(0)).gt(amount))
       throw new BadRequestException({ message: 'The invoice amounts add up to more than the payment.' });
-    const number = before?.number ?? (await this.numbers.next(tx, businessId, ctx.userId, 'receipt', input.date));
+    const number = before?.number ?? approved?.number ?? (await this.numbers.next(tx, businessId, ctx.userId, 'receipt', input.date));
     const accountId = await cashBankFor(tx, input.mode, input.accountId);
     const data = {
       date: day(input.date), partyId: party.id, amount: amount.toFixed(2), mode: input.mode, accountId,
       reference: input.ref, notes: input.notes, splits: [{ mode: input.mode, amount: amount.toFixed(2), ref: input.ref, accountId }] as Prisma.InputJsonValue,
     };
     const pay = before
-      ? await tx.payment.update({ where: { id: before.id }, data })
-      : await tx.payment.create({ data: { ...data, businessId, createdBy: ctx.userId, direction: 'in', number } });
+      ? await tx.payment.update({ where: { id: before.id }, data: { ...data, ...(approved && { cancelledAt: null, cancelledBy: null, deletedAt: null, deletedBy: null, deleteReason: '' }) } })
+      : await tx.payment.create({ data: { ...data, businessId, createdBy: approved?.createdBy ?? ctx.userId, direction: 'in', number } });
     if (alloc.length)
       await tx.paymentAllocation.createMany({
         data: alloc.map((a) => ({ businessId, paymentId: pay.id, amount: a.amount.toFixed(2), partyId: party.id, ...(a.to === 'opening' ? { kind: 'opening' } : { salesDocumentId: a.to }) })),
@@ -220,6 +224,7 @@ export class ReceiptsService {
     return this.db.scoped(this.scope(ctx), async (tx) => {
       const d = await tx.salesDocument.findFirst({ where: { id, kind: 'credit_note' }, include: { lines: true } });
       if (!d) throw new NotFoundException({ message: 'That credit note was not found.' });
+      refuseIfNotMine(ctx, d.createdBy);
       if (d.deletedAt) throw new BadRequestException({ message: `${d.number} is deleted. It can’t be changed.` });
       if (d.cancelledAt) throw new BadRequestException({ message: `${d.number} is cancelled. It can’t be changed.` });
       const settled = await tx.paymentAllocation.findMany({ where: { noteId: id } });
@@ -417,7 +422,7 @@ export class ReceiptsService {
           id: c.id, number: c.number, date: isoOf(c.date), party: c.party, partyName: c.party?.name ?? c.cashName, reason: c.reason, settle: c.status,
           refundMode: (c.extra as Record<string, string>).refundMode ?? '', against: [...new Set(c.lines.flatMap((l) => (l.againstId ? [no.get(l.againstId) ?? ''] : [])))],
           qty: q3(c.lines.reduce((a, l) => a.plus(l.qty.toString()), money(0))), total: total.toFixed(2),
-          unused: c.status === 'refund' || c.cancelledAt ? '0.00' : total.minus(used.get(c.id) ?? 0).toFixed(2), cancelled: !!c.cancelledAt,
+          unused: c.status === 'refund' || c.cancelledAt ? '0.00' : total.minus(used.get(c.id) ?? 0).toFixed(2), cancelled: !!c.cancelledAt, mine: c.createdBy === ctx.userId,
           lines: c.lines.map((l) => ({ name: l.name, qty: q3(l.qty), unit: l.unit, price: toDb(l.price.toString()), amount: toDb(l.amount.toString()), invoice: l.againstId ? (no.get(l.againstId) ?? '') : '' })),
         };
       });
@@ -435,6 +440,7 @@ export class ReceiptsService {
     return this.db.scoped(this.scope(ctx), async (tx) => {
       const d = await tx.salesDocument.findFirst({ where: { id, kind: 'challan' }, include: { lines: true } });
       if (!d) throw new NotFoundException({ message: 'That challan was not found.' });
+      refuseIfNotMine(ctx, d.createdBy);
       if (d.deletedAt) throw new BadRequestException({ message: `${d.number} is deleted. It can’t be changed.` });
       if (d.cancelledAt) throw new BadRequestException({ message: `${d.number} is cancelled. It can’t be changed.` });
       if (d.status === 'invoiced') throw new BadRequestException({ message: linkedToInvoice(d) });

@@ -188,8 +188,11 @@ describe('transaction passcode', () => {
     expect(await state(staff)).toEqual({ set: true, enabled: true });
     await http().post('/api/settings/passcode/off').set(auth(staff)).send({ passcode: PASS }).expect(403);
     const { inv, body } = await sale(o);
-    await http().put(`/api/sales/${inv.id}`).set(auth(staff)).send(body('4')).expect(403);
-    await http().put(`/api/sales/${inv.id}`).set(auth(staff)).set(H, PASS).send(body('4')).expect(200);
+    const manager = await member(app, o, 'manager');
+    await http().put(`/api/sales/${inv.id}`).set(auth(manager)).send(body('4')).expect(403);
+    await http().put(`/api/sales/${inv.id}`).set(auth(manager)).set(H, PASS).send(body('4')).expect(200);
+    // the passcode alone doesn't open someone else's bill to billing staff
+    await http().put(`/api/sales/${inv.id}`).set(auth(staff)).set(H, PASS).send(body('5')).expect(403);
     const other = await owner(app);
     expect(await state(other)).toEqual({ set: false, enabled: false });
     const e = await expense(other);

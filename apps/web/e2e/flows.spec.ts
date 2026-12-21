@@ -91,7 +91,7 @@ test('staff invited by the owner join from the sign-in page', async ({ browser, 
   await page.waitForSelector('#app');
   await expect(page.locator('#orgName')).toHaveText('Sharma Electricals');
   await page.click('#avBtn');
-  await expect(page.locator('#avPop .avh .st')).toHaveText('Billing staff · BE-1012');
+  await expect(page.locator('#avPop .avh .st')).toHaveText('Billing Staff · BE-1012');
 
   // the owner removes Pooja: her next visit goes to the sign-in page with a note
   const members = await (await request.get(APP + '/api/members', { headers: { Authorization: `Bearer ${token}` } })).json();
@@ -182,7 +182,7 @@ test('sidebar: version, shop menu, backup box, Settings at the bottom and the ac
   await expect(page.locator('#miOut')).toBeInViewport();
   await page.mouse.click(700, 400);
   await expect(page.locator('#avPop')).toBeHidden();
-  await expect(page.locator('#nav .nl')).toHaveText(['Overview', 'Sell', 'Catalog', 'Finance', 'Apps']);
+  await expect(page.locator('#nav .nl')).toHaveText(['Overview', 'Sell', 'Catalog', 'Finance', 'Team']);
   await page.click('#bkpSide');
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.locator('#bkpCard')).toBeInViewport();

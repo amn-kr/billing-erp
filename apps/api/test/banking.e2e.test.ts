@@ -121,10 +121,11 @@ describe('the money book', () => {
     }
   });
 
-  it('billing staff can see balances but not move money', async () => {
+  it('an accountant sees and moves money; billing staff see no cash or bank', async () => {
     const o = await owner(app);
     const staff = await member(app, o, 'billing_staff');
-    await http().get('/api/banking/accounts').set(auth(staff)).expect(200);
+    await http().get('/api/banking/accounts').set(auth(staff)).expect(403);
+    await http().get('/api/banking/accounts').set(auth(await member(app, o, 'accountant'))).expect(200);
     const cash = (await accounts(o))[0]!;
     await http().post('/api/banking/entries').set(auth(staff)).send({ date: D, kind: 'in', accountId: cash.id, amount: '10' }).expect(403);
   });

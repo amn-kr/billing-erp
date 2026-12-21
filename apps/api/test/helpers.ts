@@ -2,7 +2,9 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { expect } from 'vitest';
-import { applyTestEnv } from './env';
+import { PrismaClient } from '@prisma/client';
+import { canGiveRole } from '@billing/shared';
+import { applyTestEnv, TEST_MIGRATE_DB } from './env';
 
 applyTestEnv();
 
@@ -43,13 +45,28 @@ export async function owner(app: INestApplication, shop = SHOP): Promise<Session
   return { token: res.body.accessToken, cookie: cookieOf(res), email: s.email, businessId: res.body.business.id };
 }
 
+const ownerDb = new PrismaClient({ datasourceUrl: TEST_MIGRATE_DB });
+/** Gives a member a role the invite window doesn't offer yet (manager, accountant), straight in the database. */
+async function setRole(membershipId: string, role: string) {
+  await ownerDb.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe('ALTER TABLE memberships NO FORCE ROW LEVEL SECURITY');
+    await tx.$executeRawUnsafe('ALTER TABLE roles NO FORCE ROW LEVEL SECURITY');
+    await tx.$executeRawUnsafe('ALTER TABLE change_log NO FORCE ROW LEVEL SECURITY');
+    await tx.$executeRaw`UPDATE memberships SET role_id = (SELECT id FROM roles WHERE business_id IS NULL AND key = ${role}) WHERE id = ${membershipId}::uuid`;
+    await tx.$executeRawUnsafe('ALTER TABLE change_log FORCE ROW LEVEL SECURITY');
+    await tx.$executeRawUnsafe('ALTER TABLE roles FORCE ROW LEVEL SECURITY');
+    await tx.$executeRawUnsafe('ALTER TABLE memberships FORCE ROW LEVEL SECURITY');
+  });
+}
+
 /** Invite someone into the owner's shop with a role, and have them accept. */
 export async function member(app: INestApplication, ownerS: Session, role: string): Promise<Session & { membershipId: string }> {
   const s = await signUp(app);
-  const inv = await request(app.getHttpServer()).post('/api/members/invites').set('Authorization', `Bearer ${ownerS.token}`).send({ email: s.email, role }).expect(201);
+  const inv = await request(app.getHttpServer()).post('/api/members/invites').set('Authorization', `Bearer ${ownerS.token}`).send({ email: s.email, role: canGiveRole(role) ? role : 'billing_staff' }).expect(201);
   const acc = await request(app.getHttpServer()).post(`/api/invites/${inv.body.id}/accept`).set('Authorization', `Bearer ${s.token}`).send({ name: 'Staff ' + role }).expect(200);
   const list = await request(app.getHttpServer()).get('/api/members').set('Authorization', `Bearer ${ownerS.token}`).expect(200);
   const m = list.body.members.find((x: { email: string }) => x.email === s.email);
+  if (!canGiveRole(role)) await setRole(m.id, role);
   return { token: acc.body.accessToken, cookie: cookieOf(acc), email: s.email, membershipId: m.id };
 }
 

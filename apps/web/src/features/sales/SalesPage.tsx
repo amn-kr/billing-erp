@@ -4,16 +4,17 @@
  * date, status), right-click / ⋮ actions (#slCtx) and the small window (#slm)
  * for cancel, delete, edit history and payment history. A row opens the invoice preview.
  */
+import { useCan } from '../../lib/access';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { money } from '@billing/shared';
+import { money, type Permission } from '@billing/shared';
 import { api, ApiError } from '../../lib/api';
 import { dmy, inr, inr2f } from '../../lib/format';
 import { useFitTables } from '../../lib/useFitTables';
 import { Icon, RawIcon } from '../../components/Icon';
 import { ThfChoices, ThfPop, type ThfAnchor } from '../../components/ThfPop';
-import { atButton, RowMenu, RowMenuButton, rowMenuHandlers, type RowAction } from '../../components/RowMenu';
+import { actionsFor, atButton, RowMenu, RowMenuButton, rowMenuHandlers, type RowAction } from '../../components/RowMenu';
 import { soon, useShell } from '../shell/store';
 import { today as todayIst } from '../../lib/time';
 import { inPeriod, statusOf, useSale, useSales, type Period, type SaleDoc, type SaleRow } from './model';
@@ -41,7 +42,11 @@ const fmShort = (x?: string) => (x ? new Date(x + 'T00:00:00').toLocaleDateStrin
 
 type Pop = { kind: 'per' | 'st' | 'due'; anchor: ThfAnchor } | { kind: 'range'; anchor: ThfAnchor } | { kind: 'x'; key: XKey; anchor: ThfAnchor };
 
+/** What some of them need; the rest are for everyone who sees the list. */
+const NEED: Record<string, Permission> = { recv: 'receipts.create', ret: 'sales.create', dup: 'sales.create', einv: 'sales.create', plink: 'sales.create', cancel: 'sales.cancel', del: 'sales.cancel' };
+
 export function SalesPage() {
+  const can = useCan();
   useFitTables();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -97,9 +102,10 @@ export function SalesPage() {
   const openRow = (s: SaleRow) => setPreview({ id: s.id });
   const rm = rowMenuHandlers('tr[data-sno]', (tr) => list.data!.find((x) => x.id === tr.dataset.sid), setMenu);
 
+  const mayEdit = (s: SaleRow) => can('sales.edit_all') || (can('sales.create') && s.mine);
   const doAction = async (a: string, s: SaleRow) => {
     setMenu(null);
-    if (a === 'view') return s.cancelled ? openRow(s) : navigate(`/sales/new?edit=${s.id}`);
+    if (a === 'view') return s.cancelled || !mayEdit(s) ? openRow(s) : navigate(`/sales/new?edit=${s.id}`);
     if (a === 'prev') return openRow(s);
     if (a === 'einv') return soon('Generate e-Invoice');
     if (a === 'recv') return navigate(`/payments-received?party=${s.party?.id ?? ''}&invoice=${s.id}`);
@@ -233,6 +239,7 @@ export function SalesPage() {
 
 /** Right-click / ⋮ actions for an invoice (#slCtx). */
 function SaleMenu({ menu, onClose, onPick }: { menu: { row: SaleRow; x: number; y: number; tr: HTMLElement | null } | null; onClose: () => HTMLElement | null | undefined; onPick: (a: string) => void }) {
+  const can = useCan();
   const r = menu?.row;
   const c = !!r?.cancelled;
   const bal = Number(r?.balance ?? 0);
@@ -242,7 +249,7 @@ function SaleMenu({ menu, onClose, onPick }: { menu: { row: SaleRow; x: number; 
   } : {};
   return (
     <RowMenu id="slCtx" label="Invoice actions" rows="#slRows tr[data-sno]" menu={menu} head={r ? <><b>{r.number}</b> · {r.partyName}</> : null}
-      actions={ACTIONS} off={off} words={c ? { view: 'View' } : undefined} onClose={onClose} onPick={onPick} />
+      actions={actionsFor(ACTIONS, (k) => { const n = NEED[k]; return !n || can(n); })} off={off} words={c || (r && !can('sales.edit_all') && !r.mine) ? { view: 'View' } : undefined} onClose={onClose} onPick={onPick} />
   );
 }
 

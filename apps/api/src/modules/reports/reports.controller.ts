@@ -16,8 +16,8 @@ function period(from?: string, to?: string): [string, string] {
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 
-  /** Home tiles: everyone who can see sales sees Home, as in the prototype. */
-  @RequirePermission('sales.view')
+  /** Home tiles: money, purchase and GST figures, so only for someone who sees reports. */
+  @RequirePermission('reports.view')
   @Get('home')
   home(@Ctx() ctx: RequestContext, @Query('today') today?: string) {
     // the screen's own date (the shop's day in India), so "today" matches what the person sees
@@ -25,7 +25,7 @@ export class ReportsController {
     return this.reports.home(ctx, today || undefined);
   }
 
-  @RequirePermission('reports.view')
+  @RequirePermission('reports.view', 'statement.view')
   @Get('parties')
   parties(@Ctx() ctx: RequestContext) {
     return this.reports.partyList(ctx);
@@ -44,13 +44,13 @@ export class ReportsController {
   }
 
   /** The Parties page's transaction list for one party (rows filtered by the person's sales / purchases access). */
-  @RequirePermission('masters.view')
+  @RequirePermission('sales.view', 'purchases.view', 'statement.view')
   @Get('party-tx/:id')
   partyTx(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.reports.partyTx(ctx, id);
   }
 
-  @RequirePermission('reports.view')
+  @RequirePermission('reports.view', 'statement.view')
   @Get('statement/:id')
   statement(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Query('from') from?: string, @Query('to') to?: string) {
     return this.reports.statement(ctx, id, ...period(from, to));

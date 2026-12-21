@@ -8,6 +8,8 @@ export interface SaleRow {
   id: string; number: string; date: string; dueDate: string | null; mode: 'credit' | 'cash';
   party: { id: string; name: string; city: string; gstin: string } | null; partyName: string; phone: string;
   total: string; received: string; balance: string; cancelled: boolean; status: string; items: number; qty: string;
+  /** made by the person signed in: what a staff member may edit */
+  mine: boolean;
   lineNames: string[]; transport: string; vehicle: string; note: string; invoiceNo: string; legacy: boolean; referrerId: string | null;
   /** quotations only */
   qtype?: 'items' | 'brand'; invoiceBrand?: string;

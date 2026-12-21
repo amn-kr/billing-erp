@@ -6,10 +6,11 @@ import { useMrpOn } from '../../lib/settings';
 import { QuickSale, useQuick } from '../sales/QuickSale';
 import { PasscodeBox } from '../settings/passcode';
 import { useCallback, useEffect, useLayoutEffect } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiWithToken, signOut, ApiError } from '../../lib/api';
 import { useMe } from '../../lib/me';
+import { useCan } from '../../lib/access';
 import { useSession } from '../../lib/session';
 import { today as todayFn } from '../../lib/time';
 import { useStyles } from '../../lib/useStyles';
@@ -22,7 +23,7 @@ import toastCss from './toast.css?inline';
 import rowMenuCss from './row-menu.css?inline';
 import rowHeightCss from './row-height.css?inline';
 import gridFitCss from '../sales/editor/grid-fit.css?inline';
-import { VIEW_LABEL, VIEW_PATH, type NavLink } from './nav';
+import { pathOpen, VIEW_LABEL, VIEW_PATH, type NavLink } from './nav';
 import { REPSEC, repOf } from '../reports/catalogue';
 import { Sidebar } from './Sidebar';
 import { SignOutDialog } from './SignOutDialog';
@@ -33,11 +34,20 @@ import { TopBar } from './TopBar';
 import { AccountMenu, ShopMenu } from './ShellMenus';
 import type { Item } from '../items/ItemsPage';
 import { statusOf, type SaleRow } from '../sales/model';
+import { useWaitingPayments } from '../sales/ReceiptRequests';
 import { statusOfBill, type PurchaseRow } from '../purchases/model';
 import { BackupBanner, BackupSide } from '../settings/BackupCard';
 import { Icon } from '../../components/Icon';
 import { soon, useOnline, useShell } from './store';
 import { APP_NAME } from '../../lib/brand';
+import type { Permission } from '@billing/shared';
+
+/** What each quick action needs; the rest of the list has no limit of its own. */
+const ACT_NEED: [RegExp, Permission[]][] = [
+  [/^New invoice$/i, ['sales.create']], [/^New delivery challan$/i, ['sales.create']], [/^New sale order$/i, ['orders.create']],
+  [/^(Receive payment|Payments|New payment received)$/i, ['receipts.create', 'receipts.request']],
+  [/^New (purchase )?bill$/i, ['purchases.manage']], [/^New payment made$/i, ['purchases.manage']], [/^(new expense|expense|add expense)$/i, ['money.manage']],
+];
 
 function GoLogin({ query = '' }: { query?: string }) {
   useEffect(() => goToLogin(query), [query]);
@@ -73,6 +83,7 @@ function AppFrame() {
   const pal = useShell((s) => s.palId);
   const online = useOnline();
   const business = me.data?.business ?? null;
+  const can = useCan();
 
   /* html/body attributes the prototype's CSS keys off (data-pal, data-gst, data-sub, body classes) */
   useLayoutEffect(() => {
@@ -133,16 +144,19 @@ function AppFrame() {
   // entry points that now open real screens (the rest still say "coming next")
   const act = useCallback(
     (what: string) => {
+      const need = ACT_NEED.find(([w]) => w.test(what));
+      if (need && !can(...need[1])) return;
       // a fresh address each time, so pressing it inside the editor opens another bill (or the empty one)
       if (what === 'New invoice') navigate(`/sales/new?n=${Date.now()}`);
       else if (/^(Receive payment|Payments|New payment received)$/i.test(what)) navigate('/payments-received?party=');
+      else if (/^New sale order$/i.test(what)) navigate('/sale-orders?new=1');
       else if (/^New delivery challan$/i.test(what)) navigate('/delivery-challans?new=1');
       else if (/^New (purchase )?bill$/i.test(what)) navigate(`/purchases/new?kind=bill&n=${Date.now()}`);
       else if (/^New payment made$/i.test(what)) navigate('/payments-made?new=1');
       else if (/^(new expense|expense|add expense)$/i.test(what)) navigate(`/expenses?new=${Date.now()}`);
       else soon(what);
     },
-    [navigate],
+    [navigate, me.data?.permissions], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Alt shortcuts, like desktop billing software (prototype KS): Alt+S new invoice, Alt+R receive payment, Alt+P new purchase bill, Alt+E new expense, Alt+N quick sale
   useEffect(() => {
@@ -153,11 +167,11 @@ function AppFrame() {
       else if (e.code === 'KeyR') { e.preventDefault(); act('Receive payment'); }
       else if (e.code === 'KeyP') { e.preventDefault(); act('New purchase bill'); }
       else if (e.code === 'KeyE') { e.preventDefault(); act('New expense'); }
-      else if (e.code === 'KeyN') { e.preventDefault(); useQuick.getState().show(); }
+      else if (e.code === 'KeyN') { e.preventDefault(); if (can('sales.create')) useQuick.getState().show(); }
     };
     document.addEventListener('keydown', k);
     return () => document.removeEventListener('keydown', k);
-  }, [act]);
+  }, [act]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onView = useCallback(
     (view: string, link?: NavLink) => {
@@ -173,8 +187,9 @@ function AppFrame() {
   // Items & stock counter, as the prototype's home refresh sets it: goods with a minimum, at or below it
   const items = useQuery({ queryKey: ['items'], queryFn: () => api<Item[]>('/items'), enabled: !!me.data?.business });
   // overdue bills and invoices for the bell (staff without purchases simply get none)
-  const sales = useQuery({ queryKey: ['sales', 'invoice'], queryFn: () => api<SaleRow[]>('/sales?kind=invoice'), enabled: !!me.data?.business, retry: false });
-  const bills = useQuery({ queryKey: ['purchases', 'bill'], queryFn: () => api<PurchaseRow[]>('/purchases?kind=bill'), enabled: !!me.data?.business, retry: false });
+  const sales = useQuery({ queryKey: ['sales', 'invoice'], queryFn: () => api<SaleRow[]>('/sales?kind=invoice'), enabled: !!me.data?.business && can('sales.view'), retry: false });
+  const bills = useQuery({ queryKey: ['purchases', 'bill'], queryFn: () => api<PurchaseRow[]>('/purchases?kind=bill'), enabled: !!me.data?.business && can('purchases.view'), retry: false });
+  const waiting = useWaitingPayments();
   const odBills = (bills.data ?? []).filter((b) => Number(b.balance) > 0 && statusOfBill(b).t.startsWith('Overdue'));
   const odSales = (sales.data ?? []).filter((x) => Number(x.balance) > 0 && statusOf(x).t.startsWith('Overdue'));
   const lowStock = (items.data ?? []).filter((i) => i.kind === 'goods' && Number(i.minStock) > 0 && Number(i.stock ?? 0) <= Number(i.minStock)).length;
@@ -215,7 +230,7 @@ function AppFrame() {
           shop={<ShopMenu me={me.data} onSwitch={(id) => void onSwitch(id)} onAddBusiness={() => goToLogin('?new=1')} />}
           foot={
             <>
-              <BackupSide />
+              {can('settings.manage') ? <BackupSide /> : null}
               <AccountMenu me={me.data} today={todayFn()} onView={onView} onSoon={act} onSignOut={() => setDialog('so')} onDisplay={() => setDialog('display')} />
             </>
           }
@@ -224,6 +239,7 @@ function AppFrame() {
           <TopBar
             me={me.data}
             today={todayFn()}
+            waiting={waiting}
             overdue={{ bills: odBills, sales: odSales }}
             lowItems={(items.data ?? []).filter((i) => i.kind === 'goods' && i.level !== 'ok').length}
             online={online}
@@ -233,14 +249,15 @@ function AppFrame() {
           />
           <main className="page">
             <div className="subbar" id="subBar" hidden role="status"></div>
-            <BackupBanner />
+            {can('settings.manage') ? <BackupBanner /> : null}
             {business?.movedToPcOn && (
               <div className="subbar pending" id="movedBar" role="status">
                 <Icon name="alert" />
                 <span><b>These books were moved to a PC on {new Date(business.movedToPcOn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}.</b> You can look and print here; billing happens on that PC.</span>
               </div>
             )}
-            <Outlet context={me.data} />
+            {/* an address this person's role doesn't open: Home instead */}
+            {pathOpen(can, location.pathname) ? <Outlet context={me.data} /> : <Navigate to="/" replace />}
           </main>
         </div>
       </div>

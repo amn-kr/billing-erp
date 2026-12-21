@@ -15,6 +15,7 @@ import { ExpenseReports } from './expense';
 import { BatchReport } from './batch';
 import { BatchSalesReport, ExpiryReport } from './expiry';
 import { useFeature } from '../../lib/features';
+import { useCan } from '../../lib/access';
 import { ui } from '../../styles/uiSize';
 
 const SEARCH = '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>';
@@ -25,7 +26,19 @@ const BUILT: Record<string, ComponentType<RpProps>> = { ...PartyReports, ...Expe
 
 const readFull = () => { try { return !!localStorage.getItem('erp-rpfull'); } catch { return false; } };
 
+/** The whole list for those who see reports; only the customer's statement for a salesman. */
 export function ReportsPage() {
+  return useCan()('reports.view') ? <AllReports /> : <StatementOnly />;
+}
+
+function StatementOnly() {
+  useFitTables();
+  const [p, setP] = useState<PeriodState>(() => choosePer('fy'));
+  const Rp = BUILT.pstmt!;
+  return <section id="vRep"><div className="card rpm" id="rpMain"><Rp sel="pstmt" p={p} setP={setP} onToggle={() => undefined} onPrint={() => undefined} open={() => undefined} /></div></section>;
+}
+
+function AllReports() {
   useFitTables();
   const [sp, setSp] = useSearchParams();
   // Settings › Items › Batch No.: built only with it on; off, it shows "being built" as before

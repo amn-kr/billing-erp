@@ -4,6 +4,7 @@ import { money, type BrandInput, type BrandUpdate, type SeriesInput, type Series
 import { DbService, type Tx } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
 import type { RequestContext } from '../../common/context';
+import { seesCost } from '../../common/access';
 import { stockByItem } from './items.service';
 import { rateTables } from '../stock/stock-value';
 
@@ -95,7 +96,7 @@ export class BrandsService {
         const s = byBrand.get(b.id);
         const mine = series.filter((x) => x.brandId === b.id);
         const updated = Math.max(b.updatedAt.getTime(), s?.updated.getTime() ?? 0, ...mine.map((x) => x.updatedAt.getTime()));
-        return { id: b.id, name: b.name, notes: b.notes, series: mine.length, items: s?.items ?? 0, stock: q3(s?.stock ?? 0), value: (s?.value ?? money(0)).toFixed(2), active: !b.archivedAt, updatedAt: new Date(updated) };
+        return { id: b.id, name: b.name, notes: b.notes, series: mine.length, items: s?.items ?? 0, stock: q3(s?.stock ?? 0), value: seesCost(ctx) ? (s?.value ?? money(0)).toFixed(2) : '0.00', active: !b.archivedAt, updatedAt: new Date(updated) };
       });
     });
   }

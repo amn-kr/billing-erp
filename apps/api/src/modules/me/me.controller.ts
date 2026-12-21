@@ -59,7 +59,7 @@ export class MeController {
         })),
         invites: invites
           .filter((i) => !ms.some((m) => m.businessId === i.businessId))
-          .map((i) => ({ id: i.id, businessName: i.business.name, role: i.role.key as RoleKey })),
+          .map((i) => ({ id: i.id, businessName: i.business.name, role: i.role.key as RoleKey, name: i.name })),
       };
     });
   }

@@ -60,6 +60,11 @@ import { ExpensesController } from './modules/expenses/expenses.controller';
 import { ExpensesService } from './modules/expenses/expenses.service';
 import { SalesService } from './modules/sales/sales.service';
 import { ReceiptsService } from './modules/sales/receipts.service';
+import { OrdersService } from './modules/sales/orders.service';
+import { ReceiptRequestsService } from './modules/sales/receipt-requests.service';
+import { TeamController } from './modules/team/team.controller';
+import { PayrollService } from './modules/team/payroll.service';
+import { BeatsService } from './modules/team/beats.service';
 import { BackupController } from './modules/backup/backup.controller';
 import { BackupService } from './modules/backup/backup.service';
 import { BackupWorker } from './modules/backup/backup.worker';
@@ -80,7 +85,7 @@ import { PhoneTokenInterceptor } from './modules/auth/cookies';
     }),
   ],
   controllers: [AuthController, MeController, BusinessesController, MembersController, AuditController, HistoryController, HealthController, LiveController, AppVersionController, ImportsController,
-    PartiesController, ItemsController, BrandsController, StockController, BatchesController, PricingController, SettingsController, PrefixesController, PasscodeController, FeaturesController, CommissionController, SalesController, QuotesController, PurchasesController, BankingController, ExpensesController, ReportsController, GstController, BackupController, DriveController, FolderController, CloudController, ...OWNER_CONTROLLERS],
+    PartiesController, ItemsController, BrandsController, StockController, BatchesController, PricingController, SettingsController, PrefixesController, PasscodeController, FeaturesController, CommissionController, SalesController, QuotesController, PurchasesController, BankingController, ExpensesController, TeamController, ReportsController, GstController, BackupController, DriveController, FolderController, CloudController, ...OWNER_CONTROLLERS],
   providers: [
     DbService,
     GstService,
@@ -112,6 +117,10 @@ import { PhoneTokenInterceptor } from './modules/auth/cookies';
     PricingService,
     SalesService,
     ReceiptsService,
+    OrdersService,
+    ReceiptRequestsService,
+    PayrollService,
+    BeatsService,
     PurchasesService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },

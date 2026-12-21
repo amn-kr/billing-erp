@@ -1,6 +1,6 @@
 /** <header class="top"> — the prototype's top bar, without Quick sale, colours and sync (moved to Settings) and the shop and account menus (moved to the sidebar, ShellMenus.tsx). */
 import { Fragment, type MouseEvent as RMouseEvent, type ReactNode } from 'react';
-import { daysBetween, formatInr2, formatLongDate, gstChoices, gstDues, monthName, type MeResponse } from '@billing/shared';
+import { can, daysBetween, formatInr2, formatLongDate, gstChoices, gstDues, monthName, type MeResponse } from '@billing/shared';
 import { Icon, RawIcon } from '../../components/Icon';
 import { useShell, type PopId } from './store';
 import { useSettings } from '../../lib/settings';
@@ -31,10 +31,12 @@ export interface BellItem {
 /** Overdue documents for the bell, newest first (prototype allBills / allSales order). */
 export interface Overdue { bills: { number: string; balance: string }[]; sales: { balance: string }[] }
 
-export function bellItems(me: MeResponse, today: string, onView: (v: string) => void, lowItems = 0, od: Overdue = { bills: [], sales: [] }, gstSet?: Record<string, unknown>): BellItem[] {
+export function bellItems(me: MeResponse, today: string, onView: (v: string) => void, lowItems = 0, od: Overdue = { bills: [], sales: [] }, gstSet?: Record<string, unknown>, waiting: { count: number; amount: string } = { count: 0, amount: '0' }): BellItem[] {
   const b = me.business!;
   const items: BellItem[] = [];
-  if (b.plan === 'trial') {
+  // the plan is for the owner and managers
+  const plan = can(me.permissions, 'settings.manage') ? b.plan : null;
+  if (plan === 'trial') {
     const left = Math.max(0, daysBetween(today, b.planEndsOn));
     items.push({
       key: 'sub',
@@ -46,7 +48,7 @@ export function bellItems(me: MeResponse, today: string, onView: (v: string) => 
         </div>
       ),
     });
-  } else if (b.plan === 'expired') {
+  } else if (plan === 'expired') {
     items.push({
       key: 'sub',
       node: (
@@ -55,6 +57,17 @@ export function bellItems(me: MeResponse, today: string, onView: (v: string) => 
           <span><b>Your free trial has ended.</b> You can view your records, but can’t add new ones.</span>
           <button className="lnk2" data-view="sub" onClick={() => onView('sub')}>Choose a plan</button>
         </div>
+      ),
+    });
+  }
+  if (waiting.count) {
+    items.push({
+      key: 'ask',
+      node: (
+        <button className="bni" data-view="pin" onClick={() => onView('pin')}>
+          <Icon name="clock" />
+          <span><b>{waiting.count} payment{waiting.count > 1 ? 's' : ''} waiting for approval</b><small>₹{formatInr2(waiting.amount)} taken by your salesmen</small></span>
+        </button>
       ),
     });
   }
@@ -93,7 +106,7 @@ export function bellItems(me: MeResponse, today: string, onView: (v: string) => 
       ),
     });
   }
-  if (b.gstEnabled) {
+  if (b.gstEnabled && can(me.permissions, 'reports.view')) {
     const [d1, d2] = gstDues(today, { composition: gstSet?.reg === 'composition', quarterly: gstChoices(gstSet).quarterly, state: b.state ?? '' })
       .map((d) => `${d.form} due on ${Number(d.date.slice(8))} ${monthName(d.date).slice(0, 3)}`);
     items.push({
@@ -115,13 +128,15 @@ interface Props {
   /** goods below their minimum or out of stock (bell) */
   lowItems?: number;
   overdue?: Overdue;
+  /** salesmen's payments nobody has approved yet */
+  waiting?: { count: number; amount: string };
   online: boolean;
   onView: (v: string) => void;
   onSoon: (what: string) => void;
   onSearch: (q: string) => void;
 }
 
-export function TopBar({ me, today, lowItems = 0, overdue, online, onView, onSoon, onSearch }: Props) {
+export function TopBar({ me, today, lowItems = 0, overdue, waiting, online, onView, onSoon, onSearch }: Props) {
   const { pop, setPop, sideOpen, setSideOpen } = useShell();
   // the button shows what it switches to: a moon in light mode, a sun in dark mode
   const other = useTheme() === 'dark' ? 'light' : 'dark';
@@ -129,7 +144,7 @@ export function TopBar({ me, today, lowItems = 0, overdue, online, onView, onSoo
     e.stopPropagation();
     setPop(pop === p ? null : p);
   };
-  const bell = bellItems(me, today, (v) => { setPop(null); onView(v); }, lowItems, overdue, useSettings().data?.data);
+  const bell = bellItems(me, today, (v) => { setPop(null); onView(v); }, lowItems, overdue, useSettings().data?.data, waiting);
   const n = bell.length;
 
   return (

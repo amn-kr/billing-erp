@@ -57,7 +57,7 @@ export interface MeResponse {
   permissions: Permission[];
   memberships: MeMembership[];
   /** Invites waiting for this email (show "Join <shop>"). */
-  invites: { id: string; businessName: string; role: RoleKey }[];
+  invites: { id: string; businessName: string; role: RoleKey; /** as the owner typed it; may be empty */ name: string }[];
 }
 
 export interface AuthTokens {
@@ -82,6 +82,27 @@ export interface TeamMember {
   joinedAt: string;
   /** also active in another shop: the owner can't reset this account's password */
   inOtherShops: boolean;
+  history: TeamEvent[];
+}
+
+/** One thing that happened to a person in the team, oldest first in a history. */
+export interface TeamEvent {
+  at: string;
+  what: 'invited' | 'cancelled' | 'expired' | 'joined' | 'role' | 'removed';
+  role: RoleKey;
+  /** for a role change: the role before */
+  from?: RoleKey;
+}
+
+/** Settings › Team: an invite that is waiting, or one that was cancelled or ran out. */
+export interface TeamInvite {
+  id: string;
+  name: string;
+  email: string;
+  role: RoleKey;
+  expiresAt: string;
+  status: 'waiting' | 'cancelled' | 'expired';
+  history: TeamEvent[];
 }
 
 /** Settings › General › Team: what the server says after "Reset password" (shown once, never again). */

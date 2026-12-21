@@ -12,7 +12,7 @@ export const NOT_SAVED = 'Edited (details were not saved)';
 export const NO_CHANGE = 'Saved again with no changes';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SALE_WORD: Record<string, string> = { invoice: 'Invoice', quotation: 'Quotation', challan: 'Delivery challan', credit_note: 'Credit note' };
+const SALE_WORD: Record<string, string> = { invoice: 'Invoice', quotation: 'Quotation', challan: 'Delivery challan', credit_note: 'Credit note', order: 'Sale order' };
 const PURCHASE_WORD: Record<string, string> = { bill: 'Purchase bill', order: 'Purchase order', debit_note: 'Debit note' };
 
 /**
@@ -26,8 +26,8 @@ const DOCS: Record<string, { perm: Permission; entity: string; find: (tx: Tx, id
   'payment-made': { perm: 'purchases.view', entity: 'payment', find: async (tx, id) => { const p = await tx.payment.findFirst({ where: { id, direction: 'out' }, select: { number: true } }); return p && { type: 'Payment made', number: p.number }; } },
   expense: { perm: 'money.view', entity: 'expense', find: async (tx, id) => { const x = await tx.expense.findFirst({ where: { id }, select: { number: true } }); return x && { type: 'Expense', number: x.number }; } },
   'bank-entry': { perm: 'money.view', entity: 'bank_entry', find: async (tx, id) => { const b = await tx.bankEntry.findFirst({ where: { id }, select: { number: true } }); return b && { type: 'Cash / bank entry', number: b.number }; } },
-  'stock-adjustment': { perm: 'masters.view', entity: 'stock_adjustment', find: async (tx, id) => { const a = await tx.stockAdjustment.findFirst({ where: { id }, select: { number: true } }); return a && { type: 'Stock adjustment', number: a.number }; } },
-  'stock-transfer': { perm: 'masters.view', entity: 'stock_transfer', find: async (tx, id) => { const t = await tx.stockTransfer.findFirst({ where: { id }, select: { number: true } }); return t && { type: 'Stock transfer', number: t.number }; } },
+  'stock-adjustment': { perm: 'purchases.view', entity: 'stock_adjustment', find: async (tx, id) => { const a = await tx.stockAdjustment.findFirst({ where: { id }, select: { number: true } }); return a && { type: 'Stock adjustment', number: a.number }; } },
+  'stock-transfer': { perm: 'purchases.view', entity: 'stock_transfer', find: async (tx, id) => { const t = await tx.stockTransfer.findFirst({ where: { id }, select: { number: true } }); return t && { type: 'Stock transfer', number: t.number }; } },
 };
 export const HISTORY_TYPES = Object.keys(DOCS);
 

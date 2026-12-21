@@ -18,6 +18,7 @@ import { SalesPage } from '../features/sales/SalesPage';
 import { PaymentsReceivedPage } from '../features/sales/PaymentsReceivedPage';
 import { CreditNotesPage } from '../features/sales/CreditNotesPage';
 import { ChallansPage } from '../features/sales/ChallansPage';
+import { SaleOrdersPage } from '../features/sales/SaleOrdersPage';
 import { SaleEditor } from '../features/sales/editor/SaleEditor';
 import { QuotationsPage } from '../features/quotations/QuotationsPage';
 import { CommissionPage } from '../features/commission/CommissionPage';
@@ -30,6 +31,11 @@ import { GstCheckPage } from '../features/gst/GstCheckPage';
 import { Gstr1Page } from '../features/gst/Gstr1Page';
 import { Gstr3bPage } from '../features/gst/Gstr3bPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
+import { TeamOverviewPage } from '../features/team/TeamOverviewPage';
+import { TeamPage } from '../features/team/TeamPage';
+import { PayrollPage } from '../features/team/PayrollPage';
+import { BeatsPage } from '../features/team/BeatsPage';
+import { MyBeatPage } from '../features/team/MyBeatPage';
 
 export const router = createBrowserRouter([
   {
@@ -53,6 +59,7 @@ export const router = createBrowserRouter([
       { path: 'godowns', element: <GodownsPage /> },
       { path: 'sales', element: <SalesPage /> },
       { path: 'sales/new', element: <SaleEditor /> },
+      { path: 'sale-orders', element: <SaleOrdersPage /> },
       { path: 'quotations', element: <QuotationsPage /> },
       { path: 'payments-received', element: <PaymentsReceivedPage /> },
       { path: 'credit-notes', element: <CreditNotesPage /> },
@@ -72,6 +79,11 @@ export const router = createBrowserRouter([
       { path: 'gstr-1', element: <Gstr1Page /> },
       { path: 'gstr-3b', element: <Gstr3bPage /> },
       { path: 'reports', element: <ReportsPage /> },
+      { path: 'team-overview', element: <TeamOverviewPage /> },
+      { path: 'team', element: <TeamPage /> },
+      { path: 'payroll', element: <PayrollPage /> },
+      { path: 'beat-setup', element: <BeatsPage /> },
+      { path: 'my-beat', element: <MyBeatPage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

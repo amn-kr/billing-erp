@@ -134,6 +134,8 @@ export const saleSchema = z.object({
   /** the quotations and challan this invoice was made from (marked converted / invoiced on save) */
   fromQuotationIds: z.array(z.string().uuid()).max(20).optional().default([]),
   fromChallanId: z.string().uuid().nullable().optional(),
+  /** the sale order this invoice bills (marked invoiced on save) */
+  fromOrderId: z.string().uuid().nullable().optional(),
   /** the person pressed Save again after the credit-limit warning */
   confirmOverLimit: z.boolean().optional().default(false),
 });
@@ -187,6 +189,18 @@ export const challanSchema = z.object({
   note: opt(500),
 });
 export type ChallanInput = z.infer<typeof challanSchema>;
+
+/** A customer's sale order. Rates are not sent: the server takes them from the customer's price list. */
+export const saleOrderSchema = z.object({
+  partyId: z.string().uuid({ message: 'Choose the customer.' }),
+  date: isoDate,
+  lines: z.array(z.object({ itemId: z.string().uuid(), qty: num('Enter the quantity.'), unit: opt(20) })).max(500),
+  note: opt(500),
+});
+export type SaleOrderInput = z.infer<typeof saleOrderSchema>;
+
+/** Approve, reject or allow an edit of a payment waiting for approval. */
+export const decideSchema = z.object({ note: opt(300) });
 
 export const cancelSchema = z.object({ reason: opt(500) });
 

@@ -44,7 +44,7 @@ _Last updated: 20 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 
 | | |
 |---|---|
-| **Where we are** | Phases 0 to 4 are done. The Windows app (Phase 6) is built. Real-PC checks are under way: install (Windows 10 and 11), This PC only, printing, restore and update passed (18 Nov 2026). Left: backups, cloud move, connect to cloud and uninstall, then a two-week trial in the owner's shop, after the phone app is launched. Web and Windows now use the **Inter** font, like the phone app (owner, 19 Nov 2026); installed Windows apps get it with v0.1.2. The side menu has a new light look with the version, shop, backup status and account menu in it (owner, 16 Dec 2026); installed Windows apps get this with v0.1.2 too. The look rule changed (owner, 22 Nov 2026): the look now comes from the app's own theme, and how things work still follows the prototype; all 3 parts are merged (PRs #155, #156, #157): a test fails on any colour or font outside the theme, and nothing runs again after a merge. Since 16 Dec 2026 screens are no longer compared with approved pictures, and the Windows installer is made once for 10 to 15 merges. GST returns: GST Check and GSTR-1 are live since 16 Dec 2026 (PR #176); GSTR-3B is merged too (PR #177); the returns for Composition shops come next. The new Home dashboard (the owner's "Sample A") is merged since 17 Dec 2026 (PR #183); installed Windows apps get it with v0.1.2. The Settings page is now in eight tabs with small cards and a search (the owner's "Design 2", 19 Dec 2026); installed Windows apps get it with the next release. |
+| **Where we are** | Phases 0 to 4 are done. The Windows app (Phase 6) is built. Real-PC checks are under way: install (Windows 10 and 11), This PC only, printing, restore and update passed (18 Nov 2026). Left: backups, cloud move, connect to cloud and uninstall, then a two-week trial in the owner's shop, after the phone app is launched. Web and Windows now use the **Inter** font, like the phone app (owner, 19 Nov 2026); installed Windows apps get it with v0.1.2. The side menu has a new light look with the version, shop, backup status and account menu in it (owner, 16 Dec 2026); installed Windows apps get this with v0.1.2 too. The look rule changed (owner, 22 Nov 2026): the look now comes from the app's own theme, and how things work still follows the prototype; all 3 parts are merged (PRs #155, #156, #157): a test fails on any colour or font outside the theme, and nothing runs again after a merge. Since 16 Dec 2026 screens are no longer compared with approved pictures, and the Windows installer is made once for 10 to 15 merges. GST returns: GST Check and GSTR-1 are live since 16 Dec 2026 (PR #176); GSTR-3B is merged too (PR #177); the returns for Composition shops come next. The new Home dashboard (the owner's "Sample A") is merged since 17 Dec 2026 (PR #183); installed Windows apps get it with v0.1.2. The Settings page is now in eight tabs with small cards and a search (the owner's "Design 2", 19 Dec 2026); installed Windows apps get it with the next release. Staff roles (Billing Staff and Field Salesman), sale orders and the Team pages (overview, payroll, beats) are built and wait in a pull request; not merged or live yet. |
 | **Latest Windows release** | **v0.1.2** (19 Dec 2026): the new Home dashboard, the light side menu, the dark / light button, the Inter font, GST Check, GSTR-1 and GSTR-3B, the Tally invoice layout, and any final rate on a sale bill. Installed apps find it by themselves. Installers are on the [releases page](https://github.com/amn-kr/billing-erp-releases/releases). |
 | **Live web app** | https://billing-erp-ynqf.onrender.com (free plans; the first open after 15 idle minutes can take about a minute). |
 | **Needs attention** | Nightly backups go to Cloudflare R2 since 17 Dec 2026, like SchoolOS and HotelFlex: the whole database plus one file per shop, locked with age, kept 30 days (first run green: 10 shops, 10 shop files). A shop file was opened on the Mac with the key from the owner's locked note; the old passphrase backups and secret are deleted. The GST Excel files have not been tried on the GST portal yet. |
@@ -61,6 +61,8 @@ _Last updated: 20 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 - Several bills open at once, one tab each; Quick sale (Alt+N)
 - Quotations: brand-wise grid (rows × brand ranges, rates from the price manager) and item-wise; convert to invoice; share by WhatsApp, PDF or Excel
 - Delivery challans (convert to invoice), credit notes (adjust against dues or refund), payments received
+- Sale orders (SO-0001): taken by a salesman or at the counter, no effect on stock or dues, one click to an invoice
+- Payments taken by a salesman wait for the owner's approval before they lower the dues; the receipt says *Pending confirmation* until then
 - Referral (agent) commission loaded on the bill, import from a quotation, previous rates, profit and loss for the bill
 - Invoices are edited or cancelled, never deleted; every change goes to an audit log
 
@@ -98,7 +100,8 @@ _Last updated: 20 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 - Settings in eight tabs with small cards side by side, and a search that opens the right tab
 - GST returns: GST Check (what to put right before filing), GSTR-1 by month or quarter with an Excel file, GSTR-3B with the input credit and an estimate of the tax to pay, and locking a filed month
 - Business details, taxes and GST (GST/TCS/TDS, GSTIN check), item and price settings, transaction prefixes, print and invoice options (Classic, Simple and Tally invoice layouts; long Tally bills repeat the header on every page), transaction passcode
-- Four roles (owner, manager, billing staff, accountant), staff invites, 14-day free trial
+- Staff invites with a role, the same for every shop: **Billing Staff** and **Field Salesman** can be chosen now; Manager, Accountant and Stock Keeper say *Coming soon*. Menus and buttons a role can't use are hidden, and the server refuses them too
+- 14-day free trial
 - Real-time encrypted backup to Google Drive, a pen drive or a folder, with a printed recovery key; restore from files into new books
 - Import from the old prototype's backup file; *Start fresh* never deletes anything
 
@@ -110,7 +113,7 @@ _Last updated: 20 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 
 ### Coming
 - Android app (iPhone later): everything above except a few computer-only items, plus fingerprint unlock, camera barcode scan and picking parties from phone contacts. See [`docs/MOBILE-PLAN.md`](docs/MOBILE-PLAN.md) on `main`.
-- On hold until the owner asks: Cashfree payments and the SaaS launch (Phase 5), e-invoice and e-way bill, sale orders, loans, thermal receipts.
+- On hold until the owner asks: Cashfree payments and the SaaS launch (Phase 5), e-invoice and e-way bill, loans, thermal receipts.
 
 ## Ways to use it
 
@@ -301,7 +304,7 @@ All API routes live under `/api`. The first open of the free live server after 1
 - **Login tokens:** a short access token (15 minutes) and a refresh token (30 days) that lives only in an `httpOnly`, `SameSite=lax` cookie (`Secure` in production), out of reach of page scripts.
 - **Rate limits:** sign-in, sign-up, password reset and other sensitive endpoints are limited to 5 to 10 requests a minute per client.
 - **CORS:** the API accepts browser calls only from the addresses listed in `WEB_ORIGINS`, with cookies allowed. The live site serves screens and server under one address (`/api/*` is passed on), so the sign-in cookie works.
-- **Permissions:** checked on the server for every endpoint; four roles: owner, manager, billing staff, accountant.
+- **Permissions:** checked on the server for every endpoint; what each role may do is in one place, `packages/shared/src/permissions.ts`.
 - **Backups:** every file is locked with AES-256 using `BACKUP_MASTER_KEY` (each shop with its own derived key). The Windows app adds a printed recovery key. The nightly backup runs only in a private repository and is locked with an age public key before it goes to Cloudflare R2; only the owner's private key opens it.
 - **Secrets:** never committed; only `.env.example` is in the repository. Dependabot alerts and security updates are on.
 - **Known gaps:** about 23 package advisories are being merged one by one; the Windows installer is not yet code-signed (Windows shows "Unknown publisher" on first install).
