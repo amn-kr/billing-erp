@@ -112,7 +112,7 @@ The app is not only for electrical shops. In the web, Windows and phone apps:
   - Total Expense from the owner's sample is not shown: expenses are not tied to a party in this app.
 
 ## Staff roles, sale orders and salesman payments (owner, 18–19 Dec 2026)
-Built on the branch `feat/staff-roles`, to be looked at on this computer first. Not merged and not live.
+Merged on 21 Dec 2026 (PR #202).
 
 - **The roles are ours, not the shop's.** What a role may do is the same for every shop (`packages/shared/src/permissions.ts`). The owner chooses a role when inviting and can change a person's role later; there are no tick lists. An invite has the person's name, email and role; cancelling it asks first. Removed staff and cancelled invites stay in the Team list with their dates, and **Details** shows from when to when a person worked, with every invite, role change and removal. Five roles are listed; **Billing Staff** and **Field Salesman** can be chosen, Manager, Accountant and Stock Keeper say *Coming soon*. Staff who joined earlier as Manager keep their access.
 - **Billing Staff:** makes invoices, challans, quotations and credit notes and edits their own; takes payments (straight into the books); adds customers; sees an item's sale price and stock. Doesn't cancel or delete, change payments or rates, or see purchases, suppliers, purchase rates, profit, expenses, cash and bank, reports, GST returns or settings.
@@ -125,7 +125,7 @@ Built on the branch `feat/staff-roles`, to be looked at on this computer first. 
 - **Try it:** `apps/api/scripts/seed-roles-demo.mjs` makes the sample staff logins in a local test database.
 
 ## Team pages: overview, payroll and beats (owner, 19 Dec 2026; new layout 20 Dec 2026)
-On the same branch as the staff roles, to be looked at on this computer first. Not merged and not live. On 20 Dec 2026 the pages got the larger, easier layout the owner approved as a design first (its look is in `apps/web/src/features/team/team.css`, only the theme's colours). In the side menu the heading **Team** takes the place of *Apps* (Payment links and WhatsApp reminders are gone from the menu; the Payment links card in Settings stays).
+Merged on 21 Dec 2026 with the staff roles (PR #202). On 20 Dec 2026 the pages got the larger, easier layout the owner approved as a design first (its look is in `apps/web/src/features/team/team.css`, only the theme's colours). In the side menu the heading **Team** takes the place of *Apps* (Payment links and WhatsApp reminders are gone from the menu; the Payment links card in Settings stays).
 
 - **Team overview:** today, this week, this month or last month. Each person: present or not, planned visits done, visits that brought an order, sale orders, bills made, payments collected, and sales against a monthly target. Each beat: the same, and per customer the last visit and why there was no order. A salesman's target counts his sale orders, anyone else's the bills made. Everything is counted from saved documents and visits.
 - **Team:** three lists (Working, Invited, Past) with name, email, role and dates; the row's ⋮ has Details, Edit role, Reset password and Remove, or Cancel invite. The Team card in Settings › Team & safety stays and does the same things.
