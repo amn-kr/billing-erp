@@ -2,6 +2,8 @@ package billingo.app.ui.salesman
 
 import billingo.app.data.AskedPayment
 import billingo.app.data.BeatHistory
+import billingo.app.data.BeatPlan
+import billingo.app.data.BeatShift
 import billingo.app.data.Due
 import billingo.app.data.ItemFull
 import billingo.app.data.MyBeat
@@ -27,8 +29,10 @@ object SmMaths {
 
     /** The server's reasons for a visit without an order (packages/shared NO_ORDER_REASONS), in its order. */
     val REASONS = listOf("Shop closed", "Owner not there", "Has enough stock", "Money problem", "Buys from someone else", "Rate is high", "Come later")
-    /** Nobody to talk to: no payment is asked for after these. */
-    val NOBODY = setOf("Shop closed", "Owner not there")
+    /** packages/shared NO_PAYMENT_REASONS */
+    val NO_PAY = listOf("Owner not there", "Will pay next visit", "Will pay online", "Money problem", "Bill does not match", "Shop closed")
+    /** packages/shared SHIFT_REASONS; the last one needs a note */
+    val SHIFT = listOf("Shop is nearer to that beat", "Shop is closed on this day", "Customer asked for that day", "This beat has too many shops", "Shop has moved", "Other reason")
     val MODES = listOf("Cash", "UPI", "Bank transfer", "Cheque")
 
     /* ───────── the day ───────── */
@@ -78,22 +82,44 @@ object SmMaths {
     /* ───────── one card for each visit (owner, 22 Dec 2026) ───────── */
 
     /** What happened with one customer on one day: orders, payments, why there was no order, and the bills made from it that are still unpaid. */
-    data class Visit(val date: String, val orders: List<OrderRow>, val pays: List<AskedPayment>, val reason: String?, val bills: List<Due>, val beat: String) {
+    data class Visit(val date: String, val orders: List<OrderRow>, val pays: List<AskedPayment>, val reason: String?, val noPay: String?, val bills: List<Due>, val beat: String) {
         /** only a bill the shop made: nobody went there that day */
-        val billOnly get() = orders.isEmpty() && pays.isEmpty() && reason == null
+        val billOnly get() = orders.isEmpty() && pays.isEmpty() && reason == null && noPay == null
     }
 
     fun visits(party: String, orders: List<OrderRow>, pays: List<AskedPayment>, h: BeatHistory, dues: List<Due>): List<Visit> {
         val o = orders(orders, party).groupBy { it.date }
         val p = pays(pays, party).groupBy { it.date }
         val r = h.visits.filter { it.partyId == party }.associate { it.date to it.reason }
+        val np = h.noPayments.filter { it.partyId == party }.associate { it.date to it.reason }
         // an unpaid bill sits with the order it was made from, else on its own date
         val from = orders.filter { it.invoiceNo.isNotBlank() }.associate { it.invoiceNo to it.date }
         val b = dues.groupBy { from[it.number] ?: it.date.take(10) }
-        return (o.keys + p.keys + r.keys + b.keys).filter { it.isNotBlank() }.sortedDescending().map { d ->
-            Visit(d, o[d].orEmpty(), p[d].orEmpty(), r[d], b[d].orEmpty(), h.days.firstOrNull { it.date == d && party in it.partyIds }?.beats.orEmpty().joinToString(", "))
+        return (o.keys + p.keys + r.keys + np.keys + b.keys).filter { it.isNotBlank() }.sortedDescending().map { d ->
+            Visit(d, o[d].orEmpty(), p[d].orEmpty(), r[d], np[d], b[d].orEmpty(), h.days.firstOrNull { it.date == d && party in it.partyIds }?.beats.orEmpty().joinToString(", "))
         }
     }
+
+    /** The unpaid bills by age in days from the bill's date: 0-30, 31-60, 61-90, 90+ ; one without a date is the oldest. */
+    fun ages(dues: List<Due>, today: String): List<BigDecimal> {
+        val out = MutableList(4) { ZERO }
+        for (d in dues) { val n = if (d.date.length < 10) 91 else daysBetween(d.date.take(10), today); val i = if (n <= 30) 0 else if (n <= 60) 1 else if (n <= 90) 2 else 3; out[i] = out[i] + num(d.balance) }
+        return out
+    }
+    fun daysBetween(from: String, to: String): Int {
+        fun at(iso: String): Long { val (y, m, d) = iso.take(10).split("-").map { it.toInt() }; return Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT).apply { clear(); set(y, m - 1, d) }.timeInMillis }
+        return ((at(to) - at(from)) / 86_400_000L).toInt()
+    }
+
+    /* ───────── all beats ───────── */
+
+    /** The week from Monday: each day with its beats, and a day without one; last (-1) the beats without a day. */
+    fun week(beats: List<BeatPlan>): List<Pair<Int, BeatPlan?>> = listOf(1, 2, 3, 4, 5, 6, 0).flatMap { d -> beats.filter { d in it.days }.map { d to it }.ifEmpty { listOf(d to null) } } + beats.filter { it.days.isEmpty() }.map { -1 to it }
+    /** By how many percent [now] is over (or under) [before]; null when there is nothing to compare with. */
+    fun change(now: String, before: String): Int? = num(before).takeIf { it.signum() > 0 }?.let { b -> ((num(now) - b) * BigDecimal(100)).divide(b, 0, RoundingMode.HALF_UP).toInt() }
+
+    /** Requests with an answer the salesman has not seen yet; [seen]: the newest answer seen before. */
+    fun newAnswer(l: List<BeatShift>, seen: String): Boolean = l.any { (it.decidedAt ?: "") > seen }
 
     /* ───────── one card for each beat day ───────── */
 
@@ -157,6 +183,26 @@ object SmMaths {
         val out = mutableListOf<BigDecimal>()
         for (v in listOf(b(2000), b(5000), num(open.first().balance), b(500), b(1000))) if (out.size < 3 && v < all && out.none { it.compareTo(v) == 0 }) out += v
         return out.sorted() + all
+    }
+
+    /** One way of a payment paid in two or three ways. */
+    data class Part(val mode: String, val amount: String = "", val ref: String = "")
+
+    /** The first part holds the rest of the money; when it is typed itself ([at] 0), the last one does. */
+    fun rest(parts: List<Part>, at: Int, total: BigDecimal): List<Part> {
+        val j = if (at == 0) parts.lastIndex else 0
+        val left = (total - parts.filterIndexed { i, _ -> i != j }.fold(ZERO) { a, p -> a + num(p.amount) }).max(ZERO)
+        return parts.mapIndexed { i, p -> if (i == j) p.copy(amount = if (left.signum() == 0) "" else plain(left)) else p }
+    }
+    fun plain(v: BigDecimal): String = v.stripTrailingZeros().toPlainString()
+
+    /** What each part pays of each bill: the first part fills the first bills, the next goes on from there. */
+    fun share(bills: List<Pair<String, BigDecimal>>, parts: List<Part>): List<List<Pair<String, BigDecimal>>> {
+        val left = bills.map { it.second }.toMutableList()
+        return parts.map { p ->
+            var m = num(p.amount)
+            bills.mapIndexedNotNull { i, b -> val put = m.min(left[i]); if (put.signum() <= 0) null else { left[i] = left[i] - put; m -= put; b.first to put } }
+        }
     }
 
     /** Typed money: digits and one dot, two paise at most. */

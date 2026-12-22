@@ -311,7 +311,7 @@ class AppModel(private val api: Api, private val store: Store, private val finge
         screen = if (choose && me.memberships.size > 1) Screen.Choose(me) else Screen.Home(me)
         if (screen is Screen.Home) {
             home = HomeData(); stack.clear()
-            salesman = if (me.role == "field_salesman") billingo.app.ui.salesman.SmSession(api, viewModelScope, me.business?.features.orEmpty()) else null
+            salesman = if (me.role == "field_salesman") billingo.app.ui.salesman.SmSession(api, viewModelScope, me.business?.features.orEmpty(), store) else null
             loadHome()
         }
     }

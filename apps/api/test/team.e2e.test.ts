@@ -164,6 +164,87 @@ describe('beats', () => {
     expect(h.days.filter((d: { beats: string[] }) => d.beats.includes('Old Road'))).toEqual([-7, -14].map((n) => ({ date: addDays(T, n), beats: ['Old Road'], partyIds: [p2] })));
   });
 
+  it('a customer moves to another beat only after the owner approves, from tomorrow', async () => {
+    const me = await person('Staff field_salesman'), wd = weekdayOf(T);
+    const mk = async (name: string, kind = 'customer') => (await send(o, 'post', '/parties', { name, kind })).id as string;
+    const a1 = await mk('Shift One'), a2 = await mk('Shift Two'), b1 = await mk('Shift Three');
+    const A = await send(o, 'post', '/team/beats', { name: 'Lal Road', staffId: me.id, days: [wd], partyIds: [a1, a2] });
+    const B2 = await send(o, 'post', '/team/beats', { name: 'Civil Lines', staffId: me.id, days: [(wd + 1) % 7], partyIds: [b1] });
+    const alien = await send(o, 'post', '/team/beats', { name: 'Not Mine', staffId: null, days: [1], partyIds: [p1] });
+    const row = async (name: string) => (await get(s, '/my-beat/all')).beats.find((x: { name: string }) => x.name === name);
+    expect(await row('Lal Road')).toMatchObject({ days: [wd], partyIds: [a1, a2], month: { planned: 2, done: 0, orders: 0, ordersValue: '0.00', before: '0.00' } });
+    expect(await row('Not Mine')).toBeUndefined();
+
+    const ask = { partyIds: [a1, a2], fromBeatId: A.id, toBeatId: B2.id, reason: 'Shop is nearer to that beat' };
+    await send(s, 'post', '/my-beat/shifts', { ...ask, toBeatId: A.id }, 400);
+    await send(s, 'post', '/my-beat/shifts', { ...ask, toBeatId: alien.id }, 400);
+    await send(s, 'post', '/my-beat/shifts', { ...ask, partyIds: [b1] }, 400); // not on that beat
+    await send(s, 'post', '/my-beat/shifts', { ...ask, reason: 'Other reason' }, 400); // needs a note
+    await send(b, 'post', '/my-beat/shifts', ask, 403);
+    await send(s, 'post', '/my-beat/shifts', ask);
+    await send(s, 'post', '/my-beat/shifts', { ...ask, partyIds: [a1] }, 400); // one at a time
+    let mine = await get(s, '/my-beat/shifts');
+    expect(mine).toHaveLength(2);
+    const one = mine.find((x: { party: { id: string } }) => x.party.id === a1), two = mine.find((x: { party: { id: string } }) => x.party.id === a2);
+    expect(one).toMatchObject({ date: T, status: 'pending', from: { name: 'Lal Road', days: [wd] }, to: { name: 'Civil Lines', customers: 1 }, balance: '0.00' });
+    expect((await row('Lal Road')).partyIds).toEqual([a1, a2]); // asking changes nothing
+
+    // only the owner or a manager of this shop decides
+    await get(s, '/team/shifts', 403);
+    await send(s, 'post', `/team/shifts/${one.id}/approve`, {}, 403);
+    await send(await owner(app), 'post', `/team/shifts/${one.id}/approve`, {}, 404);
+    expect(await get(o, '/team/shifts')).toHaveLength(2);
+    // two clicks at once move the customer once
+    const both = await Promise.all([1, 2].map(() => http().post(`/api/team/shifts/${one.id}/approve`).set(auth(o)).send({})));
+    expect(both.map((r) => r.status).sort()).toEqual([200, 400]);
+    await send(o, 'post', `/team/shifts/${two.id}/reject`, { note: 'Not now' }, 200);
+
+    // both were on the beat this month, also the one that goes tomorrow; the new beat gets it tomorrow
+    expect(await row('Lal Road')).toMatchObject({ partyIds: [a2], month: { shops: 2 } });
+    expect(await row('Civil Lines')).toMatchObject({ partyIds: [b1, a1], month: { shops: 1 } });
+    // today's route and what was planned until today stay as they were
+    expect((await get(s, '/my-beat')).beats.find((x: { name: string }) => x.name === 'Lal Road').customers).toHaveLength(2);
+    const v = await overview();
+    expect(v.beats.find((x: { name: string }) => x.name === 'Lal Road')).toMatchObject({ planned: 2 });
+    expect(v.staff.find((x: { id: string }) => x.id === me.id).beatsToday).toContain('Lal Road');
+    mine = await get(s, '/my-beat/shifts');
+    expect(mine.find((x: { id: string }) => x.id === one.id)).toMatchObject({ status: 'approved', startsOn: addDays(T, 1) });
+    expect(mine.find((x: { id: string }) => x.id === two.id)).toMatchObject({ status: 'rejected', decideNote: 'Not now' });
+
+    // asked again, and taken back
+    await send(s, 'post', '/my-beat/shifts', { ...ask, partyIds: [a2] });
+    const again = (await get(s, '/my-beat/shifts')).find((x: { status: string }) => x.status === 'pending');
+    await send(s, 'post', `/my-beat/shifts/${again.id}/withdraw`, {}, 200);
+    await send(o, 'post', `/team/shifts/${again.id}/approve`, {}, 400);
+    expect((await get(s, '/my-beat/shifts')).some((x: { id: string }) => x.id === again.id)).toBe(false);
+
+    // the owner changes the beat the same day: it counts from today, in one plan
+    await send(o, 'put', `/team/beats/${B2.id}`, { name: 'Civil Lines', staffId: me.id, days: [wd], partyIds: [b1, a1] });
+    expect((await get(s, '/my-beat')).beats.find((x: { name: string }) => x.name === 'Civil Lines').customers).toHaveLength(2);
+    expect((await overview()).beats.find((x: { name: string }) => x.name === 'Civil Lines')).toMatchObject({ planned: 2 });
+    await send(o, 'post', `/team/beats/${A.id}/remove`, {}, 200);
+    expect((await get(s, '/my-beat')).beats.map((x: { name: string }) => x.name)).toEqual(['Civil Lines']);
+  });
+
+  it('why there was no payment is kept, but is not a visit; a split payment is saved whole or not at all', async () => {
+    const id = (await send(o, 'post', '/parties', { name: 'Split Shop', kind: 'customer' })).id;
+    const before = (await overview()).staff.find((x: { name: string }) => x.name === 'Staff field_salesman').visits;
+    await send(s, 'post', '/my-beat/no-payments', { partyId: id, reason: 'Because' }, 400);
+    await send(s, 'post', '/my-beat/no-payments', { partyId: id, reason: 'Money problem' });
+    await send(s, 'post', '/my-beat/no-payments', { partyId: id, reason: 'Will pay online', note: 'By evening' });
+    expect((await get(s, '/my-beat/history')).noPayments.filter((x: { partyId: string }) => x.partyId === id)).toMatchObject([{ date: T, reason: 'Will pay online', note: 'By evening' }]);
+    expect((await overview()).staff.find((x: { name: string }) => x.name === 'Staff field_salesman').visits).toBe(before);
+
+    const part = (mode: string, amount: string, ref = '') => ({ date: T, partyId: id, amount, mode, ref });
+    const asked = async () => (await get(s, '/receipt-requests')).filter((x: { party: { id: string } }) => x.party.id === id);
+    await send(s, 'post', '/receipt-requests/split', { payments: [part('Cash', '100')] }, 400);
+    await send(s, 'post', '/receipt-requests/split', { payments: [part('Cash', '100'), part('Cheque', '50')] }, 400); // no cheque number
+    expect(await asked()).toEqual([]);
+    const r = await send(s, 'post', '/receipt-requests/split', { payments: [part('Cash', '100'), part('Cheque', '50', '123456')] });
+    expect(new Set(r.payments.map((x: { number: string }) => x.number)).size).toBe(2);
+    expect((await asked()).map((x: { amount: string }) => x.amount).sort()).toEqual(['100.00', '50.00']);
+  });
+
   it('refuses a supplier or another shop’s customer on a beat', async () => {
     const sup = (await send(o, 'post', '/parties', { name: 'Maker', kind: 'supplier' })).id;
     const other = await owner(app), theirs = (await send(other, 'post', '/parties', { name: 'X', kind: 'customer' })).id;

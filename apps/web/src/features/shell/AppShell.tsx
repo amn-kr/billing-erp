@@ -35,6 +35,7 @@ import { AccountMenu, ShopMenu } from './ShellMenus';
 import type { Item } from '../items/ItemsPage';
 import { statusOf, type SaleRow } from '../sales/model';
 import { useWaitingPayments } from '../sales/ReceiptRequests';
+import { useWaitingShifts } from '../team/ShiftRequests';
 import { statusOfBill, type PurchaseRow } from '../purchases/model';
 import { BackupBanner, BackupSide } from '../settings/BackupCard';
 import { Icon } from '../../components/Icon';
@@ -189,7 +190,7 @@ function AppFrame() {
   // overdue bills and invoices for the bell (staff without purchases simply get none)
   const sales = useQuery({ queryKey: ['sales', 'invoice'], queryFn: () => api<SaleRow[]>('/sales?kind=invoice'), enabled: !!me.data?.business && can('sales.view'), retry: false });
   const bills = useQuery({ queryKey: ['purchases', 'bill'], queryFn: () => api<PurchaseRow[]>('/purchases?kind=bill'), enabled: !!me.data?.business && can('purchases.view'), retry: false });
-  const waiting = useWaitingPayments();
+  const waiting = useWaitingPayments(), shifts = useWaitingShifts();
   const odBills = (bills.data ?? []).filter((b) => Number(b.balance) > 0 && statusOfBill(b).t.startsWith('Overdue'));
   const odSales = (sales.data ?? []).filter((x) => Number(x.balance) > 0 && statusOf(x).t.startsWith('Overdue'));
   const lowStock = (items.data ?? []).filter((i) => i.kind === 'goods' && Number(i.minStock) > 0 && Number(i.stock ?? 0) <= Number(i.minStock)).length;
@@ -240,6 +241,7 @@ function AppFrame() {
             me={me.data}
             today={todayFn()}
             waiting={waiting}
+            shifts={shifts}
             overdue={{ bills: odBills, sales: odSales }}
             lowItems={(items.data ?? []).filter((i) => i.kind === 'goods' && i.level !== 'ok').length}
             online={online}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysText, plannedVisits, salaryFor, share } from '../src/team';
+import { daysText, monthBefore, plannedVisits, salaryFor, share } from '../src/team';
 
 const base = { salary: '15500', month: '2026-12', joinedOn: '2026-04-01', leftOn: null, marks: [] };
 describe('salaryFor', () => {
@@ -36,5 +36,13 @@ describe('plannedVisits', () => {
     expect(daysText([0, 1, 4])).toBe('Mon, Thu, Sun');
     expect(share(1, 3)).toBe(33);
     expect(share(0, 0)).toBeNull();
+  });
+});
+
+describe('the same day a month earlier', () => {
+  it('stops at the end of a shorter month', () => {
+    expect(monthBefore('2026-12-22')).toBe('2026-11-22');
+    expect(monthBefore('2026-03-31')).toBe('2026-02-28');
+    expect(monthBefore('2026-01-05')).toBe('2025-12-05');
   });
 });

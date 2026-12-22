@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
-  cancelSchema, challanSchema, creditNoteSchema, receiptSchema, saleCostSchema, saleOrderSchema, saleSchema, decideSchema,
-  type ChallanInput, type CreditNoteInput, type ReceiptInput, type SaleCostInput, type SaleInput, type SaleOrderInput,
+  cancelSchema, challanSchema, creditNoteSchema, receiptSchema, saleCostSchema, saleOrderSchema, saleSchema, splitReceiptSchema, decideSchema,
+  type ChallanInput, type CreditNoteInput, type ReceiptInput, type SaleCostInput, type SaleInput, type SaleOrderInput, type SplitReceiptInput,
 } from '@billing/shared';
 import type { z } from 'zod';
 import { Ctx, RequirePermission } from '../../common/decorators';
@@ -211,6 +211,12 @@ export class SalesController {
   @Post('receipt-requests')
   request(@Ctx() ctx: RequestContext, @Body(new ZodPipe(receiptSchema)) body: ReceiptInput) {
     return this.requests.create(ctx, body);
+  }
+
+  @RequirePermission('receipts.request')
+  @Post('receipt-requests/split')
+  requestSplit(@Ctx() ctx: RequestContext, @Body(new ZodPipe(splitReceiptSchema)) body: SplitReceiptInput) {
+    return this.requests.createSplit(ctx, body);
   }
 
   /** Once, by the salesman who took it, after the owner allowed it */

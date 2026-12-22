@@ -31,7 +31,7 @@ export interface BellItem {
 /** Overdue documents for the bell, newest first (prototype allBills / allSales order). */
 export interface Overdue { bills: { number: string; balance: string }[]; sales: { balance: string }[] }
 
-export function bellItems(me: MeResponse, today: string, onView: (v: string) => void, lowItems = 0, od: Overdue = { bills: [], sales: [] }, gstSet?: Record<string, unknown>, waiting: { count: number; amount: string } = { count: 0, amount: '0' }): BellItem[] {
+export function bellItems(me: MeResponse, today: string, onView: (v: string) => void, lowItems = 0, od: Overdue = { bills: [], sales: [] }, gstSet?: Record<string, unknown>, waiting: { count: number; amount: string } = { count: 0, amount: '0' }, shifts = 0): BellItem[] {
   const b = me.business!;
   const items: BellItem[] = [];
   // the plan is for the owner and managers
@@ -67,6 +67,17 @@ export function bellItems(me: MeResponse, today: string, onView: (v: string) => 
         <button className="bni" data-view="pin" onClick={() => onView('pin')}>
           <Icon name="clock" />
           <span><b>{waiting.count} payment{waiting.count > 1 ? 's' : ''} waiting for approval</b><small>₹{formatInr2(waiting.amount)} taken by your salesmen</small></span>
+        </button>
+      ),
+    });
+  }
+  if (shifts) {
+    items.push({
+      key: 'shift',
+      node: (
+        <button className="bni" data-view="beats" onClick={() => onView('beats')}>
+          <Icon name="users" />
+          <span><b>{shifts} beat change{shifts > 1 ? 's' : ''} waiting for approval</b><small>Customers your salesmen ask to move</small></span>
         </button>
       ),
     });
@@ -130,13 +141,15 @@ interface Props {
   overdue?: Overdue;
   /** salesmen's payments nobody has approved yet */
   waiting?: { count: number; amount: string };
+  /** customers a salesman asks to move to another beat */
+  shifts?: number;
   online: boolean;
   onView: (v: string) => void;
   onSoon: (what: string) => void;
   onSearch: (q: string) => void;
 }
 
-export function TopBar({ me, today, lowItems = 0, overdue, waiting, online, onView, onSoon, onSearch }: Props) {
+export function TopBar({ me, today, lowItems = 0, overdue, waiting, shifts, online, onView, onSoon, onSearch }: Props) {
   const { pop, setPop, sideOpen, setSideOpen } = useShell();
   // the button shows what it switches to: a moon in light mode, a sun in dark mode
   const other = useTheme() === 'dark' ? 'light' : 'dark';
@@ -144,7 +157,7 @@ export function TopBar({ me, today, lowItems = 0, overdue, waiting, online, onVi
     e.stopPropagation();
     setPop(pop === p ? null : p);
   };
-  const bell = bellItems(me, today, (v) => { setPop(null); onView(v); }, lowItems, overdue, useSettings().data?.data, waiting);
+  const bell = bellItems(me, today, (v) => { setPop(null); onView(v); }, lowItems, overdue, useSettings().data?.data, waiting, shifts);
   const n = bell.length;
 
   return (

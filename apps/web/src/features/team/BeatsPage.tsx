@@ -7,6 +7,7 @@ import { Icon } from '../../components/Icon';
 import { useShell } from '../shell/store';
 import { SlModal, type SlModalProps } from '../sales/SlModal';
 import { beatModal, Empty, Head, LooseNote, opens, Page, plural, TEAM_KEY, Title, useLoose, useOverview, Who } from './model';
+import { ShiftRequests } from './ShiftRequests';
 import { ui } from '../../styles/uiSize';
 
 interface Draft { id?: string; name: string; staffId: string; days: number[]; partyIds: string[] }
@@ -81,6 +82,7 @@ export function BeatsPage() {
   return (
     <Page id="vBeats">
       <Head t="Beat setup" s="Which customers are visited, by whom and on which days"><button className="btn p tmbig" id="btNew" onClick={() => open()}><Icon name="plus" />New beat</button></Head>
+      <ShiftRequests />
       {B.length ? <div className="tmc clip"><div className="tmch"><Title t="The week" s="Who goes where on which day" /></div>
         <div className="tw" style={{ margin: 0 }}><table className="tmt tmweek"><thead><tr><th>Salesman</th>{WEEKDAYS.map(([k, l]) => <th key={k}>{l}</th>)}</tr></thead>
           <tbody id="btWeek">{weeks.map(({ id, mine }) => <tr key={id ?? 'none'}><td><Who n={id ? mine[0]!.staffName : 'Nobody yet'} mark={id ? undefined : '?'} off={!id} s={plural(new Set(mine.flatMap((b) => b.customers.map((c) => c.id))).size, 'customer')} /></td>

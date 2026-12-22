@@ -6792,6 +6792,28 @@
         }
       }
     },
+    "/api/my-beat/all": {
+      "get": {
+        "operationId": "Team_all",
+        "tags": [
+          "Team"
+        ],
+        "summary": "all",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/my-beat/end": {
       "post": {
         "operationId": "Team_end",
@@ -6826,6 +6848,204 @@
           "Team"
         ],
         "summary": "history",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/my-beat/no-payments": {
+      "post": {
+        "operationId": "Team_noPayment",
+        "tags": [
+          "Team"
+        ],
+        "summary": "no payment",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "partyId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "Owner not there",
+                      "Will pay next visit",
+                      "Will pay online",
+                      "Money problem",
+                      "Bill does not match",
+                      "Shop closed"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "default": ""
+                  }
+                },
+                "required": [
+                  "partyId",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/my-beat/shifts": {
+      "get": {
+        "operationId": "Team_myShifts",
+        "tags": [
+          "Team"
+        ],
+        "summary": "my shifts",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "Team_askShift",
+        "tags": [
+          "Team"
+        ],
+        "summary": "ask shift",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "partyIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  },
+                  "fromBeatId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "toBeatId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "Shop is nearer to that beat",
+                      "Shop is closed on this day",
+                      "Customer asked for that day",
+                      "This beat has too many shops",
+                      "Shop has moved",
+                      "Other reason"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "default": ""
+                  }
+                },
+                "required": [
+                  "partyIds",
+                  "fromBeatId",
+                  "toBeatId",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/my-beat/shifts/{id}/withdraw": {
+      "post": {
+        "operationId": "Team_withdrawShift",
+        "tags": [
+          "Team"
+        ],
+        "summary": "withdraw shift",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/RequestKey"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Done.",
@@ -10910,6 +11130,148 @@
                   "partyId",
                   "date",
                   "mode"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/receipt-requests/split": {
+      "post": {
+        "operationId": "Sales_requestSplit",
+        "tags": [
+          "Sales"
+        ],
+        "summary": "request split",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "payments": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "partyId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "date": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "amount": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "enum": [
+                                "null"
+                              ],
+                              "nullable": true
+                            }
+                          ]
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "Cash",
+                            "UPI",
+                            "Bank transfer",
+                            "Cheque",
+                            "Card"
+                          ]
+                        },
+                        "accountId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "nullable": true
+                        },
+                        "ref": {
+                          "type": "string",
+                          "maxLength": 80,
+                          "default": ""
+                        },
+                        "notes": {
+                          "type": "string",
+                          "maxLength": 500,
+                          "default": ""
+                        },
+                        "allocations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "to": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "amount": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "enum": [
+                                      "null"
+                                    ],
+                                    "nullable": true
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 200,
+                          "default": []
+                        }
+                      },
+                      "required": [
+                        "partyId",
+                        "date",
+                        "mode"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 2,
+                    "maxItems": 3
+                  }
+                },
+                "required": [
+                  "payments"
                 ],
                 "additionalProperties": false
               }
@@ -15792,6 +16154,116 @@
         },
         "responses": {
           "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/team/shifts": {
+      "get": {
+        "operationId": "Team_shifts",
+        "tags": [
+          "Team"
+        ],
+        "summary": "shifts",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/team/shifts/{id}/approve": {
+      "post": {
+        "operationId": "Team_approveShift",
+        "tags": [
+          "Team"
+        ],
+        "summary": "approve shift",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/RequestKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/team/shifts/{id}/reject": {
+      "post": {
+        "operationId": "Team_rejectShift",
+        "tags": [
+          "Team"
+        ],
+        "summary": "reject shift",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/RequestKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "default": ""
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
             "description": "Done.",
             "content": {
               "application/json": {

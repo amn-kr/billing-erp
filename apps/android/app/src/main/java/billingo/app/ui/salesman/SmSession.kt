@@ -5,14 +5,20 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import billingo.app.R
 import billingo.app.data.Api
 import billingo.app.data.ApiError
 import billingo.app.data.AskedPayment
 import billingo.app.data.BeatHistory
+import billingo.app.data.BeatPlan
+import billingo.app.data.BeatShift
+import billingo.app.data.MemoryStore
 import billingo.app.data.MyBeat
+import billingo.app.data.MyBeats
 import billingo.app.data.OrderRow
 import billingo.app.data.PartyFull
 import billingo.app.data.SaleDoc
+import billingo.app.data.Store
 import billingo.app.ui.parts.Format
 import billingo.app.ui.sale.SaleMaths
 import kotlinx.coroutines.CoroutineScope
@@ -28,8 +34,8 @@ import java.util.UUID
 /** The salesman's pages. The first five are the tabs at the bottom. */
 sealed interface SmPage {
     data object Beat : SmPage
-    data object Customers : SmPage
-    data object Work : SmPage
+    data object Beats : SmPage
+    data object Reports : SmPage
     data object Items : SmPage
     data object Settings : SmPage
     data class Customer(val id: String) : SmPage
@@ -37,10 +43,13 @@ sealed interface SmPage {
     data class Order(val id: String) : SmPage
     data class Payment(val id: String) : SmPage
     data class Statement(val id: String) : SmPage
-    /** 1. Order, 2. Payment, 3. Done */
+    /** one of the salesman's beats: this month, and its customers */
+    data class Plan(val id: String) : SmPage
     data object Pad : SmPage
     data object Pay : SmPage
-    data object Done : SmPage
+    /** asking to move customers to another beat */
+    data object Shifts : SmPage
+    data object ShiftNew : SmPage
     data object Scan : SmPage
 }
 
@@ -48,12 +57,15 @@ sealed interface SmPage {
  * A salesman's day (design mobile-salesman.html, owner 22 Dec 2026): what the server knows, the open
  * pages, and the order and payment being made at a shop. Everything is saved on the server at once.
  */
-class SmSession(private val api: Api, private val scope: CoroutineScope, private val features: List<String>) {
-    data class Data(val beat: MyBeat, val shop: SaleMaths.Ctx, val orders: List<OrderRow>, val pays: List<AskedPayment>, val history: BeatHistory) {
+class SmSession(private val api: Api, private val scope: CoroutineScope, private val features: List<String>, private val store: Store = MemoryStore()) {
+    data class Data(val beat: MyBeat, val shop: SaleMaths.Ctx, val orders: List<OrderRow>, val pays: List<AskedPayment>, val history: BeatHistory, val all: MyBeats, val shifts: List<BeatShift>) {
         val customers: List<PartyFull> = shop.parties.filter { it.kind != "supplier" }
         val byId: Map<String, PartyFull> = customers.associateBy { it.id }
         val stops = SmMaths.stops(beat, byId.keys)
         val day = SmMaths.day(beat)
+        /** a customer waiting for the owner to move them */
+        val moving: Map<String, BeatShift> = shifts.filter { it.status == "pending" }.associateBy { it.party.id }
+        fun people(b: BeatPlan): List<PartyFull> = b.partyIds.mapNotNull { byId[it] }
     }
 
     var data by mutableStateOf<Data?>(null)
@@ -69,7 +81,8 @@ class SmSession(private val api: Api, private val scope: CoroutineScope, private
     private var asked = 0L
 
     /** the choices on the lists, kept while the app is open */
-    var customerTab by mutableStateOf<Int?>(null)
+    var beatsTab by mutableIntStateOf(0)
+    var onlyDues by mutableStateOf(false)
     var workTab by mutableIntStateOf(0)
     var itemTab by mutableIntStateOf(0)
     /** the item whose barcode was just scanned: its quantity opens on the order */
@@ -94,13 +107,15 @@ class SmSession(private val api: Api, private val scope: CoroutineScope, private
         val orders = async { api.saleOrders() }
         val pays = async { api.askedPayments() }
         val history = async { api.beatHistory() }
+        val all = async { api.myBeats() }
+        val shifts = async { api.myShifts() }
         val parties = async { api.partiesFull() }
         val items = async { api.itemsFull() }
         val lists = async { api.priceLists() }
         val prices = async { api.prices() }
         val settings = async { api.settings() }
         val c = SaleMaths.ctx(settings.await(), null, lists.await(), prices.await(), features, items.await(), parties.await())
-        Data(beat.await(), c, orders.await(), pays.await(), history.await())
+        Data(beat.await(), c, orders.await(), pays.await(), history.await(), all.await(), shifts.await())
     }
 
     /* ───────── pages ───────── */
@@ -110,14 +125,14 @@ class SmSession(private val api: Api, private val scope: CoroutineScope, private
     fun back(): Boolean {
         if (pages.size < 2) return false
         val gone = pages.removeAt(pages.lastIndex)
-        if (gone == SmPage.Done) { root(SmPage.Beat); return true }
-        if (pages.none { it == SmPage.Pad || it == SmPage.Pay }) { if (gone == SmPage.Pad || gone == SmPage.Pay) { cart = null; pay = null } }
+        when (gone) { SmPage.Pad -> cart = null; SmPage.Pay -> pay = null; SmPage.ShiftNew -> shift = null; else -> { } }
         return true
     }
-    /** A tab at the bottom. Any other tab goes back to My Beat first, then out of the app. */
+    /** A tab at the bottom. Any other tab goes back to Today first, then out of the app. */
     fun root(p: SmPage) {
         pages.clear(); pages.add(SmPage.Beat); if (p != SmPage.Beat) pages.add(p)
-        cart = null; pay = null
+        cart = null; pay = null; shift = null
+        if (p == SmPage.Beats) beatsTab = 0
         refresh()
     }
 
@@ -131,9 +146,7 @@ class SmSession(private val api: Api, private val scope: CoroutineScope, private
         val editId: String? = null,
         val editNo: String = "",
         val date: String,
-        /** Order → Payment → Done; false when only an order is changed */
-        val flow: Boolean = true,
-        /** as last saved: Next saves again only after a change */
+        /** as last saved: nothing to save without a change */
         val saved: Pair<List<SmMaths.Line>, String>? = null,
         val key: String = UUID.randomUUID().toString(),
     ) { val changed get() = saved != lines to note }
@@ -144,7 +157,8 @@ class SmSession(private val api: Api, private val scope: CoroutineScope, private
         val mode: String = "Cash",
         val ref: String = "",
         val off: Set<String> = emptySet(),
-        val flow: Boolean = false,
+        /** paid in two or three ways; [mode] and [ref] count when null */
+        val parts: List<SmMaths.Part>? = null,
         val editId: String? = null,
         val editNo: String = "",
         val paymentId: String? = null,
@@ -153,13 +167,12 @@ class SmSession(private val api: Api, private val scope: CoroutineScope, private
         val key: String = UUID.randomUUID().toString(),
     )
 
-    /** What was just saved, for the Done page. */
-    data class Last(val partyId: String, val orderNo: String = "", val orderTotal: String = "", val payNo: String = "", val payAmount: String = "", val payMode: String = "", val payRef: String = "", val reason: String = "")
+    /** A new request to move customers; [to] and [reason] are empty until chosen. */
+    data class Shift(val from: String, val to: String = "", val parties: Set<String> = emptySet(), val reason: String = "", val note: String = "", val key: String = UUID.randomUUID().toString())
 
     var cart by mutableStateOf<Cart?>(null)
     var pay by mutableStateOf<Pay?>(null)
-    var last by mutableStateOf<Last?>(null)
-        private set
+    var shift by mutableStateOf<Shift?>(null)
     /** a save on its way: the buttons wait */
     var busy by mutableStateOf(false)
         private set
@@ -169,9 +182,10 @@ class SmSession(private val api: Api, private val scope: CoroutineScope, private
     fun isDone(id: String): Boolean = id in finished || data?.stops?.firstOrNull { it.id == id }?.done != null
     fun todo(): List<String> = data?.stops.orEmpty().map { it.id }.filter { !isDone(it) }
 
-    fun reach(id: String) { last = null; pay = null; cart = Cart(id, date = Format.todayIso()); open(SmPage.Pad) }
-    fun payOnly(id: String) { last = null; cart = null; pay = Pay(id, date = Format.todayIso()); open(SmPage.Pay) }
-    fun next() { val id = todo().firstOrNull() ?: return root(SmPage.Beat); pages.clear(); pages.add(SmPage.Beat); reach(id) }
+    /** I Have Reached: the shop's own page, over Today. */
+    fun reach(id: String) { pages.clear(); pages.add(SmPage.Beat); open(SmPage.Customer(id)) }
+    fun takeOrder(id: String) { cart = Cart(id, date = Format.todayIso()); open(SmPage.Pad) }
+    fun takePayment(id: String) { pay = Pay(id, date = Format.todayIso()); open(SmPage.Pay) }
 
     fun rate(id: String, unit: String): BigDecimal {
         val d = data ?: return BigDecimal.ZERO
@@ -196,7 +210,7 @@ class SmSession(private val api: Api, private val scope: CoroutineScope, private
     /** Change Order: a saved order, as it was. */
     fun edit(o: SaleDoc) {
         val lines = o.lines.mapNotNull { l -> l.itemId?.let { SmMaths.Line(it, l.name, l.unit, SmMaths.num(l.qty), SmMaths.num(l.price)) } }
-        cart = Cart(o.party?.id ?: return, lines, o.notes, o.id, o.number, o.date, flow = false, saved = lines to o.notes)
+        cart = Cart(o.party?.id ?: return, lines, o.notes, o.id, o.number, o.date, saved = lines to o.notes)
         open(SmPage.Pad)
     }
 
@@ -211,75 +225,87 @@ class SmSession(private val api: Api, private val scope: CoroutineScope, private
         scope.launch {
             try { work() } catch (e: ApiError) {
                 // it was saved the first time, only the answer got lost: show what is saved instead of saving twice
-                if (e.code == SAVED_BEFORE) { workTab = if (pages.lastOrNull() == SmPage.Pay) 2 else 1; root(SmPage.Work) }
+                if (e.code == SAVED_BEFORE) { if (pages.lastOrNull() == SmPage.ShiftNew) { back(); refresh() } else { workTab = if (pages.lastOrNull() == SmPage.Pay) 2 else 1; root(SmPage.Reports) } }
                 onError(e)
             } finally { busy = false }
         }
     }
 
-    /** Next: Payment (or Save Changes). [onSaved] gets the order's number. */
+    /** Saves the order and goes back to the customer. [onSaved] gets its number. */
     fun saveOrder(passcode: String?, onError: (ApiError) -> Unit, onSaved: (String) -> Unit) {
         val c = cart ?: return
         if (c.lines.isEmpty()) return
-        if (c.editId != null && !c.changed) { if (c.flow) toPayment(c) else back(); return }
+        if (c.editId != null && !c.changed) { back(); return }
         save(onError) {
             val body = buildJsonObject {
                 put("partyId", c.partyId); put("date", c.date); put("note", c.note.trim())
                 put("lines", JsonArray(c.lines.map { l -> buildJsonObject { put("itemId", l.itemId); put("qty", l.qty.toPlainString()); put("unit", l.unit) } }))
             }
             val r = api.saveOrder(body, c.key, c.editId, passcode)
-            val now = c.copy(editId = r.id, editNo = r.number, saved = c.lines to c.note)
             finished = finished + c.partyId
             refresh()
             onSaved(r.number)
-            if (c.flow) { last = Last(c.partyId, r.number, r.total); cart = now; toPayment(now) } else back()
+            back()
         }
     }
 
-    private fun toPayment(c: Cart) {
-        if (pay?.partyId != c.partyId) pay = Pay(c.partyId, flow = true, date = Format.todayIso())
-        if (pages.lastOrNull() == SmPage.Pad) open(SmPage.Pay)
-    }
-
-    /** No order from this shop, and why. In the flow, with dues and somebody there, the payment is asked next. */
-    fun noOrder(id: String, reason: String, note: String, onError: (ApiError) -> Unit) = save(onError) {
-        api.noteVisit(id, reason, note.trim())
-        val flow = cart?.let { it.partyId == id && it.flow } == true
-        finished = finished + id
-        last = Last(id, reason = reason)
+    /** Why there was no order ([order]) or no payment. Only a visit without an order finishes the shop. */
+    fun note(order: Boolean, id: String, reason: String, note: String, onError: (ApiError) -> Unit, onSaved: () -> Unit) = save(onError) {
+        if (order) { api.noteVisit(id, reason, note.trim()); finished = finished + id } else api.noteNoPayment(id, reason, note.trim())
         refresh()
-        if (flow && reason !in SmMaths.NOBODY && SmMaths.owes(data?.byId?.get(id)).signum() > 0) {
-            cart = null
-            pay = Pay(id, flow = true, date = Format.todayIso())
-            if (pages.lastOrNull() == SmPage.Pad) pages.removeAt(pages.lastIndex)
-            open(SmPage.Pay)
-        } else done()
+        onSaved()
     }
 
-    fun savePayment(split: List<Pair<String, BigDecimal>>, onError: (ApiError) -> Unit, onChanged: () -> Unit) {
+    /** [bills]: what the whole money settles. [onSaved]: the numbers of a new payment, or none after a change. */
+    fun savePayment(bills: List<Pair<String, BigDecimal>>, onError: (ApiError) -> Unit, onSaved: (String?, Int) -> Unit) {
         val p = pay ?: return
+        val parts = p.parts ?: listOf(SmMaths.Part(p.mode, p.amount, p.ref))
         save(onError) {
-            val body = buildJsonObject {
-                put("partyId", p.partyId); put("date", p.date); put("amount", SmMaths.num(p.amount).toPlainString()); put("mode", p.mode); put("ref", if (p.mode == "Cash") "" else p.ref.trim()); put("notes", p.notes)
-                put("allocations", JsonArray(split.filter { it.second.signum() > 0 }.map { (to, a) -> buildJsonObject { put("to", to); put("amount", a.toPlainString()) } }))
+            val rows = parts.zip(SmMaths.share(bills, parts)).map { (x, to) ->
+                buildJsonObject {
+                    put("partyId", p.partyId); put("date", p.date); put("amount", SmMaths.num(x.amount).toPlainString()); put("mode", x.mode); put("ref", if (x.mode == "Cash") "" else x.ref.trim()); put("notes", p.notes)
+                    put("allocations", JsonArray(to.map { (bill, a) -> buildJsonObject { put("to", bill); put("amount", a.toPlainString()) } }))
+                }
             }
-            val r = api.askPayment(body, p.key, p.editId)
+            val no = if (rows.size > 1) { api.askSplit(buildJsonObject { put("payments", JsonArray(rows)) }, p.key); null } else api.askPayment(rows[0], p.key, p.editId).number
+            if (p.editId == null) finished = finished + p.partyId
             refresh()
-            if (p.editId != null) { back(); onChanged() } else {
-                finished = finished + p.partyId
-                last = (last?.takeIf { it.partyId == p.partyId } ?: Last(p.partyId)).copy(payNo = r.number, payAmount = r.amount, payMode = p.mode, payRef = if (p.mode == "Cash") "" else p.ref.trim())
-                done()
-            }
+            back()
+            onSaved(if (p.editId != null) null else no, rows.size)
         }
     }
 
-    /** This shop is finished: the Done page, over My Beat. */
-    fun done() {
-        val id = cart?.partyId ?: pay?.partyId
-        if (last == null && id != null) last = Last(id)
-        pages.clear(); pages.add(SmPage.Beat); pages.add(SmPage.Done)
-        cart = null; pay = null
+    /* ───────── moving a customer to another beat ───────── */
+
+    /** the owner answered a request, and My Requests was not opened since */
+    val newAnswer: Boolean get() = SmMaths.newAnswer(data?.shifts.orEmpty(), answersSeen)
+    private var answersSeen by mutableStateOf(store.answersSeen)
+    fun sawAnswers() { val last = data?.shifts.orEmpty().maxOfOrNull { it.decidedAt.orEmpty() } ?: return; if (last > answersSeen) { answersSeen = last; store.answersSeen = last } }
+
+    /** Move this customer: a new request, or [old] asked again. [say]: why it can't be asked. */
+    fun askShift(id: String, old: BeatShift? = null, say: (Int) -> Unit) {
+        val d = data ?: return
+        val on = d.all.beats.filter { id in it.partyIds }
+        val from = on.firstOrNull { it.id == old?.from?.id } ?: on.firstOrNull()
+        when {
+            id in d.moving -> say(R.string.sm_already_asked)
+            from == null -> say(R.string.sm_not_on_beat)
+            d.all.beats.size < 2 -> say(R.string.sm_one_beat)
+            else -> newShift(from.id, d.all.beats.firstOrNull { it.id == old?.to?.id && it.id != from.id }?.id.orEmpty(), setOf(id), old?.reason.orEmpty())
+        }
     }
+    fun newShift(from: String, to: String = "", parties: Set<String> = emptySet(), reason: String = "") { shift = Shift(from, to, parties, reason); open(SmPage.ShiftNew) }
+    fun sendShift(onError: (ApiError) -> Unit, onSaved: (Int) -> Unit) {
+        val f = shift ?: return
+        save(onError) {
+            api.askShift(buildJsonObject { put("fromBeatId", f.from); put("toBeatId", f.to); put("partyIds", JsonArray(f.parties.map { kotlinx.serialization.json.JsonPrimitive(it) })); put("reason", f.reason); put("note", f.note.trim()) }, f.key)
+            back()
+            if (pages.last() != SmPage.Shifts) open(SmPage.Shifts)
+            refresh()
+            onSaved(f.parties.size)
+        }
+    }
+    fun withdraw(id: String, onError: (ApiError) -> Unit, onSaved: () -> Unit) = save(onError) { api.withdrawShift(id); data = data?.let { d -> d.copy(shifts = d.shifts.filter { it.id != id }) }; refresh(); onSaved() }
 
     fun clock(start: Boolean, onError: (ApiError) -> Unit, onDone: () -> Unit) = save(onError) { api.clockDay(if (start) "start" else "end"); data = data?.copy(beat = api.myBeat()); onDone() }
 

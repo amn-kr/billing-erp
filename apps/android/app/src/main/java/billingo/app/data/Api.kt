@@ -261,6 +261,14 @@ class Api(private val base: String, private val store: Store, private val client
     suspend fun clockDay(what: String) { send<Unit>("POST", "/my-beat/$what", buildJsonObject {}, null) }
     /** a visit that brought no order, with its reason (one a day for each customer) */
     suspend fun noteVisit(partyId: String, reason: String, note: String) { send<Unit>("POST", "/my-beat/visits", buildJsonObject { put("partyId", partyId); put("reason", reason); put("note", note) }, null) }
+    /** why there was no payment (one a day for each customer) */
+    suspend fun noteNoPayment(partyId: String, reason: String, note: String) { send<Unit>("POST", "/my-beat/no-payments", buildJsonObject { put("partyId", partyId); put("reason", reason); put("note", note) }, null) }
+    suspend fun myBeats(): MyBeats = send("GET", "/my-beat/all", null, MyBeats.serializer())
+    suspend fun myShifts(): List<BeatShift> = send("GET", "/my-beat/shifts", null, ListSerializer(BeatShift.serializer()))
+    suspend fun askShift(body: JsonObject, key: String) { send<Unit>("POST", "/my-beat/shifts", body, null, key = key) }
+    suspend fun withdrawShift(id: String) { send<Unit>("POST", "/my-beat/shifts/$id/withdraw", buildJsonObject {}, null) }
+    /** one payment for each way it was paid: all saved, or none */
+    suspend fun askSplit(body: JsonObject, key: String) { send<Unit>("POST", "/receipt-requests/split", body, null, key = key) }
     suspend fun saleOrders(): List<OrderRow> = send("GET", "/sale-orders", null, ListSerializer(OrderRow.serializer()))
     suspend fun saleOrder(id: String): SaleDoc = send("GET", "/sale-orders/$id", null, SaleDoc.serializer())
     /** a new sale order ([key]: its one-time key), or an open one changed (the passcode when the shop asks for it) */

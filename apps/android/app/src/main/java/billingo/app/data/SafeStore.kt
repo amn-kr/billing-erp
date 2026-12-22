@@ -21,6 +21,8 @@ interface Store {
     var fingerprint: Boolean
     /** the salesman's theme: Navy instead of Light; kept after signing out */
     var navy: Boolean
+    /** the salesman's newest answer from the owner that was seen (beat change requests) */
+    var answersSeen: String
     fun clearSignIn()
 }
 
@@ -31,6 +33,7 @@ class MemoryStore : Store {
     override var companyName: String? = null
     override var fingerprint: Boolean = false
     override var navy: Boolean = false
+    override var answersSeen: String = ""
     override fun clearSignIn() { refreshToken = null; refreshExpires = null; companyName = null; fingerprint = false }
 }
 
@@ -91,6 +94,9 @@ class SafeStore(context: Context) : Store {
     override var navy: Boolean
         get() = look.getBoolean("navy", false)
         set(v) = look.edit().putBoolean("navy", v).apply()
+    override var answersSeen: String
+        get() = look.getString("answers", null).orEmpty()
+        set(v) = look.edit().putString("answers", v).apply()
 
     override fun clearSignIn() = prefs.edit().clear().apply()
 
