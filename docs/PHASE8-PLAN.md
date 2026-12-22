@@ -123,13 +123,22 @@ The web's staff work is on the branch `feat/staff-roles` (19 Dec 2026): not merg
 | Part | Page in the phone app | Where it opens from | What is on it | Who sees it |
 |---|---|---|---|---|
 | **8.10b-1** | **Every page already built** (Home, side menu, Create New, Parties, Items, Sales) | — | Menus, buttons, purchase rates and profit a role can't use are hidden | Billing Staff, Field Salesman |
-| **8.10b-2** | **Sale Orders** (new): list, order page, New Sale Order | Side menu › Sales; Create New | Order at the customer's rates, no effect on stock or dues; Convert To Bill | Owner, Manager, Billing Staff; a Field Salesman takes orders but can't make bills |
+| **8.10b-2** | **Sale Orders** (new): list, order page, New Sale Order | Side menu › Sales; Create New | Order at the customer's rates, no effect on stock or dues; Convert To Bill | Owner, Manager, Billing Staff. The Field Salesman's part is in 8.10b-3 |
 | **8.10b-2** | **Payments Received** (page exists, gets more) | Side menu › Sales | A salesman's payment shows Pending Confirmation; Approve, Reject, Allow Edit | Salesman takes the payment; Owner or Manager approves |
-| **8.10b-3** | **My Beat** (new) | Side menu, under Home | Start Day, End Day, today's customers with dues, Take Order, Take Payment, No Order with a reason | Field Salesman |
+| **8.10b-3** | **The Field Salesman's own app** (new, below) | Opens in place of Home when a Field Salesman signs in | My Beat, Customers, My Work, Items, Settings | Field Salesman only |
 | **8.10b-4** | **Team Overview** (new) | Side menu › Team Setup | Each person and each beat: present, visits, orders, bills, payments, sales against target | Owner, Manager |
 | **8.10b-4** | **Team** (the Settings › Team page of 7.4i, also opened from here) | Side menu › Team Setup; Settings | Invite with name, email and role; change role; remove; past staff and cancelled invites with dates | Owner, Manager |
 | **8.10b-4** | **Payroll** (new) | Side menu › Team Setup | Attendance, salaries, advances, salary payment | Owner only |
 | **8.10b-4** | **Beat Setup** (new) | Side menu › Team Setup | A beat's customers, fixed days and person | Owner, Manager |
+
+**8.10b-3, the Field Salesman's own app (owner, 22 Dec 2026).** The design is final: `reference/design/mobile-salesman.html` ("Route Line"). It is built in `apps/android/.../ui/salesman`; the owner's app is not changed.
+
+- **My Beat:** today's shops on one line, with the next stop, today's orders and collection, Start My Day and End My Day.
+- **At a shop:** Order, Payment, Done. Or No Order with a reason. The order gets its number from the server; the payment waits for the owner.
+- **Customers:** one card for each visit (order, payment, bill made from the order, or the reason for no order), and the statement.
+- **My Work:** one card for each beat day, all orders, all payments. An open order can be changed; a payment only when the owner allowed it.
+- **Items:** rates and stock. **Settings:** Light or Navy theme, English or Hindi.
+- **Server:** `GET /my-beat/history` (the salesman's own beat days and visits); an order row also has its time and items, and a payment row its bill numbers.
 
 - **Design first:** Phase 7 has no approved design for the new pages. They are drawn in `reference/design/mobile.html` and approved by the owner before they are built, in English and Hindi.
 - **Not included:** location at the visit, shop photo, travel allowance, incentive by slab, working without internet. These are only ideas until the owner asks.

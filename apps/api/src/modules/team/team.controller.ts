@@ -103,6 +103,12 @@ export class TeamController {
   }
 
   @RequirePermission('beats.work')
+  @Get('my-beat/history')
+  history(@Ctx() ctx: RequestContext) {
+    return this.beats.history(ctx);
+  }
+
+  @RequirePermission('beats.work')
   @HttpCode(200)
   @Post('my-beat/start')
   start(@Ctx() ctx: RequestContext) {

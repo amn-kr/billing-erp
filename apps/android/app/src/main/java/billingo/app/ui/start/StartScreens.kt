@@ -150,6 +150,7 @@ fun role(key: String) = when (key) {
     "manager" -> stringResource(R.string.role_manager)
     "billing_staff" -> stringResource(R.string.role_billing_staff)
     "accountant" -> stringResource(R.string.role_accountant)
+    "field_salesman" -> stringResource(R.string.role_field_salesman)
     else -> key
 }
 

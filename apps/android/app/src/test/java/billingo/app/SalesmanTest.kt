@@ -1,0 +1,127 @@
+package billingo.app
+
+import billingo.app.data.AskedPart
+import billingo.app.data.AskedPayment
+import billingo.app.data.BeatDay
+import billingo.app.data.BeatHistory
+import billingo.app.data.BeatVisit
+import billingo.app.data.DocParty
+import billingo.app.data.Due
+import billingo.app.data.ItemFull
+import billingo.app.data.MyBeat
+import billingo.app.data.MyBeatRow
+import billingo.app.data.MyStop
+import billingo.app.data.OrderRow
+import billingo.app.ui.salesman.SmMaths
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.math.BigDecimal
+
+/** The field salesman's sums and lists (step 8.10b-3). */
+class SalesmanTest {
+    private fun order(no: String, party: String, date: String, total: String, invoice: String = "", status: String = "open", items: List<String> = emptyList(), at: String = "") =
+        OrderRow(no, no, date, DocParty(party, party), party, total, itemIds = items, status = status, cancelled = status == "cancelled", invoiceNo = invoice, at = at)
+    private fun pay(no: String, party: String, date: String, amount: String, status: String = "pending", to: List<Pair<String, String>> = emptyList(), mode: String = "Cash") =
+        AskedPayment(no, no, date, DocParty(party, party), amount, mode, allocations = to.map { AskedPart(it.first, it.second) }, status = status)
+    private fun due(no: String, date: String, balance: String) = Due(no, number = no, date = date, total = balance, balance = balance)
+    private fun eq(a: String, b: BigDecimal) = assertEquals(0, BigDecimal(a).compareTo(b))
+
+    @Test
+    fun `the clock shows Indian time in both languages`() {
+        assertEquals("10:05 am", SmMaths.clock("2026-12-22T04:35:00.000Z", false))
+        assertEquals("10:05 सुबह", SmMaths.clock("2026-12-22T04:35:00.000Z", true))
+        assertEquals("12:00 am", SmMaths.clock("2026-12-21T18:30:00Z", false))
+        assertEquals("6:15 pm", SmMaths.clock("2026-12-22T12:45:09.123Z", false))
+        assertEquals("", SmMaths.clock(null, false)); assertEquals("", SmMaths.clock("", false))
+        assertEquals(2, SmMaths.weekday("2026-12-22"))
+    }
+
+    @Test
+    fun `the day and its stops`() {
+        val b = MyBeat(beats = listOf(MyBeatRow("1", "A", listOf(MyStop("x"), MyStop("y"))), MyBeatRow("2", "B", listOf(MyStop("y"), MyStop("gone"), MyStop("z")))))
+        assertEquals(listOf("x", "y", "z"), SmMaths.stops(b, setOf("x", "y", "z")).map { it.id })
+        assertEquals(SmMaths.Day.NotStarted, SmMaths.day(b))
+        assertEquals(SmMaths.Day.Working, SmMaths.day(b.copy(startedAt = "t")))
+        assertEquals(SmMaths.Day.Ended, SmMaths.day(b.copy(startedAt = "t", endedAt = "u")))
+    }
+
+    @Test
+    fun `one card for each visit, with the bill made from its order`() {
+        val h = BeatHistory(days = listOf(BeatDay("2026-12-08", listOf("Station Road"), listOf("khan"))), visits = listOf(BeatVisit("khan", "2026-12-01", "Money problem"), BeatVisit("other", "2026-12-08", "Shop closed")))
+        val v = SmMaths.visits(
+            "khan", listOf(order("SO-2", "khan", "2026-12-08", "100", "INV-9"), order("SO-3", "other", "2026-12-08", "5")),
+            listOf(pay("PI-1", "khan", "2026-12-08", "40"), pay("PI-2", "khan", "2026-12-15", "10")), h,
+            // the bill was made two days after the order; the second has no order of this salesman
+            listOf(due("INV-9", "2026-12-10", "100"), due("INV-5", "2026-11-20", "7")),
+        )
+        assertEquals(listOf("2026-12-15", "2026-12-08", "2026-12-01", "2026-11-20"), v.map { it.date })
+        assertEquals(listOf("INV-9"), v[1].bills.map { it.number })
+        assertEquals("Station Road", v[1].beat); assertEquals("PI-1", v[1].pays.single().number)
+        assertEquals("Money problem", v[2].reason); assertFalse(v[2].billOnly)
+        assertTrue(v[3].billOnly)
+    }
+
+    @Test
+    fun `a beat day counts planned shops, others that ordered, and shops without an order`() {
+        val h = BeatHistory(days = listOf(BeatDay("2026-12-22", listOf("R"), listOf("a")), BeatDay("2026-12-15", listOf("R"), listOf("a", "b", "c", "d"))), visits = listOf(BeatVisit("c", "2026-12-15", "Shop closed")))
+        val orders = listOf(order("1", "a", "2026-12-15", "100"), order("2", "z", "2026-12-15", "50"), order("3", "d", "2026-12-15", "9", status = "cancelled"))
+        val pays = listOf(pay("p", "b", "2026-12-15", "20"), pay("q", "a", "2026-12-15", "5", "rejected"))
+        val d = SmMaths.dayCard("2026-12-15", orders, pays, h)
+        assertEquals(listOf("a", "b", "c", "d", "z"), d.shops.map { it.partyId })
+        assertEquals(4, d.planned); assertEquals(3, d.done); assertEquals(2, d.noOrder)
+        eq("150", SmMaths.total(d.orders)); eq("20", SmMaths.received(d.pays))
+        assertEquals(listOf("2026-12-15"), SmMaths.beatDays(orders, pays, h, "2026-12-22", false).map { it.date })
+        assertEquals(listOf("2026-12-22", "2026-12-15"), SmMaths.beatDays(orders, pays, h, "2026-12-22", true).map { it.date })
+    }
+
+    @Test
+    fun `order sums, rounding and stock`() {
+        fun line(q: String, r: String, unit: String = "Pcs") = SmMaths.Line("i", "I", unit, BigDecimal(q), BigDecimal(r))
+        eq("37.50", SmMaths.amount(line("2.5", "15")))
+        eq("38", SmMaths.orderTotal(listOf(line("2.5", "15")))); eq("0", SmMaths.orderTotal(emptyList()))
+        val i = ItemFull("i", "Soap", unit = "Pcs", packUnit = "Box", packSize = "48", stock = BigDecimal("50"))
+        assertFalse(SmMaths.moreThanStock(i, line("1", "1", "Box"))); assertTrue(SmMaths.moreThanStock(i, line("2", "1", "Box"))); assertFalse(SmMaths.moreThanStock(i, line("50", "1")))
+        assertFalse(SmMaths.moreThanStock(i.copy(kind = "service"), line("99", "1")))
+        val o = listOf(order("1", "a", "2026-12-01", "1", items = listOf("x", "y")), order("2", "a", "2026-12-08", "1", items = listOf("z", "y")), order("3", "b", "2026-12-09", "1", items = listOf("w")))
+        assertEquals(listOf("z", "y", "x"), SmMaths.before(o, "a")); assertEquals(listOf("x", "y"), SmMaths.before(o, "a", "2"))
+    }
+
+    @Test
+    fun `money waiting for the owner is not asked for twice`() {
+        val dues = listOf(due("INV-1", "2026-12-01", "3200"), due("INV-2", "2026-12-15", "2664"))
+        val pays = listOf(pay("p", "a", "2026-12-20", "4000", to = listOf("INV-1" to "3200", "INV-2" to "800")), pay("q", "a", "2026-12-20", "99", "approved", listOf("INV-2" to "99")), pay("r", "b", "2026-12-20", "5", to = listOf("INV-2" to "5")))
+        val open = SmMaths.open(dues, pays, "a")
+        assertEquals(listOf("INV-2"), open.map { it.to }); eq("1864", SmMaths.sum(open)); eq("4000", SmMaths.waiting(pays, "a"))
+        // while that payment is being changed its money is free again
+        eq("5864", SmMaths.sum(SmMaths.open(dues, pays, "a", "p"))); eq("0", SmMaths.waiting(pays, "a", "p"))
+    }
+
+    @Test
+    fun `quick amounts`() {
+        fun q(vararg b: String) = SmMaths.quick(b.mapIndexed { i, x -> due("$i", "2026-12-01", x) }).map { it.toInt() }
+        assertEquals(listOf(2000, 5000, 7900, 12460), q("7900", "4560"))
+        assertEquals(listOf(500, 960), q("960"))
+        assertEquals(listOf(500, 1000, 2000, 5000), q())
+        assertEquals(listOf(2000, 3200, 5000, 5864), q("3200", "2664"))
+    }
+
+    @Test
+    fun `typed money keeps one dot and two paise`() {
+        assertEquals("12345", SmMaths.typed("12,345")); assertEquals("0.5", SmMaths.typed(".5")); assertEquals("10.25", SmMaths.typed("10.2.59"))
+        assertEquals("", SmMaths.typed("0")); assertEquals("5", SmMaths.typed("05"))
+    }
+
+    @Test
+    fun `reasons, permissions of the web and every word in both languages`() {
+        val shared = File("../../../packages/shared/src/team.ts").readText()
+        val listed = Regex("NO_ORDER_REASONS = \\[(.*?)]", RegexOption.DOT_MATCHES_ALL).find(shared)!!.groupValues[1]
+        assertEquals(SmMaths.REASONS, Regex("'([^']+)'").findAll(listed).map { it.groupValues[1] }.toList())
+        assertTrue(SmMaths.REASONS.containsAll(SmMaths.NOBODY))
+        fun keys(f: String) = Regex("name=\"(sm_\\w+)\"").findAll(File("src/main/res/$f/strings.xml").readText()).map { it.groupValues[1] }.toList()
+        assertEquals(keys("values"), keys("values-hi")); assertNull(keys("values").groupBy { it }.values.firstOrNull { it.size > 1 })
+    }
+}

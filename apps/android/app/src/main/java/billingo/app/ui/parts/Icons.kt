@@ -100,6 +100,8 @@ object Icons {
     /** #eyei with a line across: "Hide Password" */
     val EyeOff by lazy { icon("eyeOff", "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M4 4l16 16") }
     // the side menu's own (owner, 20 Dec 2026)
+    /** #route (mobile-salesman.html): the salesman's beat */
+    val Route by lazy { icon("route", "M3.5 19a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0", "M15.5 5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0", "M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5") }
     val Home by lazy { icon("home", "M4 11l8-7 8 7v9h-5v-6H9v6H4z") }
     val Chart by lazy { icon("chart", "M4 20h16M7 16v-5M12 16V6M17 16v-8") }
     val Percent by lazy { icon("percent", "M6 18 18 6", "M5 7.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0", "M14 16.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0") }

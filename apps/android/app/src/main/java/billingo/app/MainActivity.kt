@@ -420,6 +420,22 @@ class MainActivity : AppCompatActivity() {
                                 }
                                 return@Box
                             }
+                            // a field salesman has their own app (8.10b-3, reference/design/mobile-salesman.html)
+                            val salesman = m.salesman
+                            if (salesman != null) {
+                                billingo.app.ui.salesman.SalesmanApp(
+                                    salesman,
+                                    billingo.app.ui.salesman.SmSettings(
+                                        shop = shop, name = s.me.user.name, version = BuildConfig.VERSION_NAME, update = m.update, navy = m.navy,
+                                        fingerprintAvailable = fingerprintReady(), fingerprintOn = m.fingerprintOn, canChangeCompany = s.me.memberships.size > 1,
+                                        onNavy = m::chooseNavy, onLanguage = ::setLanguage, onFingerprint = m::setFingerprint,
+                                        onCheckUpdate = { m.checkUpdate(BuildConfig.VERSION_NAME) }, onDownload = { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) },
+                                        onChangeCompany = m::switchCompany, onSignOut = { m.signOut() },
+                                    ),
+                                    offline = !online, waking = waking > 0, onLater = later,
+                                )
+                                return@Box
+                            }
                             holder.SaveableStateProvider(p.key) {
                             HomeScreen(
                                 me = s.me,

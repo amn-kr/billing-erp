@@ -133,3 +133,14 @@ export interface MyBeat {
   startedAt: string | null; endedAt: string | null;
   beats: { id: string; name: string; customers: { id: string; done: 'order' | 'payment' | 'no_order' | null; reason: string; /** today's order, or payment when there was no order */ amount: string }[] }[];
 }
+
+/**
+ * A salesman's own past, for the phone's visit and beat cards: the beat days planned for them (newest
+ * first, all of a day's beats together) and the visits noted without an order. Their orders and
+ * payments come from their own lists.
+ */
+export interface MyBeatHistory {
+  from: string;
+  days: { date: string; beats: string[]; partyIds: string[] }[];
+  visits: { partyId: string; date: string; reason: string; note: string; at: string }[];
+}
