@@ -247,7 +247,7 @@ The API reads `apps/api/.env` (copy of `apps/api/.env.example`). **Never commit 
 | `WEB_ORIGINS` | Allowed web addresses (comma separated), used for CORS | `http://localhost:5173` |
 | `APP_URL` | The address people open the app at | First of `WEB_ORIGINS` |
 | `TRIAL_DAYS` | Free trial length for a new shop | `14` |
-| `DEMO_ENABLED`, `DEMO_EMAIL`, `DEMO_PASSWORD` | "Open the demo shop" on the sign-in page | On locally, `false` in production |
+| `DEMO_ENABLED`, `DEMO_EMAIL`, `DEMO_PASSWORD` | "Open the demo shop" on the sign-in page (web and phone; the phone asks Login As) | On locally, `false` in production |
 | `BACKUP_MASTER_KEY` | Locks every backup file. At least 32 random characters. Keep a copy somewhere safe; empty switches backups off | Empty |
 | `DB_SPACE_LIMIT_MB` | Database size limit, for the "space" warning | `500` (Neon free plan) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Drive backups (see [`docs/DEPLOY.md`](docs/DEPLOY.md)) | Empty switches Drive off |
@@ -276,7 +276,7 @@ pnpm db:reset-test     # empties and rebuilds the test database
 - Migrations are plain SQL folders in `apps/api/prisma/migrations` (37 so far), applied in order, each in one transaction and recorded in Prisma's `_prisma_migrations` table.
 - **Live database:** the server's build runs `pnpm db:migrate` on every deploy, and anything merged to `main` deploys. Treat any pull request with a new migration as a change to the live books: take a fresh backup first.
 - A migration that writes shop rows without a shop chosen must lift `FORCE ROW LEVEL SECURITY` on the tables it fills, including `change_log`. A new shop table needs the backup trigger `log_change('business_id')`; an API test fails until it has it.
-- Moving data in: `pnpm import` brings the old prototype's backup file into an **empty** shop, all or nothing. `pnpm db:demo-reset` rebuilds the demo shop.
+- Moving data in: `pnpm import` brings the old prototype's backup file into an **empty** shop, all or nothing. `pnpm db:demo-reset` rebuilds the demo shop, with its staff; `pnpm db:seed-demo-staff` adds only the staff logins and beats to a demo shop that is already there.
 
 ## Start the server
 

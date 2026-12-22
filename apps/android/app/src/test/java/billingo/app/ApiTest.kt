@@ -45,6 +45,15 @@ class ApiTest {
         assertEquals("R1", store.refreshToken)
     }
 
+    @Test fun `the demo shop opens as the chosen role, without a password`() = runTest {
+        server.enqueue(json(200, tokens))
+        api.demo("field_salesman")
+        val r = server.takeRequest()
+        assertEquals("/api/auth/demo", r.path)
+        assertEquals("{\"as\":\"field_salesman\"}", r.body.readUtf8())
+        assertEquals("R1", store.refreshToken)
+    }
+
     @Test fun `the answer about me is read, unknown parts are skipped`() = runTest {
         server.enqueue(json(200, tokens)); server.enqueue(json(200, me))
         api.login("owner@example.com", "x")

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { changePasswordSchema, loginSchema, makeRecoveryCodesSchema, recoverSchema, registerSchema, type AuthTokens, type ChangePasswordInput, type OwnerSignIn, type LoginInput, type MakeRecoveryCodesInput, type RecoverInput, type RegisterInput } from '@billing/shared';
+import { changePasswordSchema, demoSchema, loginSchema, makeRecoveryCodesSchema, recoverSchema, registerSchema, type AuthTokens, type ChangePasswordInput, type DemoInput, type OwnerSignIn, type LoginInput, type MakeRecoveryCodesInput, type RecoverInput, type RegisterInput } from '@billing/shared';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { Ctx, Public, WithTempPassword } from '../../common/decorators';
@@ -52,8 +52,8 @@ export class AuthController {
   @Public()
   @HttpCode(200)
   @Post('demo')
-  async demo(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return reply(res, await this.auth.demo(meta(req)));
+  async demo(@Body(new ZodPipe(demoSchema)) body: DemoInput, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    return reply(res, await this.auth.demo(body.as, meta(req)));
   }
 
   @Public()
