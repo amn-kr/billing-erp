@@ -601,6 +601,8 @@ model Party {
   payments          Payment[]
   receiptRequests   ReceiptRequest[]
   beatVisits        BeatVisit[]
+  beatNoPayments    BeatNoPayment[]
+  beatShifts        BeatShift[]
 
   @@index([businessId, name])
   @@index([businessId, legacyId])
@@ -1761,10 +1763,12 @@ model Staff {
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  business Business       @relation(fields: [businessId], references: [id])
-  days     Attendance[]
-  payments StaffPayment[]
-  visits   BeatVisit[]
+  business       Business        @relation(fields: [businessId], references: [id])
+  days           Attendance[]
+  payments       StaffPayment[]
+  visits         BeatVisit[]
+  beatNoPayments BeatNoPayment[]
+  beatShifts     BeatShift[]
 
   @@unique([businessId, userId])
   @@map("staff")
@@ -1830,8 +1834,10 @@ model Beat {
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  business Business      @relation(fields: [businessId], references: [id])
-  plans    BeatPlanRow[]
+  business   Business      @relation(fields: [businessId], references: [id])
+  plans      BeatPlanRow[]
+  shiftsFrom BeatShift[]   @relation("ShiftFrom")
+  shiftsTo   BeatShift[]   @relation("ShiftTo")
 
   @@index([businessId])
   @@map("beats")
@@ -1857,6 +1863,57 @@ model BeatPlanRow {
 
   @@index([businessId, beatId])
   @@map("beat_plans")
+}
+
+/// Why a shop gave no money on a day. Not a visit by itself.
+model BeatNoPayment {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  staffId    String   @map("staff_id") @db.Uuid
+  partyId    String   @map("party_id") @db.Uuid
+  date       DateTime @db.Date
+  reason     String
+  note       String   @default("")
+  createdBy  String   @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  party Party @relation(fields: [partyId], references: [id], onDelete: Restrict)
+
+  @@unique([staffId, partyId, date])
+  @@index([businessId, date])
+  @@map("beat_no_payments")
+}
+
+/// A salesman asks to move a customer to another beat; nothing changes until the owner approves.
+model BeatShift {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId String    @map("business_id") @db.Uuid
+  staffId    String    @map("staff_id") @db.Uuid
+  partyId    String    @map("party_id") @db.Uuid
+  fromBeatId String    @map("from_beat_id") @db.Uuid
+  toBeatId   String    @map("to_beat_id") @db.Uuid
+  reason     String
+  note       String    @default("")
+  /// pending | approved | rejected | withdrawn; one pending for a customer (partial unique index in the migration)
+  status     String    @default("pending")
+  /// the first day on the new beat: the day after approval
+  startsOn   DateTime? @map("starts_on") @db.Date
+  decidedBy  String?   @map("decided_by") @db.Uuid
+  decidedAt  DateTime? @map("decided_at") @db.Timestamptz(6)
+  decideNote String    @default("") @map("decide_note")
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  party Party @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  from  Beat  @relation("ShiftFrom", fields: [fromBeatId], references: [id], onDelete: Restrict)
+  to    Beat  @relation("ShiftTo", fields: [toBeatId], references: [id], onDelete: Restrict)
+
+  @@index([businessId, status])
+  @@map("beat_shifts")
 }
 
 /// A visit that brought no order. Orders and payments count as visits by themselves.

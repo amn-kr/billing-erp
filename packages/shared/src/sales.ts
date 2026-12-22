@@ -164,6 +164,10 @@ export const receiptSchema = z.object({
   allocations: z.array(z.object({ to: z.string().min(1), amount: num() })).max(200).optional().default([]),
 });
 export type ReceiptInput = z.infer<typeof receiptSchema>;
+/** One customer paid in two or three ways at once: each way is its own payment, saved together or not at all. */
+export const splitReceiptSchema = z.object({ payments: z.array(receiptSchema).min(2).max(3) })
+  .refine((s) => s.payments.every((p) => p.partyId === s.payments[0]!.partyId && p.date === s.payments[0]!.date), { message: 'All parts must be from the same customer on the same day.' });
+export type SplitReceiptInput = z.infer<typeof splitReceiptSchema>;
 
 export const creditNoteSchema = z.object({
   /** null = counter sales (no account) */

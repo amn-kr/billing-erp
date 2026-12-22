@@ -52,6 +52,11 @@ export const daysText = (d: readonly number[]): string => (d.length === 7 ? 'Eve
 
 export const NO_ORDER_REASONS = ['Shop closed', 'Owner not there', 'Has enough stock', 'Money problem', 'Buys from someone else', 'Rate is high', 'Come later'] as const;
 
+/** Why a shop gave no money (owner, 22 Dec 2026). Kept apart from visits: it alone does not finish a shop. */
+export const NO_PAYMENT_REASONS = ['Owner not there', 'Will pay next visit', 'Will pay online', 'Money problem', 'Bill does not match', 'Shop closed'] as const;
+/** Why a salesman asks to move a customer to another beat. The last one needs a note. */
+export const SHIFT_REASONS = ['Shop is nearer to that beat', 'Shop is closed on this day', 'Customer asked for that day', 'This beat has too many shops', 'Shop has moved', 'Other reason'] as const;
+
 export interface BeatPlan { beatId: string; staffId: string | null; from: string; to: string | null; days: number[]; partyIds: string[] }
 /** Every customer visit planned in a period: one for each customer, on each of the beat's days. */
 export function plannedVisits(plans: BeatPlan[], from: string, to: string): { date: string; beatId: string; staffId: string | null; partyId: string }[] {
@@ -61,6 +66,11 @@ export function plannedVisits(plans: BeatPlan[], from: string, to: string): { da
     for (let d = a; d <= b; d = addDays(d, 1)) if (p.days.includes(weekdayOf(d))) for (const partyId of p.partyIds) out.push({ date: d, beatId: p.beatId, staffId: p.staffId, partyId });
   }
   return out;
+}
+/** The same day a month earlier, or that month's last day: 31 Mar gives 28 Feb. */
+export function monthBefore(iso: string): string {
+  const m = addDays(monthStart(iso.slice(0, 7)), -1).slice(0, 7);
+  return `${m}-${String(Math.min(+iso.slice(8), monthDays(m))).padStart(2, '0')}`;
 }
 /** A share as a whole number, or null when there is nothing to take it of. */
 export const share = (part: number, whole: number): number | null => (whole > 0 ? Math.round((part / whole) * 100) : null);
@@ -95,6 +105,16 @@ export type BeatInput = z.infer<typeof beatSchema>;
 
 export const visitSchema = z.object({ partyId: z.string().uuid(), reason: z.enum(NO_ORDER_REASONS, { errorMap: () => ({ message: 'Choose why there was no order.' }) }), note: z.string().trim().max(200).default('') });
 export type VisitInput = z.infer<typeof visitSchema>;
+export const noPaymentSchema = z.object({ partyId: z.string().uuid(), reason: z.enum(NO_PAYMENT_REASONS, { errorMap: () => ({ message: 'Choose why there was no payment.' }) }), note: z.string().trim().max(200).default('') });
+export type NoPaymentInput = z.infer<typeof noPaymentSchema>;
+export const shiftSchema = z.object({
+  partyIds: z.array(z.string().uuid()).min(1, 'Choose at least one customer.').max(100).transform((p) => [...new Set(p)]),
+  fromBeatId: z.string().uuid(), toBeatId: z.string().uuid(),
+  reason: z.enum(SHIFT_REASONS, { errorMap: () => ({ message: 'Choose a reason.' }) }), note: z.string().trim().max(200).default(''),
+}).refine((s) => s.fromBeatId !== s.toBeatId, { message: 'Choose another beat to move to.', path: ['toBeatId'] })
+  .refine((s) => s.reason !== 'Other reason' || s.note, { message: 'Write the reason in the note.', path: ['note'] });
+export type ShiftInput = z.infer<typeof shiftSchema>;
+export const shiftRejectSchema = z.object({ note: z.string().trim().max(200).default('') });
 export const rangeSchema = z.object({ from: isoDate, to: isoDate }).refine((r) => r.from <= r.to, 'The first date is after the last one.');
 export const monthQuerySchema = z.object({ month });
 
@@ -143,4 +163,26 @@ export interface MyBeatHistory {
   from: string;
   days: { date: string; beats: string[]; partyIds: string[] }[];
   visits: { partyId: string; date: string; reason: string; note: string; at: string }[];
+  /** why there was no payment, where the salesman noted it */
+  noPayments: { partyId: string; date: string; reason: string; note: string; at: string }[];
+}
+
+/** One of the salesman's beats, with this month up to today at the customers that were on it. */
+export interface MyBeatRow {
+  id: string; name: string; days: number[]; partyIds: string[];
+  month: {
+    planned: number; done: number; orders: number; ordersValue: string; payments: number; collected: string;
+    /** customers who ordered, and visits that brought no order */
+    ordered: number; noOrder: number;
+    /** orders of the month before, up to the same day */
+    before: string;
+  };
+}
+export interface MyBeats { today: string; before: string; beats: MyBeatRow[] }
+
+/** A salesman's wish to move a customer to another beat; the owner or a manager decides. */
+export interface BeatShift {
+  id: string; date: string; party: { id: string; name: string }; from: { id: string; name: string; days: number[] }; to: { id: string; name: string; days: number[]; customers: number };
+  reason: string; note: string; status: 'pending' | 'approved' | 'rejected'; /** the first day on the new beat */ startsOn: string | null;
+  by: string; balance: string; decidedBy: string; decideNote: string; decidedAt: string | null;
 }

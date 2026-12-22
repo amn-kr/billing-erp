@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
-import { advanceSchema, attendanceSchema, beatSchema, monthQuerySchema, rangeSchema, salarySchema, staffSchema, visitSchema, type AdvanceInput, type AttendanceInput, type BeatInput, type SalaryInput, type StaffInput, type VisitInput } from '@billing/shared';
+import { advanceSchema, attendanceSchema, beatSchema, monthQuerySchema, noPaymentSchema, rangeSchema, salarySchema, shiftRejectSchema, shiftSchema, staffSchema, visitSchema, type AdvanceInput, type AttendanceInput, type BeatInput, type NoPaymentInput, type SalaryInput, type ShiftInput, type StaffInput, type VisitInput } from '@billing/shared';
 import { Ctx, RequirePermission } from '../../common/decorators';
 import { ZodPipe } from '../../common/zod.pipe';
 import type { RequestContext } from '../../common/context';
@@ -38,6 +38,28 @@ export class TeamController {
   @Post('team/beats/:id/remove')
   removeBeat(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.beats.removeBeat(ctx, id);
+  }
+
+  /* ───────── customers a salesman asks to move to another beat ───────── */
+
+  @RequirePermission('team.view')
+  @Get('team/shifts')
+  shifts(@Ctx() ctx: RequestContext) {
+    return this.beats.shifts(ctx);
+  }
+
+  @RequirePermission('team.view')
+  @HttpCode(200)
+  @Post('team/shifts/:id/approve')
+  approveShift(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.beats.approveShift(ctx, id);
+  }
+
+  @RequirePermission('team.view')
+  @HttpCode(200)
+  @Post('team/shifts/:id/reject')
+  rejectShift(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(shiftRejectSchema)) body: { note: string }) {
+    return this.beats.rejectShift(ctx, id, body.note);
   }
 
   @RequirePermission('payroll.manage')
@@ -126,5 +148,36 @@ export class TeamController {
   @Post('my-beat/visits')
   visit(@Ctx() ctx: RequestContext, @Body(new ZodPipe(visitSchema)) body: VisitInput) {
     return this.beats.visit(ctx, body);
+  }
+
+  @RequirePermission('beats.work')
+  @Post('my-beat/no-payments')
+  noPayment(@Ctx() ctx: RequestContext, @Body(new ZodPipe(noPaymentSchema)) body: NoPaymentInput) {
+    return this.beats.noPayment(ctx, body);
+  }
+
+  @RequirePermission('beats.work')
+  @Get('my-beat/all')
+  all(@Ctx() ctx: RequestContext) {
+    return this.beats.all(ctx);
+  }
+
+  @RequirePermission('beats.work')
+  @Get('my-beat/shifts')
+  myShifts(@Ctx() ctx: RequestContext) {
+    return this.beats.myShifts(ctx);
+  }
+
+  @RequirePermission('beats.work')
+  @Post('my-beat/shifts')
+  askShift(@Ctx() ctx: RequestContext, @Body(new ZodPipe(shiftSchema)) body: ShiftInput) {
+    return this.beats.askShift(ctx, body);
+  }
+
+  @RequirePermission('beats.work')
+  @HttpCode(200)
+  @Post('my-beat/shifts/:id/withdraw')
+  withdrawShift(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.beats.withdrawShift(ctx, id);
   }
 }

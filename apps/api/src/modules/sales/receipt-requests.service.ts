@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { can, money, toDb, todayIst, type ReceiptInput } from '@billing/shared';
+import { can, money, toDb, todayIst, type ReceiptInput, type SplitReceiptInput } from '@billing/shared';
 import { Prisma } from '@prisma/client';
 import { DbService, type Tx } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
@@ -68,13 +68,24 @@ export class ReceiptRequestsService {
   }
 
   create(ctx: RequestContext, input: ReceiptInput) {
+    return this.db.scoped(this.scope(ctx), (tx) => this.add(tx, ctx, input));
+  }
+
+  /** Paid in two or three ways: one payment for each, all of them or none. */
+  createSplit(ctx: RequestContext, input: SplitReceiptInput) {
     return this.db.scoped(this.scope(ctx), async (tx) => {
-      const { party, data } = await this.checked(tx, input);
-      const number = await this.numbers.next(tx, ctx.businessId!, ctx.userId, 'receipt', input.date);
-      const r = await tx.receiptRequest.create({ data: { ...data, businessId: ctx.businessId!, createdBy: ctx.userId, number } });
-      await this.log(tx, ctx, 'create', r.id, undefined, r);
-      return { id: r.id, number, amount: data.amount, partyName: party.name, pending: true };
+      const payments = [];
+      for (const p of input.payments) payments.push(await this.add(tx, ctx, p));
+      return { payments };
     });
+  }
+
+  private async add(tx: Tx, ctx: RequestContext, input: ReceiptInput) {
+    const { party, data } = await this.checked(tx, input);
+    const number = await this.numbers.next(tx, ctx.businessId!, ctx.userId, 'receipt', input.date);
+    const r = await tx.receiptRequest.create({ data: { ...data, businessId: ctx.businessId!, createdBy: ctx.userId, number } });
+    await this.log(tx, ctx, 'create', r.id, undefined, r);
+    return { id: r.id, number, amount: data.amount, partyName: party.name, pending: true };
   }
 
   /** One edit, only by the person who took it and only after "Allow edit". An approved one leaves the books until it is approved again. */
