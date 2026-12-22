@@ -85,7 +85,7 @@ Every screen of the web app (audited on `main`, 15 Nov 2026) is listed below.
 | Display and keyboard shortcuts | Not needed on the phone |
 | Windows-only: This PC only, pen drive backup, recovery key, Move to cloud, printer on this PC | Not on the phone |
 | "Coming soon" in the web (GSTR-1/3B, e-invoice, e-way bill, payment links, WhatsApp reminders, sale orders, loans, accounting, subscription) | When built in the web |
-| Field salesman screens, staff access rules | Yes, step 8.10b, after the owner's own screens (owner, 20 Dec 2026) |
+| Field salesman screens, staff access rules | Yes, step 8.10b, after the owner's own screens (owner, 20 Dec 2026). The Field Salesman gets a separate layout, `reference/design/mobile-salesman.html`, with a Light and a Navy theme (owner, 22 Dec 2026) |
 
 ## 4. One design that fits every phone, and how it is checked
 **Building.** Each screen is built once, from flexible pieces, with no fixed widths:
