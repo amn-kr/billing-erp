@@ -121,7 +121,8 @@ Merged on 21 Dec 2026 (PR #202).
 - **Sale orders** (Sales › Sale orders, SO-0001): at the customer's rates, no effect on stock or dues. Owner, manager or billing staff turn one into an invoice in one click.
 - What a role can't use is hidden on the screen and refused by the server. Someone who already has their own shop now sees a waiting invite when signing in.
 - **Differs from the prototype on purpose:** it has no roles, sale orders or payment approval.
-- **Later:** the salesman's screens in the phone app; the three other roles.
+- **Phone app (merged on 22 Dec 2026, PR #204; not yet in a phone release):** a Field Salesman who signs in gets a separate app in place of Home: My Beat, Customers, My Work, Items and Settings, with a Light and a Navy theme, in English and Hindi. Design: `reference/design/mobile-salesman.html`. Tried on an emulator with sample data; not yet on a real phone.
+- **Later:** approving a salesman's payment on the owner's phone app (now on the web and Windows apps); the three other roles.
 - **Try it:** `apps/api/scripts/seed-roles-demo.mjs` makes the sample staff logins in a local test database.
 
 ## Team pages: overview, payroll and beats (owner, 19 Dec 2026; new layout 20 Dec 2026)
