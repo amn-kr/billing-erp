@@ -13,6 +13,7 @@
  */
 import 'reflect-metadata';
 import { hash } from '@node-rs/argon2';
+import { addDemoStaff } from './demo-staff';
 import { AuditService } from '../src/common/audit.service';
 import { DbService } from '../src/common/db.service';
 import { BusinessesService } from '../src/modules/businesses/businesses.service';
@@ -477,7 +478,8 @@ async function main() {
     console.log(`${s.name}`);
     await fillShop(s, ids[i]!);
   }
-  await call('POST', '/businesses/switch', { businessId: ids[0] });
+  token = (await call<{ accessToken: string }>('POST', '/businesses/switch', { businessId: ids[0] })).accessToken;
+  await addDemoStaff(API, token);
   console.log(`Done. Sign in as ${EMAIL}, or use "Open the demo shop".`);
   void daysBetween;
 }

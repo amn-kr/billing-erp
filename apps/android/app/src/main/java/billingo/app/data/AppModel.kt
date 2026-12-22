@@ -273,6 +273,12 @@ class AppModel(private val api: Api, private val store: Store, private val finge
         enter(api.me(), choose = true)
     }
 
+    /** Just looking: straight into the demo shop, like the web's link. */
+    fun demo(role: String) = act {
+        api.demo(role)
+        enter(api.me(), choose = false)
+    }
+
     fun choose(m: Membership) = act {
         api.switchCompany(m.businessId)
         enter(api.me(), choose = false)
