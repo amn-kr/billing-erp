@@ -89,12 +89,12 @@ class SmSettings(
     val onCheckUpdate: () -> Unit, val onDownload: (String) -> Unit, val onChangeCompany: () -> Unit, val onSignOut: () -> Unit,
 )
 
-private val TABS = setOf(SmPage.Beat, SmPage.Customers, SmPage.Work, SmPage.Items, SmPage.Settings)
+private val TABS = setOf(SmPage.Beat, SmPage.Beats, SmPage.Reports, SmPage.Items, SmPage.Settings)
 
 /**
  * The field salesman's own app (step 8.10b-3; reference/design/mobile-salesman.html, final 22 Dec
- * 2026), shown instead of Home: the beat as a route, Order → Payment → Done at each shop, one card
- * for each visit and each beat day.
+ * 2026), shown instead of Home: today's beat as a route, all the beats, the customer's page with the
+ * order and the payment, one card for each visit and each beat day.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -127,7 +127,7 @@ fun SalesmanApp(s: SmSession, set: SmSettings, offline: Boolean, waking: Boolean
                 val move = tween<androidx.compose.ui.unit.IntOffset>(300, easing = FastOutSlowInEasing)
                 val a = initialState; val b = targetState
                 val t = when {
-                    a.second in TABS && b.second in TABS || b.second == SmPage.Done || a.second == SmPage.Done -> fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                    a.second in TABS && b.second in TABS -> fadeIn(tween(220)) togetherWith fadeOut(tween(160))
                     b.first >= a.first -> slideInHorizontally(move) { it } togetherWith slideOutHorizontally(move) { -it / 4 }
                     else -> slideInHorizontally(move) { -it / 4 } togetherWith slideOutHorizontally(move) { it }
                 }
@@ -149,17 +149,19 @@ fun SalesmanApp(s: SmSession, set: SmSettings, offline: Boolean, waking: Boolean
                         }
                         d == null -> FirstLoad(s, page, waking)
                         page == SmPage.Beat -> BeatPage(s, d, offline)
-                        page == SmPage.Customers -> CustomersPage(s, d)
-                        page == SmPage.Work -> WorkPage(s, d)
+                        page == SmPage.Beats -> BeatsPage(s, d)
+                        page is SmPage.Plan -> PlanPage(s, d, page.id)
+                        page == SmPage.Reports -> ReportsPage(s, d)
                         page == SmPage.Items -> ItemsPage(s, d)
-                        page is SmPage.Customer -> CustomerPage(s, d, page.id)
+                        page is SmPage.Customer -> CustomerPage(s, d, page.id, set.shop)
                         page is SmPage.BeatDay -> BeatDayPage(s, d, page.date)
                         page is SmPage.Order -> OrderPage(s, d, page.id)
                         page is SmPage.Payment -> PaymentPage(s, d, page.id)
                         page is SmPage.Statement -> StatementScreen(s.server, page.id, d.byId[page.id]?.name.orEmpty(), { s.back() }, onLater)
                         page == SmPage.Pad -> OrderPad(s, d)
                         page == SmPage.Pay -> PayPage(s, d)
-                        page == SmPage.Done -> DonePage(s, d)
+                        page == SmPage.Shifts -> ShiftsPage(s, d)
+                        page == SmPage.ShiftNew -> ShiftNewPage(s, d)
                     }
                 }
             }
@@ -169,7 +171,7 @@ fun SalesmanApp(s: SmSession, set: SmSettings, offline: Boolean, waking: Boolean
 
 /** The first answer is on its way, or did not come. */
 @Composable
-private fun FirstLoad(s: SmSession, page: SmPage, waking: Boolean) = Frame(s, { TabTop(stringResource(R.string.sm_my_beat)) }, tab = page) {
+private fun FirstLoad(s: SmSession, page: SmPage, waking: Boolean) = Frame(s, { TabTop(stringResource(when (page) { SmPage.Beats -> R.string.sm_beats; SmPage.Reports -> R.string.sm_reports; SmPage.Items -> R.string.sm_items; else -> R.string.sm_today })) }, tab = page) {
     Column(Modifier.fillMaxSize().padding(side()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val p = s.problem
         if (p != null && !s.loading) {
@@ -182,7 +184,7 @@ private fun FirstLoad(s: SmSession, page: SmPage, waking: Boolean) = Frame(s, { 
     }
 }
 
-/* ───────── My Beat ───────── */
+/* ───────── Today ───────── */
 
 /** "Gupta Lane, Kanpur": a customer's address on one line. */
 internal fun address(p: PartyFull?): String = listOfNotNull(p?.billing?.line, p?.billing?.city).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(", ")
@@ -196,9 +198,19 @@ internal fun reasonWord(r: String): String = when (r) {
     "Buys from someone else" -> stringResource(R.string.sm_r_other)
     "Rate is high" -> stringResource(R.string.sm_r_rate)
     "Come later" -> stringResource(R.string.sm_r_later)
+    "Will pay next visit" -> stringResource(R.string.sm_r_next)
+    "Will pay online" -> stringResource(R.string.sm_r_online)
+    "Bill does not match" -> stringResource(R.string.sm_r_bill)
+    "Shop is nearer to that beat" -> stringResource(R.string.sm_q_near)
+    "Shop is closed on this day" -> stringResource(R.string.sm_q_closed)
+    "Customer asked for that day" -> stringResource(R.string.sm_q_asked)
+    "This beat has too many shops" -> stringResource(R.string.sm_q_many)
+    "Shop has moved" -> stringResource(R.string.sm_q_moved)
+    "Other reason" -> stringResource(R.string.sm_q_other)
     else -> r
 }
 
+@Composable internal fun shortDay(day: Int) = stringArrayResource(R.array.sm_days_short)[day]
 @Composable internal fun weekdayName(iso: String) = stringArrayResource(R.array.sm_days)[SmMaths.weekday(iso)]
 @Composable internal fun toGet(v: BigDecimal) = if (v.signum() > 0) "↓ " + rs(v) else stringResource(R.string.sm_no_dues)
 @Composable internal fun duesLine(v: BigDecimal) = if (v.signum() > 0) stringResource(R.string.sm_to_get_amt, rs(v)) else stringResource(R.string.sm_no_dues)
@@ -233,7 +245,7 @@ private fun BeatPage(s: SmSession, d: SmSession.Data, offline: Boolean) {
                         if (offline || s.problem != null) Note(Icons.NoWifi, if (offline || s.problem?.status == 0) stringResource(R.string.offline_text) else why(ctx, s.problem!!))
                         if (d.stops.isEmpty()) {
                             Nothing(stringResource(R.string.sm_no_shops), stringResource(R.string.sm_no_shops_text))
-                            SmBtn(stringResource(R.string.sm_choose_customer), { s.customerTab = 1; s.root(SmPage.Customers) }, Modifier.fillMaxWidth(), icon = Icons.User, big = true)
+                            SmBtn(stringResource(R.string.sm_choose_customer), { s.root(SmPage.Beats); s.beatsTab = 1 }, Modifier.fillMaxWidth(), icon = Icons.User, big = true)
                         }
                         if (d.day == SmMaths.Day.NotStarted) SmBtn(stringResource(R.string.sm_start_day), ::start, Modifier.fillMaxWidth().padding(top = 4.dp), kind = if (d.stops.isEmpty()) Bk.Line else Bk.Main, icon = Icons.Check, big = true, busy = s.busy)
                         if (d.day == SmMaths.Day.Ended) Note(Icons.Check, stringResource(R.string.sm_ended_at, SmMaths.clock(d.beat.endedAt, hindi())), Nt.Blue)
@@ -264,12 +276,12 @@ private fun BeatPage(s: SmSession, d: SmSession.Data, offline: Boolean) {
             SmSheet({ more = null }) {
                 SheetTitle(p?.name.orEmpty(), oneLine = true)
                 SmBtn(stringResource(R.string.sm_no_order_or_closed), { more = null; none = id }, Modifier.fillMaxWidth(), Bk.Line, Icons.Close, big = true)
-                SmBtn(stringResource(R.string.sm_payment_only), { more = null; s.payOnly(id) }, Modifier.fillMaxWidth(), Bk.Line, Icons.Rupee, big = true)
+                SmBtn(stringResource(R.string.sm_payment_only), { more = null; s.takePayment(id) }, Modifier.fillMaxWidth(), Bk.Line, Icons.Rupee, big = true)
                 SmBtn(stringResource(R.string.sm_call), { more = null; dial(ctx, p?.phone.orEmpty()) }, Modifier.fillMaxWidth(), Bk.Line, Icons.Phone, big = true)
                 SmBtn(stringResource(R.string.sm_bills_old), { more = null; s.open(SmPage.Customer(id)) }, Modifier.fillMaxWidth(), Bk.Line, Icons.Bill, big = true)
             }
         }
-        PopFor(none) { id -> NoOrderSheet(s, id, d.byId[id]?.name.orEmpty()) { none = null } }
+        PopFor(none) { id -> WhySheet(s, true, id, d.byId[id]?.name.orEmpty()) { none = null } }
         Pop(end) { EndSheet(s, d, todo.size) { end = false } }
     }
 }
@@ -321,7 +333,7 @@ private fun RowScope.Figure(label: String, amount: String, colour: Color) = Colu
 }
 
 @Composable
-private fun Dot(fill: Color, edge: Color, content: @Composable () -> Unit) = Box(Modifier.size(31.dp).background(fill, CircleShape).border(2.dp, edge, CircleShape), contentAlignment = Alignment.Center) { content() }
+internal fun Dot(fill: Color, edge: Color, content: @Composable () -> Unit) = Box(Modifier.size(31.dp).background(fill, CircleShape).border(2.dp, edge, CircleShape), contentAlignment = Alignment.Center) { content() }
 
 /** The line of the route down the left side. */
 @Composable
@@ -335,7 +347,7 @@ private fun Modifier.rail(first: Boolean, last: Boolean, ok: Boolean): Modifier 
 }
 
 @Composable
-private fun RailRow(first: Boolean, last: Boolean, ok: Boolean, onClick: () -> Unit, dot: @Composable () -> Unit, content: @Composable RowScope.() -> Unit) = Row(
+internal fun RailRow(first: Boolean, last: Boolean, ok: Boolean, onClick: () -> Unit, dot: @Composable () -> Unit, content: @Composable RowScope.() -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).rail(first, last, ok).heightIn(min = 57.dp).padding(vertical = 6.dp),
     horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically,
 ) { dot(); content() }
@@ -384,7 +396,6 @@ private fun NextStop(s: SmSession, p: PartyFull, i: Int, last: Boolean, onMore: 
                 verticalArrangement = Arrangement.spacedBy(11.dp),
             ) {
                 Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { s.open(SmPage.Customer(p.id)) }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (wide() >= 350) Letters(p.name)
                     Column(Modifier.weight(1f)) {
                         W(stringResource(R.string.sm_next_stop), size = 12.sp, weight = FontWeight.SemiBold, colour = Colours.Blue, oneLine = true)
                         W(p.name, size = 17.sp, weight = FontWeight.Bold, oneLine = true)

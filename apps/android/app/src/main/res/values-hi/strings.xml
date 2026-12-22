@@ -1116,9 +1116,6 @@
     <string name="dn_wait">अभी खुल रहा है। थोड़ी देर में फिर दबाएँ।</string>
     <!-- 8.10b-3: the field salesman's app -->
     <string name="role_field_salesman">फ़ील्ड सेल्समैन</string>
-    <string name="sm_my_beat">मेरी बीट</string>
-    <string name="sm_customers">ग्राहक</string>
-    <string name="sm_my_work">मेरा काम</string>
     <string name="sm_items">आइटम</string>
     <string name="sm_settings">सेटिंग</string>
     <string name="sm_not_loaded">नहीं खुला</string>
@@ -1146,7 +1143,6 @@
     <string name="sm_bills_old">बिल और पुराने ऑर्डर</string>
     <string name="sm_order">ऑर्डर</string>
     <string name="sm_payment">भुगतान</string>
-    <string name="sm_done">पूरा</string>
     <string name="sm_order_and_payment">ऑर्डर और भुगतान</string>
     <string name="sm_no_order">ऑर्डर नहीं</string>
     <string name="sm_no_payment">भुगतान नहीं</string>
@@ -1187,9 +1183,7 @@
     <string name="sm_items_n">%1$d आइटम</string>
     <string name="sm_no_items_yet">कोई आइटम नहीं</string>
     <string name="sm_save_changes">सेव करें</string>
-    <string name="sm_next_payment">आगे: भुगतान</string>
     <string name="sm_see_items">आइटम देखें, नोट लिखें</string>
-    <string name="sm_no_order_here">इस दुकान से ऑर्डर नहीं</string>
     <string name="sm_search_item">आइटम खोजें</string>
     <string name="sm_before">पहले मँगाया हुआ</string>
     <string name="sm_all_items">सभी आइटम</string>
@@ -1231,7 +1225,6 @@
     <string name="sm_bills_loading">बिल अभी खुल रहे हैं। थोड़ी देर में फिर दबाएँ।</string>
     <string name="sm_sent_again">मालिक को फिर से भेजा</string>
     <string name="sm_save_payment">भुगतान सेव करें</string>
-    <string name="sm_no_payment_today">आज भुगतान नहीं</string>
     <string name="sm_received">↓ मिला हुआ पैसा</string>
     <string name="sm_kept_advance">एडवांस में रहेगा %1$s</string>
     <string name="sm_after_approval">मंज़ूरी के बाद बाकी %1$s</string>
@@ -1247,11 +1240,7 @@
     <string name="sm_old_balance">पुराना बाकी</string>
     <string name="sm_amt_left">%1$s बाकी</string>
     <string name="sm_owner_approves">मालिक इस भुगतान को मंज़ूर करेंगे। बाकी तब घटेगा।</string>
-    <string name="sm_see_beat">मेरी बीट देखें</string>
-    <string name="sm_shop_done">सेव हुआ। यह दुकान पूरी</string>
-    <string name="sm_visit_saved">विज़िट सेव हुई</string>
     <string name="sm_pending">मंज़ूरी बाकी</string>
-    <string name="sm_send_whatsapp">WhatsApp पर भेजें</string>
     <string name="sm_cancelled">रद्द</string>
     <string name="sm_billed">बिल बना</string>
     <string name="sm_open">खुला</string>
@@ -1260,10 +1249,8 @@
     <string name="sm_rejected">नामंज़ूर</string>
     <string name="sm_deleted">हटाया गया</string>
     <string name="sm_search_customer">नाम, मोबाइल या इलाक़ा</string>
-    <string name="sm_today_tab">आज के</string>
     <string name="sm_today">आज</string>
     <string name="sm_all">सभी</string>
-    <string name="sm_with_dues">बाकी वाले</string>
     <string name="sm_customer_1">1 ग्राहक</string>
     <string name="sm_customers_n">%1$d ग्राहक</string>
     <string name="sm_no_customers">यहाँ कोई ग्राहक नहीं</string>
@@ -1271,7 +1258,6 @@
     <string name="sm_take_order">ऑर्डर लें</string>
     <string name="sm_waiting">%1$s मालिक की मंज़ूरी में है। मंज़ूर होने पर बाकी घटेगा।</string>
     <string name="sm_statement">हिसाब</string>
-    <string name="sm_no_order_today">आज ऑर्डर नहीं: %1$s</string>
     <string name="sm_visit_record">हर विज़िट का रिकॉर्ड</string>
     <string name="sm_no_visits">अभी कोई विज़िट नहीं</string>
     <string name="sm_no_visits_text">हर विज़िट यहाँ एक कार्ड में दिखेगी।</string>
@@ -1323,13 +1309,116 @@
     <string name="sm_advance">एडवांस</string>
     <string name="sm_language">भाषा</string>
     <string name="sm_ok">ठीक है</string>
-    <string name="sm_save">सेव करें</string>
     <string name="sm_theme">थीम</string>
     <string name="sm_light">लाइट</string>
     <string name="sm_navy">नेवी</string>
     <string name="sm_app">ऐप</string>
     <string name="sm_fingerprint">फ़िंगरप्रिंट लॉक</string>
     <string name="sm_no_net">इंटरनेट नहीं</string>
+    <string name="sm_reports">रिपोर्ट</string>
+    <string name="sm_my_beats">मेरी सभी बीट</string>
+    <string name="sm_all_customers">सभी ग्राहक</string>
+    <string name="sm_find_beat">ग्राहक या बीट खोजें</string>
+    <string name="sm_only_dues">सिर्फ़ बाकी वाले</string>
+    <string name="sm_with_dues_n">%1$d बाकी वाले</string>
+    <string name="sm_no_beat_day">कोई बीट नहीं</string>
+    <string name="sm_no_my_beats">अभी कोई बीट नहीं</string>
+    <string name="sm_no_my_beats_text">मालिक ने अभी आपको कोई बीट नहीं दी है।</string>
+    <string name="sm_no_day">दिन तय नहीं</string>
+    <string name="sm_every_day">हर दिन</string>
+    <string name="sm_every">हर %1$s</string>
+    <string name="sm_shift_pending">शिफ़्ट: %1$s, मंज़ूरी बाकी</string>
+    <string name="sm_month_progress">इस महीने की प्रगति</string>
+    <string name="sm_visits_done">%2$d में से %1$d विज़िट हुईं</string>
+    <string name="sm_sale_orders">बिक्री (ऑर्डर)</string>
+    <string name="sm_payment_received">↓ भुगतान मिला</string>
+    <string name="sm_pay_count_1">1 भुगतान</string>
+    <string name="sm_pay_count_n">%1$d भुगतान</string>
+    <string name="sm_shops_ordered">ऑर्डर वाली दुकानें</string>
+    <string name="sm_this_month">इस महीने</string>
+    <string name="sm_visit_1">1 विज़िट</string>
+    <string name="sm_visits_n">%1$d विज़िट</string>
+    <string name="sm_visited_no_order">गए, पर ऑर्डर नहीं</string>
+    <string name="sm_sale_till">%1$s तक बिक्री %2$s</string>
+    <string name="sm_pct_more">↑ %1$d%% ज़्यादा</string>
+    <string name="sm_pct_less">↓ %1$d%% कम</string>
+    <string name="sm_total_dues">↓ कुल बाकी</string>
+    <string name="sm_age_days">%1$s दिन</string>
+    <string name="sm_shift_waiting">%1$s में शिफ़्ट, मालिक की मंज़ूरी बाकी।</string>
+    <string name="sm_remind">बाकी की याद भेजें</string>
+    <string name="sm_open_map">पता मैप में खोलें</string>
+    <string name="sm_shift_other">दूसरी बीट में शिफ़्ट करें</string>
+    <string name="sm_details">ग्राहक की जानकारी</string>
+    <string name="sm_mobile">मोबाइल</string>
+    <string name="sm_address">पता</string>
+    <string name="sm_gstin">GST नंबर</string>
+    <string name="sm_no_address">इस ग्राहक का पता सेव नहीं है।</string>
+    <string name="sm_no_map">इस फ़ोन में मैप का ऐप नहीं है।</string>
+    <string name="sm_why_no_pay">भुगतान क्यों नहीं?</string>
+    <string name="sm_no_order_saved">ऑर्डर नहीं: सेव हुआ</string>
+    <string name="sm_no_pay_saved">भुगतान नहीं: सेव हुआ</string>
+    <string name="sm_r_next">अगली बार देंगे</string>
+    <string name="sm_r_online">ऑनलाइन भेजेंगे</string>
+    <string name="sm_r_bill">बिल में फ़र्क़ है</string>
+    <string name="sm_save_order">ऑर्डर सेव करें</string>
+    <string name="sm_split">बाँटकर भुगतान</string>
+    <string name="sm_split_sub">2 या 3 तरीक़ों से</string>
+    <string name="sm_split_total">बँटा हुआ कुल</string>
+    <string name="sm_too_much">%1$s ज़्यादा</string>
+    <string name="sm_split_two">बाँटने के लिए कम से कम 2 तरीक़े चाहिए।</string>
+    <string name="sm_split_three">ज़्यादा से ज़्यादा 3 तरीक़े। पहले एक हटाएँ।</string>
+    <string name="sm_split_much">बाँटी हुई रक़म मिले पैसे से ज़्यादा है।</string>
+    <string name="sm_split_each">हर तरीक़े की रक़म लिखें।</string>
+    <string name="sm_owner_approves_each">हर तरीक़ा अलग भुगतान बनेगा। मालिक हर एक को मंज़ूर करेंगे।</string>
+    <string name="sm_pay_saved">भुगतान %1$s सेव हुआ</string>
+    <string name="sm_pays_saved">%1$d भुगतान सेव हुए: %2$s</string>
+    <string name="sm_shift">ग्राहक शिफ़्ट करें</string>
+    <string name="sm_to_another">दूसरी बीट में</string>
+    <string name="sm_new_answer">नया जवाब</string>
+    <string name="sm_n_pending">%1$d बाकी</string>
+    <string name="sm_requests">बीट बदलने की रिक्वेस्ट</string>
+    <string name="sm_nothing_pending">कुछ बाकी नहीं</string>
+    <string name="sm_new_request">नई रिक्वेस्ट</string>
+    <string name="sm_moves_after">मालिक की मंज़ूरी के बाद ही ग्राहक दूसरी बीट में जाएगा।</string>
+    <string name="sm_no_requests">अभी कोई रिक्वेस्ट नहीं</string>
+    <string name="sm_no_requests_text">मालिक को भेजी रिक्वेस्ट यहाँ दिखेंगी।</string>
+    <string name="sm_one_beat">ग्राहक शिफ़्ट करने के लिए दो बीट चाहिए।</string>
+    <string name="sm_take_back_q">रिक्वेस्ट वापस लें?</string>
+    <string name="sm_take_back">वापस लें</string>
+    <string name="sm_take_back_request">रिक्वेस्ट वापस लें</string>
+    <string name="sm_keep_it">रहने दें</string>
+    <string name="sm_taken_back">रिक्वेस्ट वापस ली</string>
+    <string name="sm_stays_in">%1$s %2$s में ही रहेगा।</string>
+    <string name="sm_asked_on">भेजा: %1$s</string>
+    <string name="sm_from">अभी</string>
+    <string name="sm_to">नई बीट</string>
+    <string name="sm_reason">कारण</string>
+    <string name="sm_reason_is">कारण: %1$s</string>
+    <string name="sm_in_beat_from">%2$s से %1$s में।</string>
+    <string name="sm_ask_again">फिर से भेजें</string>
+    <string name="sm_already_asked">इस ग्राहक की रिक्वेस्ट पहले से बाकी है।</string>
+    <string name="sm_not_on_beat">यह ग्राहक आपकी किसी बीट में नहीं है।</string>
+    <string name="sm_from_beat">अभी की बीट</string>
+    <string name="sm_to_beat">नई बीट</string>
+    <string name="sm_choose_beat">बीट चुनें</string>
+    <string name="sm_choose_customers">ग्राहक चुनें</string>
+    <string name="sm_n_chosen">%1$d चुने</string>
+    <string name="sm_from_which">किस बीट से?</string>
+    <string name="sm_to_which">किस बीट में?</string>
+    <string name="sm_choose_new_beat">नई बीट चुनें।</string>
+    <string name="sm_choose_a_customer">ग्राहक चुनें।</string>
+    <string name="sm_write_reason">नोट में कारण लिखें।</string>
+    <string name="sm_send_owner">मालिक को भेजें</string>
+    <string name="sm_send_n">%1$d रिक्वेस्ट मालिक को भेजें</string>
+    <string name="sm_request_sent">रिक्वेस्ट मालिक को भेजी</string>
+    <string name="sm_requests_sent">%1$d रिक्वेस्ट मालिक को भेजीं</string>
+    <string name="sm_shift_note">आज का रूट नहीं बदलेगा। बदलाव मंज़ूरी के अगले दिन से होगा। बाकी और पुराना रिकॉर्ड ग्राहक के साथ रहेगा।</string>
+    <string name="sm_q_near">दुकान उस बीट के पास है</string>
+    <string name="sm_q_closed">इस दिन दुकान बंद रहती है</string>
+    <string name="sm_q_asked">ग्राहक ने वह दिन कहा</string>
+    <string name="sm_q_many">इस बीट में दुकानें ज़्यादा</string>
+    <string name="sm_q_moved">दुकान की जगह बदली</string>
+    <string name="sm_q_other">कोई और कारण</string>
     <string-array name="sm_days">
         <item>रविवार</item>
         <item>सोमवार</item>
@@ -1338,5 +1427,14 @@
         <item>गुरुवार</item>
         <item>शुक्रवार</item>
         <item>शनिवार</item>
+    </string-array>
+    <string-array name="sm_days_short">
+        <item>रवि</item>
+        <item>सोम</item>
+        <item>मंगल</item>
+        <item>बुध</item>
+        <item>गुरु</item>
+        <item>शुक्र</item>
+        <item>शनि</item>
     </string-array>
 </resources>

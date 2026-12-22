@@ -139,6 +139,7 @@ The web's staff work is on the branch `feat/staff-roles` (19 Dec 2026): not merg
 - **My Work:** one card for each beat day, all orders, all payments. An open order can be changed; a payment only when the owner allowed it.
 - **Items:** rates and stock. **Settings:** Light or Navy theme, English or Hindi.
 - **Server:** `GET /my-beat/history` (the salesman's own beat days and visits); an order row also has its time and items, and a payment row its bill numbers.
+- **Second design (owner, 22 Dec 2026):** Today, Beats, Reports, Items, Settings; details in `docs/STATUS.md`. Server: `GET /my-beat/all`, `POST /my-beat/no-payments`, `/my-beat/shifts`, `POST /receipt-requests/split`, and `/team/shifts` for the owner.
 
 - **Design first:** Phase 7 has no approved design for the new pages. They are drawn in `reference/design/mobile.html` and approved by the owner before they are built, in English and Hindi.
 - **Not included:** location at the visit, shop photo, travel allowance, incentive by slab, working without internet. These are only ideas until the owner asks.

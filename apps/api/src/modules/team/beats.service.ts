@@ -292,7 +292,7 @@ export class BeatsService {
             id: b.id, name: b.name, days: p.days, partyIds: p.partyIds,
             month: {
               planned: pl.length, done: pl.filter((v) => done.has(at(v))).length, orders: orders.length, ordersValue: total(orders.map((a) => a.order)), payments: paid.length, collected: total(paid.map((a) => a.paid)),
-              ordered: new Set(orders.map((a) => a.partyId)).size, noOrder: c.visits - c.productive, before: total(A.filter((a) => a.date <= before).map((a) => a.order)),
+              shops: new Set(mine.filter((x) => x.from <= T && (!x.to || x.to >= mon)).flatMap((x) => x.partyIds)).size, ordered: new Set(orders.map((a) => a.partyId)).size, noOrder: c.visits - c.productive, before: total(A.filter((a) => a.date <= before).map((a) => a.order)),
             },
           };
         }),

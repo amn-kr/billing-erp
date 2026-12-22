@@ -199,8 +199,9 @@ describe('beats', () => {
     expect(both.map((r) => r.status).sort()).toEqual([200, 400]);
     await send(o, 'post', `/team/shifts/${two.id}/reject`, { note: 'Not now' }, 200);
 
-    expect((await row('Lal Road')).partyIds).toEqual([a2]);
-    expect((await row('Civil Lines')).partyIds).toEqual([b1, a1]);
+    // both were on the beat this month, also the one that goes tomorrow; the new beat gets it tomorrow
+    expect(await row('Lal Road')).toMatchObject({ partyIds: [a2], month: { shops: 2 } });
+    expect(await row('Civil Lines')).toMatchObject({ partyIds: [b1, a1], month: { shops: 1 } });
     // today's route and what was planned until today stay as they were
     expect((await get(s, '/my-beat')).beats.find((x: { name: string }) => x.name === 'Lal Road').customers).toHaveLength(2);
     const v = await overview();

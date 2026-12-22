@@ -172,8 +172,8 @@ export interface MyBeatRow {
   id: string; name: string; days: number[]; partyIds: string[];
   month: {
     planned: number; done: number; orders: number; ordersValue: string; payments: number; collected: string;
-    /** customers who ordered, and visits that brought no order */
-    ordered: number; noOrder: number;
+    /** customers on the beat this month (one moved away still counts), those who ordered, and visits that brought no order */
+    shops: number; ordered: number; noOrder: number;
     /** orders of the month before, up to the same day */
     before: string;
   };

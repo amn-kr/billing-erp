@@ -100,7 +100,6 @@ import billingo.app.ui.parts.Icons
 import billingo.app.ui.parts.Pop
 import billingo.app.ui.parts.Spinner
 import billingo.app.ui.parts.T
-import billingo.app.ui.start.initials
 import billingo.app.ui.theme.Colours
 import billingo.app.ui.theme.Colours.see
 import billingo.app.ui.theme.LocalFont
@@ -145,6 +144,10 @@ internal fun qtyText(v: BigDecimal): String = Format.qty(v.toPlainString())
 internal fun dial(ctx: Context, phone: String) {
     if (phone.isBlank()) return say(ctx, ctx.getString(R.string.sm_no_phone))
     try { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:+" + PartyMaths.phoneForLink(phone)))) } catch (_: Exception) { }
+}
+internal fun map(ctx: Context, address: String) {
+    if (address.isBlank()) return say(ctx, ctx.getString(R.string.sm_no_address))
+    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(address)))) } catch (_: Exception) { say(ctx, ctx.getString(R.string.sm_no_map)) }
 }
 internal fun whatsApp(ctx: Context, phone: String, text: String) {
     try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/${PartyMaths.phoneForLink(phone)}?text=" + Uri.encode(text)))) } catch (_: Exception) { say(ctx, ctx.getString(R.string.rm_no_whatsapp)) }
@@ -227,25 +230,9 @@ internal fun BoxScope.StreetMap() = Canvas(Modifier.matchParentSize()) {
 
 /* ───────── small pieces ───────── */
 
-/** The letters of a name in a square; [plain] = the soft one of lists. */
+/** An item without a photo: a box on light blue (there are no item photos yet). */
 @Composable
-internal fun Letters(name: String, size: Dp = 46.dp, plain: Boolean = false, white: Boolean = false) {
-    val shape = RoundedCornerShape(size * 0.33f)
-    val fill = when {
-        plain -> Modifier.background(look.soft, shape)
-        white -> Modifier.background(Colours.OnColour, shape)
-        else -> Modifier.background(Brush.linearGradient(listOf(Colours.Blue, Colours.Navy)), shape)
-    }
-    Box(Modifier.size(size).then(fill), contentAlignment = Alignment.Center) {
-        W(tileLetters(name), size = if (size > 44.dp) 15.sp else 14.sp, weight = FontWeight.Bold, colour = if (plain) look.acc else if (white) Colours.Blue else Colours.OnColour)
-    }
-}
-
-/** An item's letters on light blue (there are no item photos yet). */
-@Composable
-internal fun ItemTile(name: String) = Box(Modifier.size(width = if (wide() < 375) 40.dp else 48.dp, height = 48.dp).background(Colours.LightBlue, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-    W(tileLetters(name), size = 16.sp, weight = FontWeight.Bold, colour = Colours.Blue)
-}
+internal fun ItemTile() = Box(Modifier.size(width = if (wide() < 375) 40.dp else 48.dp, height = 48.dp).background(Colours.LightBlue, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Ic(Icons.Box, 22.dp, Colours.Blue) }
 
 /** A square button with an icon only. */
 @Composable
@@ -303,12 +290,12 @@ internal fun Tag(text: String, kind: Bg = Bg.Grey) {
     Box(Modifier.background(fill, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp)) { W(text, size = 11.5.sp, weight = FontWeight.SemiBold, colour = ink, oneLine = true) }
 }
 
-internal enum class Nt { Orange, Blue, Red }
+internal enum class Nt { Orange, Blue, Red, Green }
 
 /** A coloured line that explains something. */
 @Composable
 internal fun Note(icon: ImageVector, text: String, kind: Nt = Nt.Orange) {
-    val (fill, ink) = when (kind) { Nt.Orange -> Colours.LightOrange to Colours.Orange; Nt.Blue -> Colours.LightBlue to Colours.Blue; Nt.Red -> Colours.LightRed to Colours.Red }
+    val (fill, ink) = when (kind) { Nt.Orange -> Colours.LightOrange to Colours.Orange; Nt.Blue -> Colours.LightBlue to Colours.Blue; Nt.Red -> Colours.LightRed to Colours.Red; Nt.Green -> Colours.LightGreen to Colours.Green }
     Row(Modifier.fillMaxWidth().background(fill, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         Ic(icon, 18.dp, ink)
         W(text, Modifier.weight(1f), size = 13.sp, colour = ink)
@@ -336,16 +323,17 @@ internal fun Seg(items: List<String>, now: Int, onPick: (Int) -> Unit) = Row(Mod
 }
 
 @Composable
-internal fun Search(value: String, hint: String, onChange: (String) -> Unit, onScan: (() -> Unit)? = null) {
+internal fun Search(value: String, hint: String, onChange: (String) -> Unit, onScan: (() -> Unit)? = null, end: (@Composable () -> Unit)? = null) {
     val l = look
     Row(
         Modifier.fillMaxWidth().height(48.dp).background(l.card, RoundedCornerShape(15.dp)).border(1.dp, l.line, RoundedCornerShape(15.dp)).padding(start = 14.dp, end = 2.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (end == null) 10.dp else 6.dp),
     ) {
         Ic(Icons.Search, 22.dp, l.s)
         Entry(value, onChange, hint, Modifier.weight(1f))
         if (value.isNotEmpty()) Box(Modifier.size(44.dp).clickable(role = Role.Button) { onChange("") }, contentAlignment = Alignment.Center) { Ic(Icons.Close, 18.dp, l.s, stringResource(R.string.close)) }
         else if (onScan != null) Box(Modifier.size(44.dp).clickable(role = Role.Button, onClick = onScan), contentAlignment = Alignment.Center) { Ic(Icons.Scan, 22.dp, l.s, stringResource(R.string.sm_scan)) }
+        end?.invoke()
     }
 }
 
@@ -386,13 +374,52 @@ internal fun Pair2(label: String, value: String, colour: Color = look.t, bold: B
     W(value, Modifier.widthIn(max = 210.dp), size = size.sp, weight = FontWeight.SemiBold, colour = colour, align = TextAlign.End)
 }
 
-/** A tappable card: letters, a name, what is under it, and what stands at the end. */
+/** The square of a choice with a tick. */
 @Composable
-internal fun ListCard(name: String, sub: String, onClick: () -> Unit, letters: Boolean = true, end: @Composable () -> Unit) = Row(
+internal fun Tick(on: Boolean) {
+    val box = RoundedCornerShape(7.dp)
+    val fill = if (look.navy) Colours.OnColour else Colours.Blue
+    Box(Modifier.size(20.dp).background(if (on) fill else see(look.card, 0f), box).border(2.dp, if (on) fill else look.s, box), contentAlignment = Alignment.Center) { if (on) Ic(Icons.Check, 13.dp, if (look.navy) Colours.Blue else Colours.OnColour) }
+}
+
+/** The switch at the end of a row; the row itself is tapped. */
+@Composable
+internal fun Knob(on: Boolean) = Box(Modifier.size(46.dp, 28.dp).background(if (on) Colours.Green else Colours.Text3, CircleShape).padding(3.dp), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) { Box(Modifier.size(22.dp).background(Colours.OnColour, CircleShape)) }
+
+/* a card with a blue edge and a coloured head: a visit, a beat day, a request */
+
+@Composable
+internal fun BlueCard(content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).lift(shape).clip(shape).background(look.card).border(1.5.dp, if (look.navy) see(Colours.OnColour, 0.5f) else see(Colours.Blue, 0.42f), shape), content = content)
+}
+
+@Composable
+internal fun BlueHead(icon: ImageVector?, name: String, sub: String, tag: @Composable () -> Unit) = Column(Modifier.background(if (look.navy) see(Colours.OnColour, 0.2f) else Colours.Selected)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Ic(icon, 20.dp, look.acc)
+        NameSub(name, sub, 17.sp, FontWeight.Bold, if (look.navy) Colours.Selected else Colours.Text2)
+        tag()
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(if (look.navy) see(Colours.OnColour, 0.26f) else see(Colours.Blue, 0.22f)))
+}
+
+/** The last row of a card, tapped to go on. */
+@Composable
+internal fun CardLink(text: String, next: Boolean, onClick: () -> Unit) = Column {
+    Line()
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        W(text, size = 14.sp, weight = FontWeight.SemiBold, colour = look.acc); if (next) Ic(Icons.Next, 17.dp, look.acc)
+    }
+}
+
+/** A tappable card: a name, what is under it, and what stands at the end. */
+@Composable
+internal fun ListCard(name: String, sub: String, onClick: () -> Unit, start: (@Composable () -> Unit)? = null, end: @Composable () -> Unit) = Row(
     Modifier.fillMaxWidth().surface().clickable(role = Role.Button, onClick = onClick).heightIn(min = 62.dp).padding(horizontal = 13.dp, vertical = 9.dp),
     horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    if (letters) Letters(name, 42.dp, plain = true)
+    start?.invoke()
     NameSub(name, sub)
     end()
 }
@@ -421,26 +448,15 @@ internal fun BackTop(title: String, sub: String, onBack: () -> Unit) = Top {
     }
 }
 
-/** A customer on top of their page; [step]: 0 Order, 1 Payment, 3 all done. */
+/** A customer on top of their page, with Call; [onMore]: three dots for the rest. */
 @Composable
-internal fun CustomerTop(name: String, sub: String, step: Int?, onBack: () -> Unit, onCall: () -> Unit) = Top {
-    Row(Modifier.fillMaxWidth().padding(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+internal fun CustomerTop(name: String, sub: String, onBack: () -> Unit, onCall: () -> Unit, onMore: (() -> Unit)? = null) = Top {
+    val small = wide() < 356
+    Row(Modifier.fillMaxWidth().padding(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(if (small && onMore != null) 7.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
         IcBtn(Icons.Back, stringResource(R.string.back), onBack, 44.dp)
-        if (wide() >= 375) Letters(name, 44.dp, white = look.navy)
-        NameSub(name, sub, 16.5.sp, FontWeight.Bold)
+        NameSub(name, sub, if (small && onMore != null) 15.5.sp else 16.5.sp, FontWeight.Bold)
         IcBtn(Icons.Phone, stringResource(R.string.sm_call), onCall, 44.dp)
-    }
-    if (step != null) Row(Modifier.fillMaxWidth().padding(start = side(), end = side(), top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (wide() < 375) 6.dp else 8.dp)) {
-        listOf(R.string.sm_order, R.string.sm_payment, R.string.sm_done).forEachIndexed { i, t ->
-            val ok = i < step; val on = i == step
-            if (i > 0) Box(Modifier.weight(1f).height(2.dp).background(if (i <= step) look.gn else look.line, RoundedCornerShape(2.dp)))
-            val fill = when { ok -> look.gn; on -> if (look.navy) Colours.OnColour else Colours.Blue; else -> look.soft }
-            val ink = when { ok -> if (look.navy) Colours.Navy else Colours.OnColour; on -> if (look.navy) Colours.Blue else Colours.OnColour; else -> look.s }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(25.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) { if (ok) Ic(Icons.Check, 14.dp, ink) else W("${i + 1}", size = 12.sp, weight = FontWeight.SemiBold, colour = ink) }
-                W(stringResource(t), size = 13.sp, weight = FontWeight.SemiBold, colour = if (ok) look.gn else if (on) look.acc else look.s, oneLine = true)
-            }
-        }
+        if (onMore != null) IcBtn(Icons.Dots, stringResource(R.string.sm_more), onMore, 44.dp)
     }
 }
 
@@ -450,7 +466,7 @@ internal fun TabBar(now: SmPage, onTab: (SmPage) -> Unit) = Column(Modifier.fill
     Line()
     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)) {
         listOf(
-            Triple(SmPage.Beat, Icons.Route, R.string.sm_my_beat), Triple(SmPage.Customers, Icons.User, R.string.sm_customers), Triple(SmPage.Work, Icons.Cart, R.string.sm_my_work),
+            Triple(SmPage.Beat, Icons.Calendar, R.string.sm_today), Triple(SmPage.Beats, Icons.Route, R.string.sm_beats), Triple(SmPage.Reports, Icons.Bill, R.string.sm_reports),
             Triple(SmPage.Items, Icons.Box, R.string.sm_items), Triple(SmPage.Settings, Icons.Gear, R.string.sm_settings),
         ).forEach { (p, icon, name) ->
             val on = p == now
@@ -480,9 +496,6 @@ internal fun Frame(s: SmSession, top: @Composable () -> Unit, foot: (@Composable
         if (tab != null && !typing) TabBar(tab, s::root)
     }
 }
-
-/** The letters on a tile, from words only: "Tea 250 g Pouch" is TP, not T2. */
-private fun tileLetters(name: String) = name.split(' ').filter { it.length > 1 && it.first().isLetter() }.joinToString(" ").ifEmpty { name }.let { initials(it) }
 
 /** A long list; pulling it down asks the server again. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -548,11 +561,15 @@ internal fun Money(over: String, amount: String, under: @Composable () -> Unit =
 }
 
 @Composable
-internal fun MoneyCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun MoneyCard(content: @Composable ColumnScope.() -> Unit) = Shine { Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content) }
+
+/** The navy card itself, with the street map. */
+@Composable
+internal fun Shine(content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Box(Modifier.fillMaxWidth().lift(shape, 10.dp).clip(shape).then(if (look.navy) Modifier.background(see(Colours.OnColour, 0.1f)).border(1.dp, look.line, shape) else Modifier.navyShine())) {
         StreetMap()
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content)
+        content()
     }
 }
 

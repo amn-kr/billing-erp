@@ -38,7 +38,7 @@ data class BeatVisit(val partyId: String, val date: String, val reason: String =
 
 /** The last half year's beat days and noted visits, newest first (GET /my-beat/history). */
 @Serializable
-data class BeatHistory(val from: String = "", val days: List<BeatDay> = emptyList(), val visits: List<BeatVisit> = emptyList())
+data class BeatHistory(val from: String = "", val days: List<BeatDay> = emptyList(), val visits: List<BeatVisit> = emptyList(), val noPayments: List<BeatVisit> = emptyList())
 
 /** A sale order in the list (GET /sale-orders); [status]: open, invoiced or cancelled. */
 @Serializable
@@ -80,4 +80,29 @@ data class AskedPayment(
     val note: String = "",
     val paymentId: String? = null,
     val createdAt: String = "",
+)
+
+/** This month up to today at one beat's customers; [shops]: everyone on it this month, one moved away too; [before]: the orders of the month before, up to the same day. */
+@Serializable
+data class BeatMonth(
+    val planned: Int = 0, val done: Int = 0, val orders: Int = 0, val ordersValue: String = "0", val payments: Int = 0, val collected: String = "0",
+    val shops: Int = 0, val ordered: Int = 0, val noOrder: Int = 0, val before: String = "0",
+)
+
+/** One of the salesman's beats; [days]: 0 = Sunday … 6; [partyIds]: its customers in visiting order. */
+@Serializable
+data class BeatPlan(val id: String, val name: String = "", val days: List<Int> = emptyList(), val partyIds: List<String> = emptyList(), val month: BeatMonth = BeatMonth())
+
+/** Every beat of the salesman (GET /my-beat/all); [before]: the day a month ago the sale is compared with. */
+@Serializable
+data class MyBeats(val today: String = "", val before: String = "", val beats: List<BeatPlan> = emptyList())
+
+@Serializable
+data class ShiftBeat(val id: String, val name: String = "", val days: List<Int> = emptyList())
+
+/** Asked: move a customer to another beat (GET /my-beat/shifts); [status]: pending, approved or rejected. */
+@Serializable
+data class BeatShift(
+    val id: String, val date: String = "", val party: DocParty, val from: ShiftBeat, val to: ShiftBeat, val reason: String = "", val note: String = "",
+    val status: String = "pending", val startsOn: String? = null, val decideNote: String = "", val decidedAt: String? = null,
 )

@@ -4,6 +4,8 @@ import billingo.app.data.AskedPart
 import billingo.app.data.AskedPayment
 import billingo.app.data.BeatDay
 import billingo.app.data.BeatHistory
+import billingo.app.data.BeatPlan
+import billingo.app.data.BeatShift
 import billingo.app.data.BeatVisit
 import billingo.app.data.DocParty
 import billingo.app.data.Due
@@ -12,6 +14,7 @@ import billingo.app.data.MyBeat
 import billingo.app.data.MyBeatRow
 import billingo.app.data.MyStop
 import billingo.app.data.OrderRow
+import billingo.app.data.ShiftBeat
 import billingo.app.ui.salesman.SmMaths
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,6 +104,42 @@ class SalesmanTest {
     }
 
     @Test
+    fun `why there was no payment is a visit of its own`() {
+        val h = BeatHistory(noPayments = listOf(BeatVisit("khan", "2026-12-15", "Will pay online")))
+        val v = SmMaths.visits("khan", emptyList(), emptyList(), h, emptyList()).single()
+        assertEquals("Will pay online", v.noPay); assertNull(v.reason); assertFalse(v.billOnly)
+    }
+
+    @Test
+    fun `dues by the age of their bills`() {
+        val d = listOf(due("a", "2026-12-22", "1"), due("b", "2026-11-22", "2"), due("c", "2026-11-21", "4"), due("d", "2026-10-23", "8"), due("e", "2026-10-22", "16"), due("f", "2026-09-23", "32"), due("g", "2026-09-22", "64"), due("h", "", "128"))
+        assertEquals(listOf(3, 12, 48, 192), SmMaths.ages(d, "2026-12-22").map { it.toInt() })
+        assertEquals(1, SmMaths.daysBetween("2026-02-28", "2026-03-01"))
+    }
+
+    @Test
+    fun `a payment in two or three ways`() {
+        fun p(m: String, a: String = "") = SmMaths.Part(m, a)
+        val total = BigDecimal("5000")
+        // the first way holds the rest; typed itself, the last one does
+        assertEquals(listOf("3000", "2000"), SmMaths.rest(listOf(p("Cash", "5000"), p("UPI", "2000")), 1, total).map { it.amount })
+        assertEquals(listOf("1000", "4000"), SmMaths.rest(listOf(p("Cash", "1000"), p("UPI", "2000")), 0, total).map { it.amount })
+        assertEquals(listOf("", "6000"), SmMaths.rest(listOf(p("Cash", "5000"), p("UPI", "6000")), 1, total).map { it.amount })
+        // bills are filled in order, across the ways; what is left over is advance
+        val to = SmMaths.share(listOf("A" to BigDecimal("3500"), "B" to BigDecimal("1000")), listOf(p("Cash", "3000"), p("UPI", "2000")))
+        assertEquals(listOf(listOf("A" to 3000), listOf("A" to 500, "B" to 1000)), to.map { l -> l.map { it.first to it.second.toInt() } })
+    }
+
+    @Test
+    fun `the week, the month before and new answers`() {
+        val a = BeatPlan("a", "A", listOf(2, 5)); val b = BeatPlan("b", "B", listOf(2)); val c = BeatPlan("c", "C")
+        assertEquals(listOf(1 to null, 2 to "a", 2 to "b", 3 to null, 4 to null, 5 to "a", 6 to null, 0 to null, -1 to "c"), SmMaths.week(listOf(a, b, c)).map { it.first to it.second?.id })
+        assertEquals(-25, SmMaths.change("75", "100")); assertEquals(33, SmMaths.change("400", "300")); assertNull(SmMaths.change("5", "0"))
+        val s = BeatShift("1", party = DocParty("x", "X"), from = ShiftBeat("a"), to = ShiftBeat("b"))
+        assertFalse(SmMaths.newAnswer(listOf(s), "")); assertTrue(SmMaths.newAnswer(listOf(s.copy(decidedAt = "2026-12-22T05:00:00.000Z")), "")); assertFalse(SmMaths.newAnswer(listOf(s.copy(decidedAt = "2026-12-22T05:00:00.000Z")), "2026-12-22T05:00:00.000Z"))
+    }
+
+    @Test
     fun `quick amounts`() {
         fun q(vararg b: String) = SmMaths.quick(b.mapIndexed { i, x -> due("$i", "2026-12-01", x) }).map { it.toInt() }
         assertEquals(listOf(2000, 5000, 7900, 12460), q("7900", "4560"))
@@ -118,9 +157,8 @@ class SalesmanTest {
     @Test
     fun `reasons, permissions of the web and every word in both languages`() {
         val shared = File("../../../packages/shared/src/team.ts").readText()
-        val listed = Regex("NO_ORDER_REASONS = \\[(.*?)]", RegexOption.DOT_MATCHES_ALL).find(shared)!!.groupValues[1]
-        assertEquals(SmMaths.REASONS, Regex("'([^']+)'").findAll(listed).map { it.groupValues[1] }.toList())
-        assertTrue(SmMaths.REASONS.containsAll(SmMaths.NOBODY))
+        fun listed(name: String) = Regex("'([^']+)'").findAll(Regex("$name = \\[(.*?)]", RegexOption.DOT_MATCHES_ALL).find(shared)!!.groupValues[1]).map { it.groupValues[1] }.toList()
+        assertEquals(SmMaths.REASONS, listed("NO_ORDER_REASONS")); assertEquals(SmMaths.NO_PAY, listed("NO_PAYMENT_REASONS")); assertEquals(SmMaths.SHIFT, listed("SHIFT_REASONS"))
         fun keys(f: String) = Regex("name=\"(sm_\\w+)\"").findAll(File("src/main/res/$f/strings.xml").readText()).map { it.groupValues[1] }.toList()
         assertEquals(keys("values"), keys("values-hi")); assertNull(keys("values").groupBy { it }.values.firstOrNull { it.size > 1 })
     }

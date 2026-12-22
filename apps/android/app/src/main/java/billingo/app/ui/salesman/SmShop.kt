@@ -71,8 +71,8 @@ import billingo.app.ui.theme.LocalFont
 import java.math.BigDecimal
 
 /*
- * At the shop (design "1. Order", "2. Payment", "3. Done"): the order is saved on the server before
- * the payment is asked, so nothing is lost if the salesman stops half way.
+ * At the shop: the order and the payment, each opened from the customer's page and back there once
+ * it is saved on the server, and why there was none.
  */
 
 /** The unit an item is counted in on an order; a pack is chosen in the quantity sheet. */
@@ -81,7 +81,7 @@ internal fun unitOf(d: SmSession.Data, i: ItemFull): String = i.unit.ifBlank { S
 /** What the quantity sheet is open for: an item, and the order's line when it has one. */
 private data class Qty(val itemId: String, val at: Int?)
 
-/* ───────── 1. Order ───────── */
+/* ───────── the order ───────── */
 
 @Composable
 internal fun OrderPad(s: SmSession, d: SmSession.Data) {
@@ -94,12 +94,11 @@ internal fun OrderPad(s: SmSession, d: SmSession.Data) {
     var q by rememberSaveable { mutableStateOf("") }
     var qty by remember { mutableStateOf<Qty?>(null) }
     var list by rememberSaveable { mutableStateOf(false) }
-    var none by rememberSaveable { mutableStateOf<String?>(null) }
     var leave by rememberSaveable { mutableStateOf(false) }
     var pass by remember { mutableStateOf(false) }
     var passErr by remember { mutableStateOf<String?>(null) }
     var tries by remember { mutableIntStateOf(0) }
-    val changing = c.editId != null && !c.flow
+    val changing = c.editId != null
 
     LaunchedEffect(s.scanned) { s.scanned?.let { id -> qty = Qty(id, c.lines.indexOfFirst { it.itemId == id }.takeIf { it >= 0 }); s.scanned = null } }
 
@@ -116,7 +115,7 @@ internal fun OrderPad(s: SmSession, d: SmSession.Data) {
 
     Box(Modifier.fillMaxSize()) {
         Frame(s, {
-            CustomerTop(p?.name.orEmpty(), if (c.editNo.isNotEmpty()) stringResource(R.string.sm_order_no, c.editNo) else stopLine(d, c.partyId), if (changing) null else 0, ::back) { dial(ctx, p?.phone.orEmpty()) }
+            CustomerTop(p?.name.orEmpty(), if (c.editNo.isNotEmpty()) stringResource(R.string.sm_order_no, c.editNo) else stopLine(d, c.partyId), ::back, { dial(ctx, p?.phone.orEmpty()) })
         }, foot = {
             val n = c.lines.size
             val shape = RoundedCornerShape(20.dp)
@@ -128,12 +127,12 @@ internal fun OrderPad(s: SmSession, d: SmSession.Data) {
                     W(if (n == 0) stringResource(R.string.sm_no_items_yet) else itemsWord(n), size = 12.sp, colour = Colours.Selected, oneLine = true)
                     Fit(rs(SmMaths.orderTotal(c.lines)), size = 20f, weight = FontWeight.Bold, colour = Colours.OnColour)
                 }
-                Island { WhiteGo(stringResource(if (changing) R.string.sm_save_changes else R.string.sm_next_payment), n > 0, s.busy) { save(null) } }
+                Island { WhiteGo(stringResource(if (changing) R.string.sm_save_changes else R.string.sm_save_order), n > 0, s.busy) { save(null) } }
             }
-            if (n > 0) Skip(stringResource(R.string.sm_see_items)) { list = true } else if (c.flow) Skip(stringResource(R.string.sm_no_order_here)) { none = c.partyId }
+            if (n > 0) Skip(stringResource(R.string.sm_see_items)) { list = true }
         }) {
             Listing(s, gap = 9.dp) {
-                item(key = "q") { Search(q, stringResource(R.string.sm_search_item), { q = it }) { s.open(SmPage.Scan) } }
+                item(key = "q") { Search(q, stringResource(R.string.sm_search_item), { q = it }, onScan = { s.open(SmPage.Scan) }) }
                 if (q.isBlank()) {
                     if (before.isNotEmpty()) { item(key = "b") { Sec(stringResource(R.string.sm_before)) }; items(before.size, key = { "b" + before[it].id }) { PadItem(s, d, c, before[it]) { x -> qty = x } } }
                     if (rest.isNotEmpty()) { item(key = "r") { Sec(stringResource(if (before.isEmpty()) R.string.sm_all_items else R.string.sm_more_items)) }; items(rest.size, key = { "r" + rest[it].id }) { PadItem(s, d, c, rest[it]) { x -> qty = x } } }
@@ -167,7 +166,6 @@ internal fun OrderPad(s: SmSession, d: SmSession.Data) {
             }
         }
         PopFor(qty) { x -> QtySheet(s, d, c, x) { qty = null; if (s.cart?.lines.isNullOrEmpty()) list = false } }
-        PopFor(none) { id -> NoOrderSheet(s, id, p?.name.orEmpty()) { none = null } }
         Pop(leave) {
             SmSheet({ leave = false }) {
                 SheetTitle(stringResource(if (c.editId == null) R.string.sm_leave_q else R.string.sm_leave_change_q), stringResource(if (c.editId == null) R.string.sm_leave_text else R.string.sm_leave_change_text))
@@ -198,7 +196,7 @@ private fun WhiteGo(text: String, on: Boolean, busy: Boolean, onClick: () -> Uni
 ) {
     if (busy) billingo.app.ui.parts.Spinner(Colours.Blue)
     Fit(text, Modifier.weight(1f, fill = false), weight = FontWeight.Bold, colour = Colours.Blue)
-    Ic(Icons.Next, 18.dp, Colours.Blue)
+    Ic(Icons.Check, 18.dp, Colours.Blue)
 }
 
 /** An item: Add, or less / how many / more once it is on the order. */
@@ -220,7 +218,7 @@ private fun PadRow(s: SmSession, d: SmSession.Data, i: ItemFull, line: SmMaths.L
     val at = s.cart?.lines?.indexOfFirst { it.itemId == i.id }?.takeIf { it >= 0 }
     Row(Modifier.fillMaxWidth().then(modifier).padding(start = if (line != null && w < 356) 12.dp else 8.dp, end = 9.dp, top = 7.dp, bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(if (w < 400) 8.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).heightIn(min = 50.dp).clickable(role = Role.Button) { onQty(Qty(i.id, at)) }, horizontalArrangement = Arrangement.spacedBy(if (w < 400) 8.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (line == null || w >= 356) ItemTile(i.name)
+            if (line == null || w >= 356) ItemTile()
             Column(Modifier.weight(1f)) {
                 W(i.name, weight = FontWeight.SemiBold, oneLine = true)
                 if (line != null) W(rs(SmMaths.amount(line)), size = 12.5.sp, weight = FontWeight.SemiBold, colour = look.acc, oneLine = true)
@@ -273,7 +271,7 @@ private fun QtySheet(s: SmSession, d: SmSession.Data, c: SmSession.Cart, x: Qty,
     SmSheet(onClose) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val name = i?.name ?: line?.name.orEmpty()
-            ItemTile(name)
+            ItemTile()
             NameSub(name, rs(rate) + (if (unit.isBlank()) "" else " " + stringResource(R.string.sm_per, unit)) + (if (i != null && i.kind == "goods") " · " + stringResource(R.string.sm_stock_n, qtyText(i.stock)) else ""), 17.sp, FontWeight.Bold)
         }
         if (units.size > 1) Seg(units.map { u -> val pk = SmMaths.pieces(i, u); if (pk > BigDecimal.ONE) "$u (${qtyText(pk)} $base)" else u }, units.indexOf(unit)) { unit = units[it] }
@@ -310,34 +308,40 @@ private fun Step(sign: String, label: String, onClick: () -> Unit) = Box(
     contentAlignment = Alignment.Center,
 ) { W(sign, size = 26.sp, colour = Colours.Blue) }
 
-/** Why No Order? One reason, and a note if needed. */
+/** Reasons two in a row; one is chosen. */
 @Composable
-internal fun NoOrderSheet(s: SmSession, id: String, name: String, onClose: () -> Unit) {
+internal fun Reasons(reasons: List<String>, pick: String, onPick: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    reasons.chunked(2).forEach { two ->
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            two.forEach { r ->
+                val on = r == pick
+                val shape = RoundedCornerShape(14.dp)
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().heightIn(min = 50.dp).clip(shape).background(if (on) Colours.LightBlue else look.card).border(if (on) 2.dp else 1.dp, if (on) Colours.Blue else look.line, shape)
+                        .clickable(role = Role.RadioButton) { onPick(r) }.semantics { selected = on }.padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) { W(reasonWord(r), size = 14.sp, weight = FontWeight.SemiBold, colour = if (on) Colours.Blue else look.t) }
+            }
+            if (two.size == 1) Box(Modifier.weight(1f))
+        }
+    }
+}
+
+/** Why No Order? or Why No Payment? One reason, and a note if needed. */
+@Composable
+internal fun WhySheet(s: SmSession, order: Boolean, id: String, name: String, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var pick by remember(id) { mutableStateOf("") }
     var note by remember(id) { mutableStateOf("") }
     SmSheet(onClose, s.busy) {
-        SheetTitle(stringResource(R.string.sm_why_no), name)
-        SmMaths.REASONS.chunked(2).forEach { two ->
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                two.forEach { r ->
-                    val on = r == pick
-                    val shape = RoundedCornerShape(14.dp)
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight().heightIn(min = 50.dp).clip(shape).background(if (on) Colours.LightBlue else Colours.Card).border(if (on) 2.dp else 1.dp, if (on) Colours.Blue else Colours.Border, shape)
-                            .clickable(role = Role.RadioButton) { pick = r }.semantics { selected = on }.padding(horizontal = 12.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) { W(reasonWord(r), size = 14.sp, weight = FontWeight.SemiBold, colour = if (on) Colours.Blue else Colours.Text) }
-                }
-                if (two.size == 1) Box(Modifier.weight(1f))
-            }
-        }
+        SheetTitle(stringResource(if (order) R.string.sm_why_no else R.string.sm_why_no_pay), name)
+        Reasons(if (order) SmMaths.REASONS else SmMaths.NO_PAY, pick) { pick = it }
         Write(note, { note = it.take(200) }, stringResource(R.string.sm_note_optional))
-        SmBtn(stringResource(R.string.sm_save), { if (pick.isEmpty()) say(ctx, ctx.getString(R.string.sm_choose_reason)) else s.noOrder(id, pick, note) { say(ctx, why(ctx, it)) } }, Modifier.fillMaxWidth(), icon = Icons.Check, big = true, busy = s.busy)
+        SmBtn(stringResource(R.string.sm_ok), { if (pick.isEmpty()) say(ctx, ctx.getString(R.string.sm_choose_reason)) else s.note(order, id, pick, note, { say(ctx, why(ctx, it)) }) { say(ctx, ctx.getString(if (order) R.string.sm_no_order_saved else R.string.sm_no_pay_saved)); onClose() } }, Modifier.fillMaxWidth(), icon = Icons.Check, big = true, busy = s.busy)
     }
 }
 
-/* ───────── 2. Payment ───────── */
+/* ───────── the payment ───────── */
 
 @Composable
 internal fun modeWord(mode: String) = stringResource(when (mode) { "UPI" -> R.string.pm_upi; "Bank transfer" -> R.string.sm_bank; "Cheque" -> R.string.pm_cheque; "Card" -> R.string.pm_card; else -> R.string.pm_cash })
@@ -360,25 +364,28 @@ internal fun PayPage(s: SmSession, d: SmSession.Data) {
     val split = remember(open, f.off, f.amount) { DocMaths.allocate(open, open.map { it.to }.toSet() - f.off, amount) }
     val wait = SmMaths.waiting(d.pays, f.partyId, f.editId)
     fun set(v: SmSession.Pay) { if (s.pay != null) s.pay = v }
+    fun money(v: String) = set(f.copy(amount = v, parts = f.parts?.let { SmMaths.rest(it, 1, SmMaths.num(v)) }))
+    val inParts = f.parts?.fold(BigDecimal.ZERO) { a, x -> a + SmMaths.num(x.amount) } ?: amount
     fun save() {
         focus.clearFocus()
         when {
             amount.signum() <= 0 -> say(ctx, ctx.getString(R.string.sm_enter_amount))
-            f.mode == "Cheque" && f.ref.isBlank() -> say(ctx, ctx.getString(R.string.sm_enter_cheque))
+            inParts.compareTo(amount) > 0 -> say(ctx, ctx.getString(R.string.sm_split_much))
+            f.parts.orEmpty().any { SmMaths.num(it.amount).signum() <= 0 } || inParts.compareTo(amount) != 0 -> say(ctx, ctx.getString(R.string.sm_split_each))
+            f.parts?.any { it.mode == "Cheque" && it.ref.isBlank() } ?: (f.mode == "Cheque" && f.ref.isBlank()) -> say(ctx, ctx.getString(R.string.sm_enter_cheque))
             dues.data == null -> { dues.reload(); say(ctx, ctx.getString(R.string.sm_bills_loading)) }
-            else -> s.savePayment(split.to, { say(ctx, if (it.code == SmSession.SAVED_BEFORE) ctx.getString(R.string.sm_saved_before) else why(ctx, it)) }) { say(ctx, ctx.getString(R.string.sm_sent_again)) }
+            else -> s.savePayment(split.to, { say(ctx, if (it.code == SmSession.SAVED_BEFORE) ctx.getString(R.string.sm_saved_before) else why(ctx, it)) }) { no, n -> say(ctx, if (f.editId != null) ctx.getString(R.string.sm_sent_again) else if (n > 1) ctx.getString(R.string.sm_pays_saved, n, rs(amount)) else ctx.getString(R.string.sm_pay_saved, no.orEmpty())) }
         }
     }
     Frame(s, {
-        CustomerTop(p?.name.orEmpty(), if (f.editNo.isNotEmpty()) stringResource(R.string.sm_payment_no, f.editNo) else stopLine(d, f.partyId), if (f.flow) 1 else null, { s.back() }) { dial(ctx, p?.phone.orEmpty()) }
+        CustomerTop(p?.name.orEmpty(), if (f.editNo.isNotEmpty()) stringResource(R.string.sm_payment_no, f.editNo) else stopLine(d, f.partyId), { s.back() }, { dial(ctx, p?.phone.orEmpty()) })
     }, foot = {
         SmBtn(stringResource(R.string.sm_save_payment), ::save, Modifier.fillMaxWidth(), Bk.Green, Icons.Check, big = true, busy = s.busy)
-        if (f.flow) Skip(stringResource(R.string.sm_no_payment_today)) { if (!s.busy) s.done() }
     }) {
         Scroll {
             MoneyCard {
                 W(stringResource(R.string.sm_received), size = 13.sp, colour = Colours.Selected)
-                AmountEntry(f.amount) { set(f.copy(amount = it)) }
+                AmountEntry(f.amount, ::money)
                 Box(Modifier.height(5.dp))
                 val over = amount - total
                 W(if (dues.data == null) " " else if (over.signum() > 0) stringResource(R.string.sm_kept_advance, rs(over)) else stringResource(R.string.sm_after_approval, rs(total - amount)), size = 13.sp, weight = FontWeight.Medium, colour = Colours.Selected, align = TextAlign.Center)
@@ -387,22 +394,35 @@ internal fun PayPage(s: SmSession, d: SmSession.Data) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 quick.forEachIndexed { i, v ->
                     val on = amount.compareTo(v) == 0
-                    Choice(Modifier.weight(1f).height(46.dp), on, { focus.clearFocus(); set(f.copy(amount = v.stripTrailingZeros().toPlainString())) }) {
+                    Choice(Modifier.weight(1f).height(46.dp), on, { focus.clearFocus(); money(SmMaths.plain(v)) }) {
                         Fit(if (total.signum() > 0 && i == quick.lastIndex) stringResource(R.string.sm_full) else rs(v), size = 14f, colour = if (on) Colours.Blue else look.t, align = TextAlign.Center)
                     }
                 }
             }
             if (wait.signum() > 0) Note(Icons.Clock, stringResource(R.string.sm_already_waiting, rs(wait)))
             Sec(stringResource(R.string.sm_received_in))
+            if (f.editId == null) SplitSwitch(f.parts != null) {
+                val z = f.parts
+                set(if (z != null) f.copy(parts = null, mode = z[0].mode, ref = z[0].ref) else f.copy(parts = listOf(SmMaths.Part(f.mode, f.amount, f.ref), SmMaths.Part(if (f.mode == "UPI") "Cash" else "UPI"))))
+            }
+            fun pick(m: String) {
+                val z = f.parts ?: return set(f.copy(mode = m, ref = ""))
+                val on = z.any { it.mode == m }
+                if (on && z.size < 3) return say(ctx, ctx.getString(R.string.sm_split_two))
+                if (!on && z.size > 2) return say(ctx, ctx.getString(R.string.sm_split_three))
+                set(f.copy(parts = SmMaths.rest(if (on) z.filter { it.mode != m } else z + SmMaths.Part(m), 1, amount)))
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf("Cash" to Icons.Wallet, "UPI" to Icons.Scan, "Bank transfer" to Icons.Rupee, "Cheque" to Icons.Bill).forEach { (m, icon) ->
-                    val on = f.mode == m
-                    Choice(Modifier.weight(1f).height(68.dp), on, { set(f.copy(mode = m, ref = "")) }) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) { Ic(icon, 22.dp, if (on) Colours.Blue else look.t); Fit(modeWord(m), size = 13f, colour = if (on) Colours.Blue else look.t) }
+                SmMaths.MODES.forEach { m ->
+                    val on = f.parts?.any { it.mode == m } ?: (f.mode == m)
+                    Choice(Modifier.weight(1f).height(68.dp), on, { pick(m) }) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) { Ic(modeIcon(m), 22.dp, if (on) Colours.Blue else look.t); Fit(modeWord(m), size = 13f, colour = if (on) Colours.Blue else look.t) }
                     }
                 }
             }
-            if (f.mode != "Cash") Write(f.ref, { v -> set(f.copy(ref = v.take(60))) }, stringResource(if (f.mode == "Cheque") R.string.sm_cheque_needed else R.string.sm_ref_optional), KeyboardOptions(keyboardType = KeyboardType.Ascii), oneLine = true)
+            val parts = f.parts
+            if (parts != null) SplitBox(parts, inParts, amount) { i, x -> val z = parts.mapIndexed { k, y -> if (k == i) x else y }; set(f.copy(parts = if (x.amount == parts[i].amount) z else SmMaths.rest(z, i, amount))) }
+            else if (f.mode != "Cash") Write(f.ref, { v -> set(f.copy(ref = v.take(60))) }, stringResource(if (f.mode == "Cheque") R.string.sm_cheque_needed else R.string.sm_ref_optional), KeyboardOptions(keyboardType = KeyboardType.Ascii), oneLine = true)
             Sec(stringResource(R.string.sm_goes_to))
             when {
                 dues.data == null && dues.problem != null -> { Note(Icons.NoWifi, why(ctx, dues.problem!!)); SmBtn(stringResource(R.string.try_again), dues::reload, Modifier.fillMaxWidth(), Bk.Line) }
@@ -419,8 +439,7 @@ internal fun PayPage(s: SmSession, d: SmSession.Data) {
                             verticalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                val box = RoundedCornerShape(7.dp)
-                                Box(Modifier.size(20.dp).background(if (on) (if (look.navy) Colours.OnColour else Colours.Blue) else see(look.card, 0f), box).border(2.dp, if (on) (if (look.navy) Colours.OnColour else Colours.Blue) else look.s, box), contentAlignment = Alignment.Center) { if (on) Ic(Icons.Check, 13.dp, if (look.navy) Colours.Blue else Colours.OnColour) }
+                                Tick(on)
                                 W(if (x.to == "opening") stringResource(R.string.sm_old_balance) else x.number, Modifier.weight(1f), size = 14.sp, weight = FontWeight.SemiBold, oneLine = true)
                                 Amt(if (put.signum() > 0) "↓ " + rs(put) else rs(BigDecimal.ZERO), if (put.signum() > 0) look.gn else look.s, 14.sp)
                             }
@@ -433,8 +452,52 @@ internal fun PayPage(s: SmSession, d: SmSession.Data) {
                     }
                 }
             }
-            Note(Icons.Clock, stringResource(R.string.sm_owner_approves))
+            Note(Icons.Clock, stringResource(if (f.parts != null) R.string.sm_owner_approves_each else R.string.sm_owner_approves))
         }
+    }
+}
+
+private fun modeIcon(m: String) = when (m) { "Cash" -> Icons.Wallet; "UPI" -> Icons.Scan; "Bank transfer" -> Icons.Rupee; else -> Icons.Bill }
+
+@Composable
+private fun SplitSwitch(on: Boolean, onChange: () -> Unit) = Row(
+    Modifier.fillMaxWidth().surface().clickable(role = Role.Switch, onClick = onChange).semantics { toggleableState = if (on) ToggleableState.On else ToggleableState.Off }.heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 7.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+) { NameSub(stringResource(R.string.sm_split), stringResource(R.string.sm_split_sub)); Knob(on) }
+
+/** Each way of a split payment with its own amount, and its number when it is not cash. */
+@Composable
+private fun SplitBox(parts: List<SmMaths.Part>, total: BigDecimal, amount: BigDecimal, onChange: (Int, SmMaths.Part) -> Unit) = Column(Modifier.fillMaxWidth().surface().padding(horizontal = 14.dp, vertical = 3.dp)) {
+    parts.forEachIndexed { i, x ->
+        if (i > 0) Line()
+        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(Modifier.heightIn(min = 46.dp), horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (wide() >= 375) Box(Modifier.size(36.dp).background(look.soft, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Ic(modeIcon(x.mode), 18.dp, look.acc) }
+                W(modeWord(x.mode), Modifier.weight(1f), weight = FontWeight.SemiBold, oneLine = true)
+                PartAmount(x.amount, modeWord(x.mode)) { onChange(i, x.copy(amount = it)) }
+            }
+            if (x.mode != "Cash") Write(x.ref, { onChange(i, x.copy(ref = it.take(60))) }, stringResource(if (x.mode == "Cheque") R.string.sm_cheque_needed else R.string.sm_ref_optional), KeyboardOptions(keyboardType = KeyboardType.Ascii), oneLine = true)
+        }
+    }
+    Line()
+    val over = total - amount
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        W(stringResource(R.string.sm_split_total), Modifier.weight(1f), size = 14.sp)
+        Amt(if (over.signum() > 0) stringResource(R.string.sm_too_much, rs(over)) else rs(total), if (over.signum() <= 0) look.gn else if (look.navy) Colours.BrightRed else Colours.Red)
+    }
+}
+
+@Composable
+private fun PartAmount(value: String, word: String, onChange: (String) -> Unit) {
+    val shown = grouped(value)
+    val style = TextStyle(fontFamily = LocalFont.current, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = look.t, textAlign = TextAlign.End, fontFeatureSettings = "tnum")
+    Row(Modifier.width(136.dp).height(46.dp).border(1.dp, look.line, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        W("₹", size = 17.sp, weight = FontWeight.Bold)
+        BasicTextField(
+            TextFieldValue(shown, TextRange(shown.length)), { v -> val t = SmMaths.typed(v.text); if (t != value) onChange(t) }, Modifier.weight(1f).semantics { contentDescription = word },
+            singleLine = true, textStyle = style, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), cursorBrush = SolidColor(look.acc),
+            decorationBox = { field -> Box(contentAlignment = Alignment.CenterEnd) { if (shown.isEmpty()) W("0", size = 17.sp, weight = FontWeight.Bold, colour = look.s); field() } },
+        )
     }
 }
 
@@ -466,56 +529,7 @@ private fun AmountEntry(value: String, onChange: (String) -> Unit) {
     }
 }
 
-/* ───────── 3. Done ───────── */
-
-@Composable
-internal fun DonePage(s: SmSession, d: SmSession.Data) {
-    val ctx = LocalContext.current
-    val x = s.last ?: return
-    val p = d.byId[x.partyId]
-    val today = Format.todayIso()
-    val next = s.todo().firstOrNull()?.takeIf { d.day == SmMaths.Day.Working }?.let { d.byId[it] }
-    val saved = x.orderNo.isNotEmpty() || x.payNo.isNotEmpty()
-    Frame(s, { CustomerTop(p?.name.orEmpty(), stopLine(d, x.partyId), 3, { s.back() }) { dial(ctx, p?.phone.orEmpty()) } }, foot = {
-        if (next != null) {
-            Sec(stringResource(R.string.sm_next_stop))
-            Box(Modifier.height(8.dp))
-            SmBtn(next.name, s::next, Modifier.fillMaxWidth(), after = Icons.Next, big = true, oneLine = true)
-            Skip(stringResource(R.string.sm_see_beat)) { s.root(SmPage.Beat) }
-        } else SmBtn(stringResource(R.string.sm_see_beat), { s.root(SmPage.Beat) }, Modifier.fillMaxWidth(), big = true)
-    }) {
-        Scroll {
-            Column(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                Box(Modifier.size(82.dp).drawBehind { drawCircle(see(Colours.BrightGreen, 0.2f), 53.dp.toPx()) }.background(look.gn, CircleShape), contentAlignment = Alignment.Center) { Ic(Icons.Check, 40.dp, if (look.navy) Colours.Navy else Colours.OnColour) }
-                W(stringResource(if (saved) R.string.sm_shop_done else R.string.sm_visit_saved), size = 24.sp, weight = FontWeight.Bold, align = TextAlign.Center)
-            }
-            Rows(
-                {
-                    if (x.orderNo.isNotEmpty()) TwoLine(stringResource(R.string.sm_order), x.orderNo) { Amt(rs(x.orderTotal)) }
-                    else Pair2(stringResource(R.string.sm_no_order), if (x.reason.isEmpty()) "" else reasonWord(x.reason), look.s, bold = true)
-                },
-                {
-                    if (x.payNo.isNotEmpty()) TwoLine(stringResource(R.string.sm_payment), x.payNo + " · " + modeWord(x.payMode)) { End { Amt("↓ " + rs(x.payAmount), look.gn); Tag(stringResource(R.string.sm_pending), Bg.Wait) } }
-                    else Pair2(stringResource(R.string.sm_no_payment), "", bold = true)
-                },
-            )
-            if (x.payNo.isNotEmpty()) Note(Icons.Clock, stringResource(R.string.sm_owner_approves))
-            if (saved) SmBtn(stringResource(R.string.sm_send_whatsapp), {
-                val name = p?.name.orEmpty()
-                val lines = listOfNotNull(
-                    if (x.orderNo.isNotEmpty()) orderText(x.orderNo, x.orderTotal, today) else null,
-                    if (x.payNo.isNotEmpty()) paidText(x.payNo, x.payAmount, x.payMode, x.payRef, today, true) else null,
-                )
-                whatsApp(ctx, p?.phone.orEmpty(), "Dear $name, " + lines.joinToString(" ") + " Thank you!")
-            }, Modifier.fillMaxWidth(), Bk.Soft, Icons.Chat, big = true)
-        }
-    }
-}
-
 /** The messages to a customer, as the web writes them. */
 internal fun orderText(no: String, total: String, date: String) = "we have noted your order $no of ₹${Format.inr(total)} on ${Format.date(date)}."
 internal fun paidText(no: String, amount: String, mode: String, ref: String, date: String, waits: Boolean) =
     "we have received ₹${Format.inr(amount)} by $mode${if (ref.isBlank()) "" else " (ref $ref)"} on ${Format.date(date)}. Receipt $no${if (waits) " (Pending confirmation)" else ""}."
-
-@Composable
-internal fun TwoLine(name: String, sub: String, end: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { NameSub(name, sub); end() }
