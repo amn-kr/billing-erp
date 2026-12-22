@@ -93,6 +93,7 @@ import billingo.app.ui.home.HomeScreen
 import billingo.app.ui.home.LanguageSheet
 import billingo.app.ui.home.SideMenu
 import billingo.app.ui.home.SignOutBox
+import billingo.app.ui.signin.DemoSheet
 import billingo.app.ui.signin.SignInScreen
 import billingo.app.ui.start.ChooseCompanyScreen
 import billingo.app.ui.start.LockScreen
@@ -167,6 +168,7 @@ class MainActivity : AppCompatActivity() {
             BillinGoTheme {
                 // test builds can open the Building Blocks page: --ez blocks true, or 5 taps on the version line
                 var blocks by rememberSaveable { mutableStateOf(BuildConfig.DEBUG && intent.getBooleanExtra("blocks", false)) }
+                var demoOpen by rememberSaveable { mutableStateOf(false) }
                 var languageOpen by rememberSaveable { mutableStateOf(false) }
                 var menuOpen by rememberSaveable { mutableStateOf(false) }
                 var createOpen by rememberSaveable { mutableStateOf(false) }
@@ -203,6 +205,7 @@ class MainActivity : AppCompatActivity() {
                             onSignIn = m::signIn,
                             onRegister = m::register,
                             onLanguage = { languageOpen = true },
+                            onDemo = { demoOpen = true },
                             onSecret = if (BuildConfig.DEBUG) ({ blocks = true }) else null,
                         )
                         is Screen.Choose -> ChooseCompanyScreen(s.me, m.busy, problem, m::choose, if (s.fromHome) ({ m.backHome(s.me) }) else null)
@@ -498,6 +501,9 @@ class MainActivity : AppCompatActivity() {
                     }
                     }
                     }
+                    }
+                    Pop(demoOpen) {
+                        DemoSheet({ demoOpen = false }) { role -> demoOpen = false; m.demo(role) }
                     }
                     Pop(languageOpen) {
                         LanguageSheet(hindi, { languageOpen = false }) { code -> languageOpen = false; setLanguage(code) }

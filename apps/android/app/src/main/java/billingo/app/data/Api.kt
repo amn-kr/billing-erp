@@ -106,6 +106,10 @@ class Api(private val base: String, private val store: Store, private val client
     suspend fun register(name: String, email: String, password: String): Tokens =
         keep(send("POST", "/auth/register", buildJsonObject { put("name", name); put("email", email); put("password", password) }, Tokens.serializer(), auth = false))
 
+    /** Open the demo shop as one of its people: owner, billing_staff or field_salesman. No password. */
+    suspend fun demo(role: String): Tokens =
+        keep(send("POST", "/auth/demo", buildJsonObject { put("as", role) }, Tokens.serializer(), auth = false))
+
     suspend fun me(): Me = send("GET", "/me", null, Me.serializer())
 
     suspend fun parties(): List<Party> = send("GET", "/parties", null, ListSerializer(Party.serializer()))

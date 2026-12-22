@@ -10,6 +10,13 @@
     <string name="sign_in">Sign In</string>
     <string name="or">or</string>
     <string name="new_here">New Here? Create An Account</string>
+    <string name="just_looking">Just Looking? Open The Demo Shop</string>
+    <string name="demo_login_as">Login As</string>
+    <string name="demo_sub">A sample shop with made-up data. No account needed.</string>
+    <string name="demo_salesman">Salesman (Billing Staff)</string>
+    <string name="demo_owner_sub">Everything in the shop</string>
+    <string name="demo_salesman_sub">Makes bills and takes payments at the counter</string>
+    <string name="demo_field_sub">Visits shops, takes orders and payments</string>
     <string name="fingerprint_next_time">Next time the app opens with your fingerprint.</string>
     <string name="language_name">English</string>
     <string name="version_line">BillinGo v%1$s</string>

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { verify } from '@node-rs/argon2';
 import { randomBytes } from 'node:crypto';
-import type { ChangePasswordInput, LoginInput, MakeRecoveryCodesInput, RecoverInput, RecoveryCodes, RecoveryCodesState, RegisterInput } from '@billing/shared';
+import type { ChangePasswordInput, DemoRole, LoginInput, MakeRecoveryCodesInput, RecoverInput, RecoveryCodes, RecoveryCodesState, RegisterInput } from '@billing/shared';
 import type { RequestContext } from '../../common/context';
 import { config } from '../../config';
 import { DbService } from '../../common/db.service';
@@ -10,6 +10,7 @@ import { SHOP_PAUSED } from '../../common/auth.guard';
 import { OwnerAuthService } from '../../owner';
 import type { OwnerIssued } from '../../owner/owner-tokens.service';
 import { Issued, sha256, TokensService } from './tokens.service';
+import { demoEmail, isDemoLogin } from './demo';
 import { hashPassword } from './password';
 import { hashRecoveryCode, makeRecoveryCode, RECOVERY_CODE_COUNT, RECOVERY_MAX_TRIES, RECOVERY_WAIT_MINUTES } from './recovery-codes';
 
@@ -83,11 +84,29 @@ export class AuthService {
     return this.tokens.start(user, bid, meta);
   }
 
-  async demo(meta: { ua: string; ip: string }): Promise<Issued> {
+  /** "Open the demo shop", as its owner or as one of its staff. No password is asked. */
+  async demo(as: DemoRole, meta: { ua: string; ip: string }): Promise<Issued> {
     if (!config().DEMO_ENABLED) throw new NotFoundException({ message: 'The demo shop is not available.' });
     const user = await this.db.user.findUnique({ where: { email: config().DEMO_EMAIL } });
     if (!user) throw new NotFoundException({ message: 'The demo shop is not set up yet.' });
-    return this.tokens.start(user, await this.defaultBusiness(user.id, user.email), meta);
+    if (as === 'owner') return this.tokens.start(user, await this.defaultBusiness(user.id, user.email), meta);
+    const staff = await this.db.user.findUnique({ where: { email: demoEmail(as) } });
+    const bid = staff && (await this.demoShopOf(user, staff, as));
+    if (!bid) throw new NotFoundException({ message: 'The demo shop is not set up for this role yet.' });
+    return this.tokens.start(staff, bid, meta);
+  }
+
+  /**
+   * The demo owner's shop where this person has this role. Anyone can register an email, so a staff login
+   * counts only inside the demo owner's own shops.
+   */
+  private async demoShopOf(owner: { id: string; email: string }, staff: { id: string; email: string }, as: DemoRole): Promise<string | null> {
+    const active = (u: { id: string; email: string }, role: DemoRole) =>
+      this.db.scoped({ userId: u.id, email: u.email }, (tx) =>
+        tx.membership.findMany({ where: { userId: u.id, status: 'active', role: { key: role }, business: { status: { not: 'suspended' } } }, orderBy: { createdAt: 'asc' }, select: { businessId: true } }),
+      );
+    const owned = new Set((await active(owner, 'owner')).map((m) => m.businessId));
+    return (await active(staff, as)).find((m) => owned.has(m.businessId))?.businessId ?? null;
   }
 
   /**
@@ -146,7 +165,7 @@ export class AuthService {
    */
   async makeRecoveryCodes(ctx: RequestContext, input: MakeRecoveryCodesInput): Promise<RecoveryCodes> {
     const user = await this.db.user.findUniqueOrThrow({ where: { id: ctx.userId } });
-    if (user.email === config().DEMO_EMAIL) throw new BadRequestException({ message: 'The demo shop can’t have recovery codes.' });
+    if (isDemoLogin(user.email)) throw new BadRequestException({ message: 'The demo shop can’t have recovery codes.' });
     if (!(await verify(user.passwordHash, input.password).catch(() => false))) throw new BadRequestException({ message: 'Your password is wrong.', field: 'password' });
     const codes = Array.from({ length: RECOVERY_CODE_COUNT }, makeRecoveryCode);
     const now = new Date();
@@ -170,7 +189,7 @@ export class AuthService {
   async recover(input: RecoverInput, meta: { ua: string; ip: string }): Promise<Issued> {
     const wrong = () => new BadRequestException({ message: 'That email and recovery code don’t match.' });
     const user = await this.db.user.findUnique({ where: { email: input.email } });
-    if (!user || user.email === config().DEMO_EMAIL) throw wrong();
+    if (!user || isDemoLogin(user.email)) throw wrong();
     const now = new Date();
     if (user.recoveryWaitUntil && user.recoveryWaitUntil > now) {
       throw new BadRequestException({ message: `Too many wrong codes. Try again in ${Math.ceil((user.recoveryWaitUntil.getTime() - now.getTime()) / 60_000)} minutes.` });

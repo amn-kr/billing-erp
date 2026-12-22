@@ -220,6 +220,28 @@
             "$ref": "#/components/parameters/RequestKey"
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "as": {
+                    "type": "string",
+                    "enum": [
+                      "owner",
+                      "billing_staff",
+                      "field_salesman"
+                    ],
+                    "default": "owner"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Done.",

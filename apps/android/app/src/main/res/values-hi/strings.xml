@@ -10,6 +10,13 @@
     <string name="sign_in">साइन इन</string>
     <string name="or">या</string>
     <string name="new_here">नए हैं? खाता बनाएँ</string>
+    <string name="just_looking">बस देखना है? डेमो दुकान खोलें</string>
+    <string name="demo_login_as">किस रूप में लॉगिन करें</string>
+    <string name="demo_sub">बनाए हुए डेटा वाली नमूना दुकान। खाते की ज़रूरत नहीं।</string>
+    <string name="demo_salesman">सेल्समैन (बिलिंग स्टाफ़)</string>
+    <string name="demo_owner_sub">दुकान का सब कुछ</string>
+    <string name="demo_salesman_sub">काउंटर पर बिल बनाता है और भुगतान लेता है</string>
+    <string name="demo_field_sub">दुकानों पर जाकर ऑर्डर और भुगतान लेता है</string>
     <string name="fingerprint_next_time">अगली बार ऐप फ़िंगरप्रिंट से खुलेगा।</string>
     <string name="language_name">हिन्दी</string>
     <string name="version_line">BillinGo v%1$s</string>

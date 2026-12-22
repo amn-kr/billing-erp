@@ -4,6 +4,7 @@ import { DbService, type Tx } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
 import type { RequestContext } from '../../common/context';
 import { day } from '../../common/lookups';
+import { isDemoStaff } from '../auth/demo';
 import { issueTempPassword } from './temp-password';
 
 const INVITE_DAYS = 14;
@@ -143,10 +144,12 @@ export class MembersService {
   }
 
   private async target(tx: Tx, ctx: RequestContext, membershipId: string) {
-    const m = await tx.membership.findFirst({ where: { id: membershipId, businessId: ctx.businessId! }, include: { role: true } });
+    const m = await tx.membership.findFirst({ where: { id: membershipId, businessId: ctx.businessId! }, include: { role: true, user: { select: { email: true } } } });
     if (!m || m.status !== 'active') throw new NotFoundException({ message: 'That person is not in your shop.' });
     if (m.role.key === 'owner') throw new ForbiddenException({ message: 'The owner’s access can’t be changed.' });
     if (m.userId === ctx.userId) throw new ForbiddenException({ message: 'You can’t change your own access.' });
+    // every visitor shares these logins: one visitor must not close them for the next
+    if (isDemoStaff(m.user.email)) throw new ForbiddenException({ message: 'The demo shop’s staff can’t be changed.' });
     return m;
   }
 

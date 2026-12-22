@@ -16,6 +16,12 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 export const loginSchema = z.object({ email, password: z.string().min(1, 'Enter your password.') });
 export type LoginInput = z.infer<typeof loginSchema>;
 
+/** "Open the demo shop": who to open it as. The web sends nothing and gets the owner. */
+export const DEMO_ROLES = ['owner', 'billing_staff', 'field_salesman'] as const;
+export type DemoRole = (typeof DEMO_ROLES)[number];
+export const demoSchema = z.object({ as: z.enum(DEMO_ROLES).default('owner') });
+export type DemoInput = z.infer<typeof demoSchema>;
+
 /** Matches the website's "Set up your shop" form and the prototype's bzCheck rules. */
 export const createBusinessSchema = z
   .object({

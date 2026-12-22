@@ -46,13 +46,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import billingo.app.R
+import billingo.app.ui.parts.Dim
 import billingo.app.ui.parts.Field
 import billingo.app.ui.parts.Icons
 import billingo.app.ui.parts.LinkButton
+import billingo.app.ui.parts.ListRow
+import billingo.app.ui.parts.LocalClose
 import billingo.app.ui.parts.Logo
 import billingo.app.ui.parts.Btn
 import billingo.app.ui.parts.T
 import billingo.app.ui.parts.RaisedCard
+import billingo.app.ui.parts.Sheet
 import billingo.app.ui.theme.Colours
 import billingo.app.ui.theme.Colours.see
 import billingo.app.ui.theme.LocalFont
@@ -70,6 +74,7 @@ fun SignInScreen(
     onSignIn: (email: String, password: String) -> Unit,
     onRegister: (name: String, email: String, password: String) -> Unit,
     onLanguage: () -> Unit,
+    onDemo: () -> Unit,
     onSecret: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
@@ -152,6 +157,8 @@ fun SignInScreen(
             }
             OrLine(stringResource(R.string.or))
             LinkButton(stringResource(if (up) R.string.have_account else R.string.new_here), { up = !up })
+            // while signing in the button above shows it; a second tap does nothing
+            LinkButton(stringResource(R.string.just_looking), { if (!busy) onDemo() })
             LanguageChip(stringResource(R.string.language_name), onLanguage)
             Text(stringResource(R.string.fingerprint_next_time), fontSize = 12.sp, color = Colours.Text3, fontFamily = font, textAlign = TextAlign.Center)
             // test builds: five taps on the version line open the Building Blocks page
@@ -165,6 +172,23 @@ fun SignInScreen(
                 modifier = if (onSecret == null) Modifier else Modifier.clickable(interactionSource = null, indication = null) { if (++taps >= 5) { taps = 0; onSecret() } },
             )
         }
+    }
+}
+
+/**
+ * "Login As": who to open the demo shop as (owner, 22 Dec 2026). A shop's Billing Staff are its counter
+ * salesmen, so the row says both words.
+ */
+@Composable
+fun DemoSheet(onClose: () -> Unit, onPick: (role: String) -> Unit) = Dim(onClose) {
+    val close = LocalClose.current
+    Sheet(stringResource(R.string.demo_login_as)) {
+        T(stringResource(R.string.demo_sub), size = 13.sp, colour = Colours.Text2)
+        listOf(
+            Triple("owner", R.string.role_owner, R.string.demo_owner_sub),
+            Triple("billing_staff", R.string.demo_salesman, R.string.demo_salesman_sub),
+            Triple("field_salesman", R.string.role_field_salesman, R.string.demo_field_sub),
+        ).forEach { (role, name, sub) -> ListRow(stringResource(name), stringResource(sub), { close { onPick(role) } }) }
     }
 }
 
