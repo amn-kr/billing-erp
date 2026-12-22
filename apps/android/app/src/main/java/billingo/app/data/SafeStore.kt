@@ -19,6 +19,8 @@ interface Store {
     var refreshExpires: String?
     var companyName: String?
     var fingerprint: Boolean
+    /** the salesman's theme: Navy instead of Light; kept after signing out */
+    var navy: Boolean
     fun clearSignIn()
 }
 
@@ -28,6 +30,7 @@ class MemoryStore : Store {
     override var refreshExpires: String? = null
     override var companyName: String? = null
     override var fingerprint: Boolean = false
+    override var navy: Boolean = false
     override fun clearSignIn() { refreshToken = null; refreshExpires = null; companyName = null; fingerprint = false }
 }
 
@@ -83,6 +86,11 @@ class SafeStore(context: Context) : Store {
     override var fingerprint: Boolean
         get() = prefs.getBoolean("fingerprint", false)
         set(v) = prefs.edit().putBoolean("fingerprint", v).apply()
+
+    private val look = context.getSharedPreferences("billingo.look", Context.MODE_PRIVATE)
+    override var navy: Boolean
+        get() = look.getBoolean("navy", false)
+        set(v) = look.edit().putBoolean("navy", v).apply()
 
     override fun clearSignIn() = prefs.edit().clear().apply()
 

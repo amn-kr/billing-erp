@@ -250,6 +250,23 @@ class Api(private val base: String, private val store: Store, private val client
     suspend fun deletePaymentMade(id: String, passcode: String? = null) { send<Unit>("POST", "/payments-made/$id/delete", buildJsonObject {}, null, passcode = passcode) }
     suspend fun saleCost(body: JsonObject): SaleCost = send("POST", "/sales/cost", body, SaleCost.serializer())
 
+    // 8.10b-3: the field salesman's app
+    suspend fun myBeat(): MyBeat = send("GET", "/my-beat", null, MyBeat.serializer())
+    suspend fun beatHistory(): BeatHistory = send("GET", "/my-beat/history", null, BeatHistory.serializer())
+    /** [what]: "start" or "end" */
+    suspend fun clockDay(what: String) { send<Unit>("POST", "/my-beat/$what", buildJsonObject {}, null) }
+    /** a visit that brought no order, with its reason (one a day for each customer) */
+    suspend fun noteVisit(partyId: String, reason: String, note: String) { send<Unit>("POST", "/my-beat/visits", buildJsonObject { put("partyId", partyId); put("reason", reason); put("note", note) }, null) }
+    suspend fun saleOrders(): List<OrderRow> = send("GET", "/sale-orders", null, ListSerializer(OrderRow.serializer()))
+    suspend fun saleOrder(id: String): SaleDoc = send("GET", "/sale-orders/$id", null, SaleDoc.serializer())
+    /** a new sale order ([key]: its one-time key), or an open one changed (the passcode when the shop asks for it) */
+    suspend fun saveOrder(body: JsonObject, key: String, id: String? = null, passcode: String? = null): SaleSaved =
+        if (id == null) send("POST", "/sale-orders", body, SaleSaved.serializer(), key = key) else send("PUT", "/sale-orders/$id", body, SaleSaved.serializer(), passcode = passcode)
+    suspend fun askedPayments(): List<AskedPayment> = send("GET", "/receipt-requests", null, ListSerializer(AskedPayment.serializer()))
+    /** a payment that waits for the owner ([key]: its one-time key), or one changed after "Allow edit" */
+    suspend fun askPayment(body: JsonObject, key: String, id: String? = null): Received =
+        if (id == null) send("POST", "/receipt-requests", body, Received.serializer(), key = key) else send("PUT", "/receipt-requests/$id", body, Received.serializer())
+
     /** Check For Update: the newest phone version on the releases page (no sign-in needed). */
     suspend fun appVersion(): AppVersion = send("GET", "/app-version?app=android", null, AppVersion.serializer(), auth = false)
 

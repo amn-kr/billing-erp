@@ -200,10 +200,19 @@ class AppModel(private val api: Api, private val store: Store, private val finge
     /** a party just added from Choose Customer goes on the bill */
     fun saleParty(features: List<String>, id: String) { sale.addParty(viewModelScope, features, id) }
 
+    /** the field salesman's day (8.10b-3): their own app instead of Home; null for everyone else */
+    var salesman by mutableStateOf<billingo.app.ui.salesman.SmSession?>(null)
+        private set
+    /** the salesman's theme, chosen in Settings: Light or Navy */
+    var navy by mutableStateOf(store.navy)
+        private set
+    fun chooseNavy(on: Boolean) { store.navy = on; navy = on }
+
     init { open() }
 
     /** Load Home's parties, bills and items, each on its own so one refusal doesn't hide the rest. */
     fun loadHome() {
+        salesman?.let { it.refresh(); return }
         if (homeLoading) return
         homeLoading = true
         viewModelScope.launch {
@@ -284,6 +293,7 @@ class AppModel(private val api: Api, private val store: Store, private val finge
     fun signOut() = act {
         api.logout()
         stack.clear()
+        salesman = null
         fingerprintOn = false
         screen = Screen.SignIn
     }
@@ -293,7 +303,11 @@ class AppModel(private val api: Api, private val store: Store, private val finge
     private fun enter(me: Me, choose: Boolean) {
         store.companyName = me.business?.name
         screen = if (choose && me.memberships.size > 1) Screen.Choose(me) else Screen.Home(me)
-        if (screen is Screen.Home) { home = HomeData(); stack.clear(); loadHome() }
+        if (screen is Screen.Home) {
+            home = HomeData(); stack.clear()
+            salesman = if (me.role == "field_salesman") billingo.app.ui.salesman.SmSession(api, viewModelScope, me.business?.features.orEmpty()) else null
+            loadHome()
+        }
     }
 
     private fun act(work: suspend () -> Unit) {

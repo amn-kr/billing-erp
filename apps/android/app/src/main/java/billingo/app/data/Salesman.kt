@@ -1,0 +1,83 @@
+package billingo.app.data
+
+import kotlinx.serialization.Serializable
+
+/*
+ * What the field salesman's app reads (step 8.10b-3; design reference/design/mobile-salesman.html).
+ * The server gives a salesman only their own orders, payments, beats and visits.
+ */
+
+@Serializable
+data class MyStaff(
+    val id: String,
+    val name: String = "",
+    val target: String = "0",
+    val achieved: String = "0",
+    val achievedPct: Int? = null,
+    val ordersToday: String = "0",
+    val collectedToday: String = "0",
+)
+
+/** One customer of today's beat; [done]: order, payment, no_order, or null while still to visit. */
+@Serializable
+data class MyStop(val id: String, val done: String? = null, val reason: String = "", val amount: String = "0")
+
+@Serializable
+data class MyBeatRow(val id: String, val name: String = "", val customers: List<MyStop> = emptyList())
+
+/** Today (GET /my-beat). */
+@Serializable
+data class MyBeat(val staff: MyStaff? = null, val startedAt: String? = null, val endedAt: String? = null, val beats: List<MyBeatRow> = emptyList())
+
+@Serializable
+data class BeatDay(val date: String, val beats: List<String> = emptyList(), val partyIds: List<String> = emptyList())
+
+/** A visit noted without an order. */
+@Serializable
+data class BeatVisit(val partyId: String, val date: String, val reason: String = "", val note: String = "", val at: String = "")
+
+/** The last half year's beat days and noted visits, newest first (GET /my-beat/history). */
+@Serializable
+data class BeatHistory(val from: String = "", val days: List<BeatDay> = emptyList(), val visits: List<BeatVisit> = emptyList())
+
+/** A sale order in the list (GET /sale-orders); [status]: open, invoiced or cancelled. */
+@Serializable
+data class OrderRow(
+    val id: String,
+    val number: String,
+    val date: String,
+    val party: DocParty? = null,
+    val partyName: String = "",
+    val total: String = "0",
+    val items: Int = 0,
+    val itemIds: List<String> = emptyList(),
+    val status: String = "open",
+    val cancelled: Boolean = false,
+    val invoiceNo: String = "",
+    val note: String = "",
+    val at: String = "",
+)
+
+@Serializable
+data class AskedPart(val to: String, val amount: String = "0", val number: String = "")
+
+/** A payment the salesman took (GET /receipt-requests); [status]: pending, approved, rejected or deleted. */
+@Serializable
+data class AskedPayment(
+    val id: String,
+    val number: String,
+    val date: String,
+    val party: DocParty,
+    val amount: String = "0",
+    val mode: String = "Cash",
+    val reference: String = "",
+    val notes: String = "",
+    val allocations: List<AskedPart> = emptyList(),
+    val status: String = "pending",
+    /** the owner allowed one change */
+    val editAllowed: Boolean = false,
+    /** why the owner rejected it */
+    val note: String = "",
+    val paymentId: String? = null,
+    val createdAt: String = "",
+)
