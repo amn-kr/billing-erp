@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { addDays, money, monthStart, plannedVisits, share, sum, todayIst, weekdayOf, type BeatInput, type BeatPlan, type BeatRow, type Mark, type MyBeat, type RoleKey, type TeamOverview, type VisitInput } from '@billing/shared';
+import { addDays, money, monthStart, plannedVisits, share, sum, todayIst, weekdayOf, type BeatInput, type BeatPlan, type BeatRow, type Mark, type MyBeat, type MyBeatHistory, type RoleKey, type TeamOverview, type VisitInput } from '@billing/shared';
 import type { Prisma } from '@prisma/client';
 import { DbService, type Tx } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
@@ -10,6 +10,8 @@ import { jobOf, rolesByUser } from './payroll.service';
 type Staff = Prisma.StaffGetPayload<object>;
 /** One thing a person did at a customer's shop on one day. */
 interface Act { staffId: string; partyId: string; date: string; order?: string; paid?: string; reason?: string }
+/** How far back the phone's visit and beat cards go. */
+const HISTORY_DAYS = 180;
 const total = (v: (string | undefined)[]) => sum(v.map((x) => x ?? 0)).toFixed(2);
 const at = (a: { date: string; partyId: string }) => `${a.date}|${a.partyId}`;
 
@@ -181,6 +183,30 @@ export class BeatsService {
             return { id, done: V.some((x) => x.order !== undefined) ? 'order' as const : V.some((x) => x.paid !== undefined) ? 'payment' as const : V.length ? 'no_order' as const : null, reason: V.find((x) => x.reason)?.reason ?? '', amount: total(V.some((x) => x.order !== undefined) ? V.map((x) => x.order) : V.map((x) => x.paid)) };
           }),
         })),
+      };
+    });
+  }
+
+  /** The salesman's own beat days and noted visits of the last [HISTORY_DAYS] days, today included. */
+  history(ctx: RequestContext): Promise<MyBeatHistory> {
+    return this.db.scoped(this.scope(ctx), async (tx) => {
+      const T = todayIst(), from = addDays(T, -HISTORY_DAYS);
+      const s = await tx.staff.findFirst({ where: { userId: ctx.userId, leftOn: null } });
+      if (!s) return { from, days: [], visits: [] };
+      const plans = await this.plans(tx, { staffId: s.id });
+      const names = new Map((await tx.beat.findMany({ where: { id: { in: plans.map((p) => p.beatId) } } })).map((b) => [b.id, b.name]));
+      const here = new Set((await tx.party.findMany({ where: { id: { in: plans.flatMap((p) => p.partyIds) }, deletedAt: null, archivedAt: null }, select: { id: true } })).map((p) => p.id));
+      const days = new Map<string, { beats: Set<string>; partyIds: Set<string> }>();
+      for (const v of plannedVisits(plans, from, T)) {
+        if (!here.has(v.partyId)) continue;
+        const d = days.get(v.date) ?? { beats: new Set<string>(), partyIds: new Set<string>() };
+        d.beats.add(names.get(v.beatId) ?? ''); d.partyIds.add(v.partyId); days.set(v.date, d);
+      }
+      const noted = await tx.beatVisit.findMany({ where: { staffId: s.id, date: { gte: day(from), lte: day(T) } }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] });
+      return {
+        from,
+        days: [...days].map(([date, d]) => ({ date, beats: [...d.beats], partyIds: [...d.partyIds] })).sort((a, b) => b.date.localeCompare(a.date)),
+        visits: noted.map((v) => ({ partyId: v.partyId, date: isoOf(v.date)!, reason: v.reason, note: v.note, at: v.createdAt.toISOString() })),
       };
     });
   }

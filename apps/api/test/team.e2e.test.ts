@@ -1,7 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import { addDays, todayIst, weekdayOf } from '@billing/shared';
+import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TEST_MIGRATE_DB } from './env';
 import { auth, member, owner, startApp, type Session } from './helpers';
 
 let app: INestApplication, o: Session, s: Session & { membershipId: string }, b: Session;
@@ -124,6 +126,16 @@ describe('beats', () => {
     expect((await get(s, '/my-beat')).beats[0].customers.map((c: { done: string }) => c.done)).toEqual(['order', 'no_order']);
     expect(await get(s, '/my-beat')).toMatchObject({ staff: { ordersToday: '400.00', collectedToday: '150.00' }, beats: [{ customers: [{ amount: '400.00' }, { amount: '0.00' }] }] });
 
+    // the phone's visit and beat cards: the day, both shops, and why there was no order
+    const h = await get(s, '/my-beat/history');
+    expect(h.days).toEqual([{ date: T, beats: ['Station Road'], partyIds: [p1, p2] }]);
+    expect(h.visits).toHaveLength(2);
+    expect(h.visits.find((x: { partyId: string }) => x.partyId === p2)).toMatchObject({ date: T, reason: 'Has enough stock' });
+    // only the person's own; not for a role without a beat, and nothing for someone else on the team
+    await get(b, '/my-beat/history', 403);
+    expect(await get(o, '/my-beat/history')).toMatchObject({ days: [], visits: [] });
+    expect((await get(s, '/sale-orders'))[0].at).toMatch(/^\d{4}-\d\d-\d\dT/);
+
     // approved, the payment still counts once
     const asked = await get(o, '/receipt-requests');
     await send(o, 'post', `/receipt-requests/${asked[0].id}/approve`, {}, 200);
@@ -134,6 +146,22 @@ describe('beats', () => {
     await send(o, 'post', `/team/beats/${beat.id}/remove`, {}, 200);
     expect((await overview()).beats).toEqual([]);
     expect((await get(s, '/my-beat')).beats).toEqual([]);
+  });
+
+  it('keeps the days of a beat that was changed or removed in the history', async () => {
+    const me = await person('Staff field_salesman');
+    const beat = await send(o, 'post', '/team/beats', { name: 'Old Road', staffId: me.id, days: [weekdayOf(T)], partyIds: [p2] });
+    // as if it had started two weeks ago
+    const db = new PrismaClient({ datasourceUrl: TEST_MIGRATE_DB });
+    await db.$transaction([
+      db.$executeRawUnsafe('ALTER TABLE beat_plans NO FORCE ROW LEVEL SECURITY'), db.$executeRawUnsafe('ALTER TABLE change_log NO FORCE ROW LEVEL SECURITY'),
+      db.$executeRaw`UPDATE beat_plans SET from_date = from_date - 14 WHERE beat_id = ${beat.id}::uuid`,
+      db.$executeRawUnsafe('ALTER TABLE beat_plans FORCE ROW LEVEL SECURITY'), db.$executeRawUnsafe('ALTER TABLE change_log FORCE ROW LEVEL SECURITY'),
+    ]);
+    await db.$disconnect();
+    await send(o, 'post', `/team/beats/${beat.id}/remove`, {}, 200);
+    const h = await get(s, '/my-beat/history');
+    expect(h.days.filter((d: { beats: string[] }) => d.beats.includes('Old Road'))).toEqual([-7, -14].map((n) => ({ date: addDays(T, n), beats: ['Old Road'], partyIds: [p2] })));
   });
 
   it('refuses a supplier or another shop’s customer on a beat', async () => {

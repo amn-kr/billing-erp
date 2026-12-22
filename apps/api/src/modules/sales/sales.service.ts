@@ -385,7 +385,7 @@ export class SalesService {
   list(ctx: RequestContext, kind: string, only: { createdBy?: string } = {}) {
     return this.db.scoped(this.scope(ctx), async (tx) => {
       const docs = await tx.salesDocument.findMany({
-        where: { kind, deletedAt: null, ...only }, include: { party: { select: { id: true, name: true, gstin: true, addresses: { where: { kind: 'billing' }, select: { city: true } } } }, lines: { select: { qty: true, packSize: true, name: true } } },
+        where: { kind, deletedAt: null, ...only }, include: { party: { select: { id: true, name: true, gstin: true, addresses: { where: { kind: 'billing' }, select: { city: true } } } }, lines: { select: { qty: true, packSize: true, name: true, itemId: true } } },
         orderBy: [{ date: 'desc' }, { number: 'desc' }],
       });
       const bal = kind === 'invoice' ? await invoiceBalances(tx, docs.map((d) => d.id)) : new Map<string, Money>();
@@ -404,7 +404,7 @@ export class SalesService {
           items: x.type === 'brand' ? Number(x.items ?? 0) : d.lines.length,
           qty: x.type === 'brand' ? q3(String(x.pcs ?? 0)) : q3(d.lines.reduce((a, l) => a.plus(stockQtyOf(l.qty.toString(), l.packSize?.toString())), money(0))),
           lineNames: d.lines.slice(0, 3).map((l) => l.name), transport: (x.transport as string) ?? '', vehicle: (x.vehicle as string) ?? '', note: d.notes,
-          invoiceNo: (x.invoiceNo as string) ?? '', legacy: !!d.legacyId, referrerId: d.referrerId, mine: d.createdBy === ctx.userId, ...(kind === 'order' && { by: by.get(d.createdBy) ?? '' }),
+          invoiceNo: (x.invoiceNo as string) ?? '', legacy: !!d.legacyId, referrerId: d.referrerId, mine: d.createdBy === ctx.userId, ...(kind === 'order' && { by: by.get(d.createdBy) ?? '', at: d.createdAt, itemIds: d.lines.flatMap((l) => (l.itemId ? [l.itemId] : [])) }),
           ...(kind === 'quotation' && { qtype: x.type === 'brand' ? 'brand' : 'items', invoiceBrand: (x.invoiceBrand as string) ?? '', brandQuote: x.type === 'brand' ? { cust: x.cust ?? '', priceListId: x.priceListId ?? null, disc: x.disc ?? 0, sel: x.sel ?? [], qty: x.qty ?? {}, low: x.low ?? null } : null }),
         };
       });

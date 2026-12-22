@@ -37,12 +37,13 @@ export class ReceiptRequestsService {
     return this.db.scoped(this.scope(ctx), async (tx) => {
       const rows = await tx.receiptRequest.findMany({ where: can(ctx.permissions, 'receipts.manage') ? {} : { createdBy: ctx.userId }, include: { party: true, payment: true }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] });
       const people = new Map((await tx.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => [r.createdBy, ...(r.decidedBy ? [r.decidedBy] : [])]))] } }, select: { id: true, name: true, email: true } })).map((u) => [u.id, u.name || u.email]));
+      const bills = new Map((await tx.salesDocument.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => (r.allocations as unknown as Alloc[]).map((a) => a.to)).filter((id) => id !== 'opening'))] } }, select: { id: true, number: true } })).map((d) => [d.id, d.number]));
       return rows.map((r) => {
         // approved: what the books say now, if the owner changed or deleted it there
         const p = r.status === 'approved' && r.payment ? r.payment : r;
         return {
           id: r.id, number: r.number, date: isoOf(p.date), party: { id: r.party.id, name: r.party.name, phone: r.party.phone }, amount: toDb(p.amount.toString()), mode: p.mode, reference: p.reference, notes: p.notes,
-          allocations: r.allocations as unknown as Alloc[], status: r.payment?.deletedAt && r.status === 'approved' ? 'deleted' : r.status, editAllowed: r.editAllowed, note: r.decideNote,
+          allocations: (r.allocations as unknown as Alloc[]).map((a) => ({ ...a, number: bills.get(a.to) ?? '' })), paymentId: r.paymentId, status: r.payment?.deletedAt && r.status === 'approved' ? 'deleted' : r.status, editAllowed: r.editAllowed, note: r.decideNote,
           by: people.get(r.createdBy) ?? '', mine: r.createdBy === ctx.userId, decidedBy: r.decidedBy ? people.get(r.decidedBy) ?? '' : '', decidedAt: r.decidedAt, createdAt: r.createdAt,
         };
       });

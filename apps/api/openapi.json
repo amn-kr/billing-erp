@@ -6797,6 +6797,28 @@
         }
       }
     },
+    "/api/my-beat/history": {
+      "get": {
+        "operationId": "Team_history",
+        "tags": [
+          "Team"
+        ],
+        "summary": "history",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/my-beat/start": {
       "post": {
         "operationId": "Team_start",
