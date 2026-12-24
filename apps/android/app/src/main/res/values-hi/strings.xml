@@ -1370,8 +1370,9 @@
     <string name="sm_split_much">बाँटी हुई रक़म मिले पैसे से ज़्यादा है।</string>
     <string name="sm_split_each">हर तरीक़े की रक़म लिखें।</string>
     <string name="sm_owner_approves_each">हर तरीक़ा अलग भुगतान बनेगा। मालिक हर एक को मंज़ूर करेंगे।</string>
-    <string name="sm_pay_saved">भुगतान %1$s सेव हुआ</string>
-    <string name="sm_pays_saved">%1$d भुगतान सेव हुए: %2$s</string>
+    <string name="sm_receipt">रसीद</string>
+    <string name="sm_receipt_saved">भुगतान सेव हुआ। ग्राहक को रसीद भेजें।</string>
+    <string name="sm_receipt_failed">रसीद भेजी नहीं जा सकी। फिर कोशिश करें।</string>
     <string name="sm_shift">ग्राहक शिफ़्ट करें</string>
     <string name="sm_to_another">दूसरी बीट में</string>
     <string name="sm_new_answer">नया जवाब</string>

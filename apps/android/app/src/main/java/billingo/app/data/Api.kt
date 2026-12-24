@@ -268,7 +268,7 @@ class Api(private val base: String, private val store: Store, private val client
     suspend fun askShift(body: JsonObject, key: String) { send<Unit>("POST", "/my-beat/shifts", body, null, key = key) }
     suspend fun withdrawShift(id: String) { send<Unit>("POST", "/my-beat/shifts/$id/withdraw", buildJsonObject {}, null) }
     /** one payment for each way it was paid: all saved, or none */
-    suspend fun askSplit(body: JsonObject, key: String) { send<Unit>("POST", "/receipt-requests/split", body, null, key = key) }
+    suspend fun askSplit(body: JsonObject, key: String): SplitSaved = send("POST", "/receipt-requests/split", body, SplitSaved.serializer(), key = key)
     suspend fun saleOrders(): List<OrderRow> = send("GET", "/sale-orders", null, ListSerializer(OrderRow.serializer()))
     suspend fun saleOrder(id: String): SaleDoc = send("GET", "/sale-orders/$id", null, SaleDoc.serializer())
     /** a new sale order ([key]: its one-time key), or an open one changed (the passcode when the shop asks for it) */

@@ -1370,8 +1370,9 @@
     <string name="sm_split_much">The split is more than the money received.</string>
     <string name="sm_split_each">Enter the money for each mode.</string>
     <string name="sm_owner_approves_each">Each mode is saved as its own payment. The owner approves each one.</string>
-    <string name="sm_pay_saved">Payment %1$s saved</string>
-    <string name="sm_pays_saved">%1$d payments saved: %2$s</string>
+    <string name="sm_receipt">Receipt</string>
+    <string name="sm_receipt_saved">Payment saved. Share the receipt with the customer.</string>
+    <string name="sm_receipt_failed">The receipt could not be shared. Try again.</string>
     <string name="sm_shift">Shift Customer</string>
     <string name="sm_to_another">To Another Beat</string>
     <string name="sm_new_answer">New Answer</string>

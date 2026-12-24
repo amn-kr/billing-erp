@@ -398,8 +398,7 @@ internal fun PaymentPage(s: SmSession, d: SmSession.Data, id: String) {
     Frame(s, { BackTop(stringResource(R.string.sm_payment_in), p.number + " | " + Format.date(p.date, hindi())) { s.back() } }, foot = when {
         p.editAllowed -> ({ SmBtn(stringResource(R.string.sm_change_payment), { s.edit(p) }, Modifier.fillMaxWidth(), icon = Icons.Edit, big = true) })
         SmMaths.taken(p) -> ({
-            val party = d.byId[p.party.id]
-            SmBtn(stringResource(R.string.sm_send_receipt), { whatsApp(ctx, party?.phone ?: p.party.phone.orEmpty(), "Dear ${party?.name ?: p.party.name}, " + paidText(p.number, p.amount, p.mode, p.reference, p.date, p.status == "pending") + " Thank you!") }, Modifier.fillMaxWidth(), Bk.Soft, Icons.Chat, big = true)
+            SmBtn(stringResource(R.string.sm_send_receipt), { s.open(SmPage.Receipt(listOf(p.id))) }, Modifier.fillMaxWidth(), Bk.Soft, Icons.Share, big = true)
         })
         else -> null
     }) {
