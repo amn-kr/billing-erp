@@ -1,3 +1,5 @@
+import { fetchAwake, isAsleep, STILL_STARTING } from '../lib/awake';
+
 /**
  * The panel's own connection to the API: its own token (in memory) and refresh cookie (erp_ort on
  * /api/owner/auth), never the shop app's. Without a panel sign-in it sends the person to the sign-in page.
@@ -31,7 +33,7 @@ export const toSignIn = () => window.location.replace('/login');
 export async function ownerApi<T>(path: string, init: { method?: string; body?: unknown } = {}, retry = true): Promise<T> {
   let r: Response;
   try {
-    r = await fetch('/api/owner' + path, {
+    r = await fetchAwake('/api/owner' + path, {
       method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
       credentials: 'include',
       headers: { ...(init.body !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
@@ -52,7 +54,7 @@ export async function ownerApi<T>(path: string, init: { method?: string; body?: 
     } catch {
       /* not JSON */
     }
-    if (r.status === 429) msg = 'Too many tries. Wait a minute and try again.';
+    if (r.status === 429) msg = isAsleep(r) ? STILL_STARTING : 'Too many tries. Wait a minute and try again.';
     throw new OwnerApiError(r.status, msg);
   }
   if (r.status === 204) return undefined as T;

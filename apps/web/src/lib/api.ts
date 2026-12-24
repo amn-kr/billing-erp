@@ -1,3 +1,4 @@
+import { fetchAwake, isAsleep, STILL_STARTING } from './awake';
 import { useSession } from './session';
 
 export class ApiError extends Error {
@@ -12,11 +13,14 @@ export class ApiError extends Error {
 
 let refreshing: Promise<boolean> | null = null;
 
-/** Gets a new access token from the refresh cookie. Several callers share one request. */
-export function refreshSession(): Promise<boolean> {
+/**
+ * Gets a new access token from the refresh cookie. Several callers share one request.
+ * wait = false: don't wait for a sleeping server (the app's start: the sign-in page then waits and says so).
+ */
+export function refreshSession(wait = true): Promise<boolean> {
   refreshing ??= (async () => {
     try {
-      const r = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' });
+      const r = await (wait ? fetchAwake : fetch)('/api/auth/refresh', { method: 'POST', credentials: 'include' });
       if (!r.ok) {
         useSession.getState().setToken(null);
         return false;
@@ -40,7 +44,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const token = useSession.getState().accessToken;
   let r: Response;
   try {
-    r = await fetch('/api' + path, {
+    r = await fetchAwake('/api' + path, {
       method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
       credentials: 'include',
       headers: { ...init.headers, ...(init.body !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
@@ -62,7 +66,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     } catch {
       /* not JSON */
     }
-    if (r.status === 429) msg = 'Too many tries. Wait a minute and try again.';
+    if (r.status === 429) msg = isAsleep(r) ? STILL_STARTING : 'Too many tries. Wait a minute and try again.';
     throw new ApiError(r.status, msg, code);
   }
   if (r.status === 204) return undefined as T;

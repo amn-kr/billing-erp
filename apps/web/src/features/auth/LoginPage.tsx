@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ROLE_LABELS, STATES, createBusinessSchema, firstError, type AuthTokens, type MeResponse, type OwnerSignIn } from '@billing/shared';
 import { api, apiWithToken, ApiError, refreshSession, signOut } from '../../lib/api';
+import { STARTING, STILL_STARTING, useServer } from '../../lib/awake';
 import { useSession } from '../../lib/session';
 import { meKey } from '../../lib/me';
 import { useStyles } from '../../lib/useStyles';
@@ -41,6 +42,7 @@ export function LoginPage() {
   const params = new URLSearchParams(window.location.search);
   const token = useSession((s) => s.accessToken);
 
+  const server = useServer((s) => s.state);
   const [view, setView] = useState<View>('vLoad');
   const [mode, setMode] = useState<'in' | 'up'>('in');
   const [busy, setBusy] = useState(false);
@@ -314,7 +316,7 @@ export function LoginPage() {
         <p className="mu" id="legal" style={{ margin: ui.sp('18px 0 0') }}><a className="lnk" href="/privacy.html">Privacy policy</a> · <a className="lnk" href="/terms.html">Terms of service</a></p>
       </section>
       <section className="card" id="box" aria-live="polite">
-        <div id="vLoad" hidden={view !== 'vLoad'}><h2>Loading…</h2><p className="mu">Checking your account.</p></div>
+        <div id="vLoad" hidden={view !== 'vLoad'}><h2>{server === 'starting' ? 'Starting…' : 'Loading…'}</h2><p className="mu">{server === 'starting' ? STARTING : 'Checking your account.'}</p></div>
         <div id="vAuth" hidden={view !== 'vAuth'}>
           <h2 id="authT">{up ? 'Create your account' : 'Sign in'}</h2><p className="mu" id="authS">{up ? 'Then set up your shop in one step.' : 'Welcome back.'}</p>
           <div className="tabs" role="tablist"><button type="button" className={up ? '' : 'on'} data-mode="in" role="tab" onClick={() => pickMode('in')}>Sign in</button><button type="button" className={up ? 'on' : ''} data-mode="up" role="tab" onClick={() => pickMode('up')}>Create account</button></div>
@@ -324,7 +326,7 @@ export function LoginPage() {
             <label>Email<input id="aEmail" type="email" autoComplete="email" required ref={emailRef} /></label>
             <label>Password<input id="aPass" type="password" autoComplete={up ? 'new-password' : 'current-password'} required minLength={up ? 8 : undefined} ref={passRef} /></label>
             <button className="btn p" id="aGo" type="submit" disabled={busy}>{up ? 'Create account' : 'Sign in'}</button>
-            <div className={aErr.ok ? 'msg ok' : 'msg bad'} id="aErr" role="alert">{aErr.text}</div>
+            <div className={aErr.ok || !aErr.text ? 'msg ok' : 'msg bad'} id="aErr" role="alert">{aErr.text || (server === 'starting' ? STARTING : server === 'asleep' ? STILL_STARTING : '')}</div>
           </form>
           {notHere && (
             <div className="note" id="aNotHere" role="alert" style={{ marginTop: ui.sp(12) }}>
