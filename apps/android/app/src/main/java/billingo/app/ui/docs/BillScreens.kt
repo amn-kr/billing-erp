@@ -116,6 +116,13 @@ internal fun BillBadge(s: DocMaths.State) = when (s) {
 /** The two boxes at the top of a list (.dsum): a small label over a bold figure. */
 @Composable
 internal fun DocSum(a: Pair<String, String>, b: Pair<String, String>, bColour: Color = Colours.Text, aColour: Color = Colours.Text) {
+    // a long amount or label is never cut: on a narrow phone or with large text the boxes go one under the other
+    val conf = LocalConfiguration.current
+    val room = conf.screenWidthDp / conf.fontScale
+    if (maxOf(a.second.length, b.second.length) > 11 && room < 330 || maxOf(a.first.length, b.first.length) > 15 && room < 300) {
+        BoxCol { TL(a.first, a.second, aColour); TL(b.first, b.second, bColour) }
+        return
+    }
     // both boxes as tall as the taller one (in Hindi the arrow makes its line a little taller)
     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(a to aColour, b to bColour).forEach { (x, c) ->

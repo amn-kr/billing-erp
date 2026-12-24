@@ -92,6 +92,14 @@ import billingo.app.ui.items.ItemsScreen
 import billingo.app.ui.home.HomeScreen
 import billingo.app.ui.home.LanguageSheet
 import billingo.app.ui.home.SideMenu
+import billingo.app.ui.money.AccountFormScreen
+import billingo.app.ui.money.AccountScreen
+import billingo.app.ui.money.AccountsScreen
+import billingo.app.ui.money.ChequeScreen
+import billingo.app.ui.money.ChequesScreen
+import billingo.app.ui.money.ExpenseFormScreen
+import billingo.app.ui.money.ExpenseScreen
+import billingo.app.ui.money.ExpensesScreen
 import billingo.app.ui.home.SignOutBox
 import billingo.app.ui.signin.DemoSheet
 import billingo.app.ui.signin.SignInScreen
@@ -418,6 +426,50 @@ class MainActivity : AppCompatActivity() {
                                         android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, no), android.widget.Toast.LENGTH_SHORT).show()
                                         m.loadHome(); m.docsChanged()
                                     }
+                                    Route.Expenses -> ExpensesScreen(m.server, m.docsVersion, { close() }, { x -> m.open(Route.Expense(x.id, x.number)) }) { m.open(Route.ExpenseForm()) }
+                                    is Route.Expense -> ExpenseScreen(
+                                        m.server, top.id, top.number, m.docsVersion, { close() },
+                                        onAccount = { a -> m.open(Route.Account(a.id)) },
+                                        onEdit = { m.open(Route.ExpenseForm(top.id)) },
+                                        onGone = { close(); m.loadHome(); m.docsChanged() },
+                                    )
+                                    is Route.ExpenseForm -> ExpenseFormScreen(m.server, top.editId, { close() }) { id, no ->
+                                        // a changed one goes back to its page; a new one opens its page
+                                        if (top.editId != null) close() else swap(Route.Expense(id, no))
+                                        android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, no), android.widget.Toast.LENGTH_SHORT).show()
+                                        m.loadHome(); m.docsChanged()
+                                    }
+                                    Route.Accounts -> AccountsScreen(m.server, m.docsVersion, { close() }, { a -> m.open(Route.Account(a.id)) }, { m.open(Route.AccountForm()) }) { m.loadHome(); m.docsChanged() }
+                                    is Route.Account -> AccountScreen(
+                                        m.server, top.id, m.docsVersion, { close() },
+                                        onEdit = { id -> m.open(Route.AccountForm(id)) },
+                                        // each entry opens what made it (a transfer or hand entry opens in the book itself)
+                                        onOpen = { e ->
+                                            val into = !e.amt.startsWith("-")
+                                            when (e.src) {
+                                                "payment" -> m.open(if (into) Route.Receipt(e.sourceId, e.doc) else Route.PaidOut(e.sourceId, e.doc))
+                                                "expense" -> m.open(Route.Expense(e.sourceId, e.doc))
+                                                "cheque" -> m.open(Route.ChequeView(e.sourceId))
+                                                "sales_document" -> m.open(if (into) Route.Bill(e.sourceId, e.doc) else Route.Credit(e.sourceId, e.doc))
+                                                "purchase_document" -> m.open(if (into) Route.DebitNote(e.sourceId, e.doc) else Route.PurchaseBill(e.sourceId, e.doc))
+                                                "commission_payout" -> m.open(Route.Commission)
+                                            }
+                                        },
+                                        onChanged = { m.loadHome(); m.docsChanged() },
+                                        onGone = { close(); m.docsChanged() },
+                                    )
+                                    is Route.AccountForm -> AccountFormScreen(m.server, top.editId, { close() }) { id, name ->
+                                        if (top.editId != null) close() else swap(Route.Account(id))
+                                        android.widget.Toast.makeText(this@MainActivity, getString(R.string.qt_saved, name), android.widget.Toast.LENGTH_SHORT).show()
+                                        m.docsChanged()
+                                    }
+                                    Route.Cheques -> ChequesScreen(m.server, m.docsVersion, { close() }) { c -> m.open(Route.ChequeView(c.id)) }
+                                    is Route.ChequeView -> ChequeScreen(
+                                        m.server, top.id, m.docsVersion, { close() },
+                                        onParty = { id, name -> m.open(Route.Party(id, name)) },
+                                        onDoc = { what, id, no -> m.open(when (what) { "in" -> Route.Receipt(id, no); "out" -> Route.PaidOut(id, no); else -> Route.Expense(id, no) }) },
+                                        onChanged = { m.loadHome(); m.docsChanged() },
+                                    )
                                     Route.SaleSaved -> SavedScreen(m.sale, features, s.me.business?.itemOptions, onNew = { m.saleAgain(features); swap(Route.Sale) }, onDone = { close() })
                                 }
                                 }
@@ -481,6 +533,10 @@ class MainActivity : AppCompatActivity() {
                                     onOrders = { menuOpen = false; m.open(Route.PurchaseOrders) },
                                     onPaymentsMade = { menuOpen = false; m.open(Route.PaymentsMade) },
                                     onDebits = { menuOpen = false; m.open(Route.DebitNotes) },
+                                    onExpenses = { menuOpen = false; m.open(Route.Expenses) },
+                                    onBanks = { menuOpen = false; m.open(Route.Accounts) },
+                                    onCash = { menuOpen = false; m.open(Route.Account()) },
+                                    onCheques = { menuOpen = false; m.open(Route.Cheques) },
                                     onGst = gst,
                                     onSignOut = { menuOpen = false; signOutOpen = true },
                                     onCheckUpdate = { m.checkUpdate(BuildConfig.VERSION_NAME) },
@@ -491,8 +547,8 @@ class MainActivity : AppCompatActivity() {
                                 )
                             }
                             Pop(createOpen) {
-                                // the sales documents (1st to 5th), Purchase Bill (6th), Purchase Order (7th), Payment Out (8th), New Party (10th) and New Item (11th) and Debit Note (12th) open; the others come in later steps
-                                CreateNewSheet({ createOpen = false }) { i -> createOpen = false; when (i) { 0 -> m.newSale(features); 1 -> m.open(Route.Quotes(pick = true)); 2 -> m.newChallan(features); 3 -> m.open(Route.Receive()); 4 -> m.open(Route.CreditForm()); 5 -> m.newPurchase(features); 6 -> { m.sale.orderNote = getString(R.string.po_note); m.newOrder(features) }; 7 -> m.open(Route.Pay()); 9 -> m.open(Route.PartyForm(null)); 10 -> m.open(Route.ItemForm(null)); 11 -> m.open(Route.DebitForm()); else -> later() } }
+                                // the sales documents (1st to 5th), Purchase Bill (6th), Purchase Order (7th), Payment Out (8th), Expense (9th), New Party (10th) and New Item (11th) and Debit Note (12th) open; the others come in later steps
+                                CreateNewSheet({ createOpen = false }) { i -> createOpen = false; when (i) { 0 -> m.newSale(features); 1 -> m.open(Route.Quotes(pick = true)); 2 -> m.newChallan(features); 3 -> m.open(Route.Receive()); 4 -> m.open(Route.CreditForm()); 5 -> m.newPurchase(features); 6 -> { m.sale.orderNote = getString(R.string.po_note); m.newOrder(features) }; 7 -> m.open(Route.Pay()); 8 -> m.open(Route.ExpenseForm()); 9 -> m.open(Route.PartyForm(null)); 10 -> m.open(Route.ItemForm(null)); 11 -> m.open(Route.DebitForm()); else -> later() } }
                             }
                             Pop(signOutOpen) {
                                 SignOutBox({ signOutOpen = false }) { signOutOpen = false; m.signOut() }

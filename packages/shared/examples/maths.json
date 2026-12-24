@@ -1,5 +1,5 @@
 {
-  "about": "Bills with their exact totals and amounts in words. The web, the server and the phone app must all give these answers. Made by packages/shared/scripts/maths-examples.mjs; do not edit by hand.",
+  "about": "Bills and expenses with their exact totals and amounts in words. The web, the server and the phone app must all give these answers. Made by packages/shared/scripts/maths-examples.mjs; do not edit by hand.",
   "bills": [
     {
       "name": "One item, GST 18%, same state",
@@ -1795,6 +1795,134 @@
             "tax": "1994.36"
           }
         }
+      }
+    }
+  ],
+  "expenses": [
+    {
+      "name": "No GST",
+      "reverseCharge": false,
+      "lines": [
+        {
+          "amt": "18000",
+          "gst": 0
+        }
+      ],
+      "expect": {
+        "total": "18000.00",
+        "gst": "0.00"
+      }
+    },
+    {
+      "name": "GST 18% inside the amount",
+      "reverseCharge": false,
+      "lines": [
+        {
+          "amt": "1180",
+          "gst": 18
+        }
+      ],
+      "expect": {
+        "total": "1180.00",
+        "gst": "180.00"
+      }
+    },
+    {
+      "name": "GST that does not divide evenly",
+      "reverseCharge": false,
+      "lines": [
+        {
+          "amt": "1000",
+          "gst": 18
+        }
+      ],
+      "expect": {
+        "total": "1000.00",
+        "gst": "152.54"
+      }
+    },
+    {
+      "name": "Lines with different rates, rounded once",
+      "reverseCharge": false,
+      "lines": [
+        {
+          "amt": "99.99",
+          "gst": 5
+        },
+        {
+          "amt": "250.50",
+          "gst": 12
+        },
+        {
+          "amt": "1416",
+          "gst": 18
+        },
+        {
+          "amt": "33.33",
+          "gst": 28
+        },
+        {
+          "amt": "40",
+          "gst": 0
+        }
+      ],
+      "expect": {
+        "total": "1839.82",
+        "gst": "254.89"
+      }
+    },
+    {
+      "name": "Three small lines, rounded once",
+      "reverseCharge": false,
+      "lines": [
+        {
+          "amt": "0.10",
+          "gst": 18
+        },
+        {
+          "amt": "0.10",
+          "gst": 18
+        },
+        {
+          "amt": "0.10",
+          "gst": 18
+        }
+      ],
+      "expect": {
+        "total": "0.30",
+        "gst": "0.05"
+      }
+    },
+    {
+      "name": "Reverse charge: GST on top, not paid to the supplier",
+      "reverseCharge": true,
+      "lines": [
+        {
+          "amt": "5000",
+          "gst": 5
+        }
+      ],
+      "expect": {
+        "total": "5000.00",
+        "gst": "250.00"
+      }
+    },
+    {
+      "name": "Reverse charge with paise",
+      "reverseCharge": true,
+      "lines": [
+        {
+          "amt": "333.33",
+          "gst": 18
+        },
+        {
+          "amt": "12.45",
+          "gst": 5
+        }
+      ],
+      "expect": {
+        "total": "345.78",
+        "gst": "60.62"
       }
     }
   ],

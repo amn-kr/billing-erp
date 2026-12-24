@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { expenseTotals } from '../src/expenses';
 import { amountInWords, purchaseTotals, saleTotals, type DocIn, type TotalsOut } from '../src/invoice';
 
 /**
@@ -12,6 +13,7 @@ import { amountInWords, purchaseTotals, saleTotals, type DocIn, type TotalsOut }
 const FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../examples/maths.json');
 const ex = JSON.parse(fs.readFileSync(FILE, 'utf8')) as {
   bills: { name: string; kind: 'sale' | 'purchase'; bill: DocIn; expect: Record<string, unknown> }[];
+  expenses: { name: string; reverseCharge: boolean; lines: { amt: string; gst: number }[]; expect: { total: string; gst: string } }[];
   words: { amount: string; expect: string }[];
 };
 
@@ -35,6 +37,14 @@ describe('shared maths examples (examples/maths.json)', () => {
       expect(shown((b.kind === 'sale' ? saleTotals : purchaseTotals)(b.bill))).toEqual(b.expect);
     });
   }
+
+  it('expenses: the total and the GST in it', () => {
+    expect(ex.expenses.length).toBeGreaterThanOrEqual(5);
+    for (const e of ex.expenses) {
+      const t = expenseTotals(e.lines, e.reverseCharge);
+      expect({ total: f(t.total), gst: f(t.gst) }, e.name).toEqual(e.expect);
+    }
+  });
 
   it('amounts in words', () => {
     for (const w of ex.words) expect(amountInWords(w.amount)).toBe(w.expect);

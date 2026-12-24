@@ -1,5 +1,11 @@
 package billingo.app.ui.parts
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -541,9 +547,13 @@ fun TotalBox(label: String, amount: String, colour: androidx.compose.ui.graphics
 /** A sheet to pick one of a few options (radio rows, design .opt). */
 @Composable
 fun ChoiceSheet(title: String, options: List<String>, selected: Int, onClose: () -> Unit, onPick: (Int) -> Unit) {
+    // choosing needs no keyboard, and it would cover the lower options
+    val keys = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { keys?.hide() }
     Dim(onClose) {
         val close = LocalClose.current
-        Sheet(title) {
+        // a long list (16 expense categories) stays under the status bar and scrolls
+        Box(Modifier.statusBarsPadding().imePadding()) { Sheet(title) { Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             options.forEachIndexed { i, name ->
                 val on = i == selected
                 val shape = RoundedCornerShape(Size.Radius)
@@ -562,7 +572,7 @@ fun ChoiceSheet(title: String, options: List<String>, selected: Int, onClose: ()
                     T(name, weight = FontWeight.SemiBold)
                 }
             }
-        }
+        } } }
     }
 }
 
