@@ -1,5 +1,5 @@
 /**
- * Writes examples/maths.json: bills with their exact totals and amounts in words, worked out by the
+ * Writes examples/maths.json: bills and expenses with their exact totals and amounts in words, worked out by the
  * shared maths (src/invoice.ts). The web, the server and the phone (Kotlin) must all give these same
  * answers; test/maths-examples.test.ts checks the shared code still does (step 8.1d, owner 18 Nov 2026).
  *
@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { amountInWords, purchaseTotals, saleTotals } from '../dist/index.js';
+import { amountInWords, expenseTotals, purchaseTotals, saleTotals } from '../dist/index.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, '../examples/maths.json');
@@ -56,6 +56,17 @@ const BILLS = [
   ['Purchase: reverse charge, rates never include GST', 'purchase', { ...base, incl: true, rcm: true, chGst: true, chTr: '60', bdisc: '25', lines: [L('6', '1840.80')] }],
 ];
 
+/** Expenses (phone, step 8.8): [name, reverse charge, [amount, GST rate][]]. The GST is inside the amount, or on top of it under reverse charge. */
+const EXPENSES = [
+  ['No GST', false, [['18000', 0]]],
+  ['GST 18% inside the amount', false, [['1180', 18]]],
+  ['GST that does not divide evenly', false, [['1000', 18]]],
+  ['Lines with different rates, rounded once', false, [['99.99', 5], ['250.50', 12], ['1416', 18], ['33.33', 28], ['40', 0]]],
+  ['Three small lines, rounded once', false, [['0.10', 18], ['0.10', 18], ['0.10', 18]]],
+  ['Reverse charge: GST on top, not paid to the supplier', true, [['5000', 5]]],
+  ['Reverse charge with paise', true, [['333.33', 18], ['12.45', 5]]],
+];
+
 const WORDS = ['0', '1', '15', '100', '105.50', '1000', '5717', '19999.99', '100000', '1234567.89', '10000000', '999999999.99'];
 
 const f = (v) => v.toFixed(2);
@@ -68,8 +79,13 @@ const shown = (t) => ({
 
 export function build() {
   return {
-    about: 'Bills with their exact totals and amounts in words. The web, the server and the phone app must all give these answers. Made by packages/shared/scripts/maths-examples.mjs; do not edit by hand.',
+    about: 'Bills and expenses with their exact totals and amounts in words. The web, the server and the phone app must all give these answers. Made by packages/shared/scripts/maths-examples.mjs; do not edit by hand.',
     bills: BILLS.map(([name, kind, bill]) => ({ name, kind, bill, expect: shown((kind === 'sale' ? saleTotals : purchaseTotals)(bill)) })),
+    expenses: EXPENSES.map(([name, reverseCharge, L]) => {
+      const lines = L.map(([amt, gst]) => ({ amt, gst }));
+      const t = expenseTotals(lines, reverseCharge);
+      return { name, reverseCharge, lines, expect: { total: f(t.total), gst: f(t.gst) } };
+    }),
     words: WORDS.map((amount) => ({ amount, expect: amountInWords(amount) })),
   };
 }
