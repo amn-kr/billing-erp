@@ -1,0 +1,87 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Salesman payment receipt: design options</title>
+<!-- Open with ?d=a|b|c|e|f (design; f is the simple Receipt Book) and &s=wait|ok|split|long (sample). The picture is 1080 px wide; its height follows the content. Colours: the 20 of docs/MOBILE-PLAN.md only. -->
+<style>
+@font-face{font-family:Inter;font-weight:400;src:url(../../../apps/android/app/src/main/res/font/inter_regular.ttf)}@font-face{font-family:Inter;font-weight:500;src:url(../../../apps/android/app/src/main/res/font/inter_medium.ttf)}
+@font-face{font-family:Inter;font-weight:600;src:url(../../../apps/android/app/src/main/res/font/inter_semibold.ttf)}@font-face{font-family:Inter;font-weight:700;src:url(../../../apps/android/app/src/main/res/font/inter_bold.ttf)}
+*{box-sizing:border-box;margin:0;min-width:0}body{background:#fff}
+#r{width:1080px;position:relative;overflow:hidden;background:#fff;color:#111827;font:500 36px/1.35 Inter}
+svg{display:block;flex:none}.ic{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:32px}.row>:last-child{text-align:right;flex:none}
+.s{color:#4B5563;font-size:34px;font-weight:400}.r{white-space:nowrap}b{font-weight:600}
+/* A: Route */
+.a .hd{position:relative;color:#fff;padding:60px 72px 68px;background:radial-gradient(90% 130% at 100% 0,#1D4ED8,rgba(29,78,216,0)),#1E3A8A}
+.a .map{position:absolute;inset:0;width:100%;height:100%}.a .hd>:not(.map){position:relative}
+.a h1{font-size:50px;font-weight:700;letter-spacing:-.025em;line-height:1.15}.a .hd .s{color:#DBEAFE;margin-top:8px}
+.a .am{margin-top:52px}.a .am span{color:#DBEAFE;font-size:38px}.a .am strong{display:block;font-weight:700;letter-spacing:-.045em;line-height:1.1;margin:2px 0 10px -6px}.a .am strong i{font-style:normal;color:#4ADE80;margin-right:14px;font-size:.62em;font-weight:600;letter-spacing:0}
+.a .words{font-size:36px;font-weight:500}
+.a .no{display:flex;justify-content:space-between;gap:30px;padding:30px 72px;background:#EFF6FF;font-size:36px;color:#1E3A8A;font-weight:600}
+.a .rt{padding:50px 72px 10px}.a .st{display:flex;gap:34px;position:relative;padding-bottom:42px}.a .st:last-child{padding-bottom:28px}
+.a .st:not(:last-child)::before{content:"";position:absolute;left:31px;top:60px;bottom:-6px;width:6px;background:#15803D}.a .st.nx::before{background:repeating-linear-gradient(#E2E8F0 0 16px,transparent 16px 28px)!important}
+.a .dt{width:68px;height:68px;border-radius:50%;background:#15803D;color:#fff;display:grid;place-items:center;flex:none;position:relative}.a .dt .ic{width:36px;height:36px;stroke-width:3.4}.a .dt.w{background:#FFFBEB;color:#B45309;box-shadow:inset 0 0 0 4px #B45309}
+.a .st b{display:block;font-size:42px;letter-spacing:-.015em;line-height:1.25}.a .w1{color:#B45309}.a .g1{color:#15803D}
+.a .tb{margin:0 72px;border-top:3px solid #E2E8F0;padding:30px 0}.a .tb .row{padding:9px 0}.a .tb .row b{font-size:38px}
+.a .lf{margin:0 72px 56px;padding:30px 36px;border-radius:28px;background:#F3F4F6;font-size:38px}.a .lf b{font-size:50px;font-weight:700;letter-spacing:-.02em}
+.ft{color:#4B5563;font-size:32px;font-weight:400}.a .ft{padding:0 72px 58px}
+/* B: Receipt Book */
+.b{display:flex}.b .stub{width:116px;background:#1E3A8A;color:#fff;flex:none;position:relative;display:grid;place-items:center}.b .stub span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:46px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
+.b .stub::after{content:"";position:absolute;right:-13px;top:0;bottom:0;width:26px;background:radial-gradient(circle,#fff 11px,transparent 12px) 0 6px/26px 46px}
+.b .pp{flex:1;padding:62px 64px 56px 70px}.b h1{font-size:54px;font-weight:700;letter-spacing:-.03em;line-height:1.12;color:#1E3A8A}
+.b .top{padding-bottom:32px;border-bottom:5px solid #1E3A8A}.b .top .s{margin-top:8px}.b .nd{padding:28px 0 6px}.b .nd b{font-weight:700}
+.b .ln{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:baseline;margin-top:30px}.b .ln>span{color:#4B5563;font-weight:400;flex:none}.b .ln>b{flex:1 1 auto;border-bottom:3px dotted #6B7280;padding:0 6px 8px;font-size:41px;line-height:1.35;letter-spacing:-.01em}
+.b .bt{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:40px;margin-top:60px}.b .bx{border:5px solid #1E3A8A;border-radius:14px;padding:16px 34px;font-weight:700;letter-spacing:-.03em;color:#1E3A8A;line-height:1.2;white-space:nowrap}
+.b .sg{text-align:center;flex:1 0 auto;min-width:min-content;white-space:nowrap}.b .sg b{display:block;border-bottom:3px solid #111827;padding-bottom:10px;font-size:40px;line-height:1.2}.b .sg span{font-size:34px;color:#4B5563;font-weight:400;display:block;padding-top:10px}
+.b .ft{margin-top:46px;padding-top:28px;border-top:3px solid #E2E8F0}
+/* C: Hisaab */
+.c{background:#F8FAFC;padding:60px 60px 54px}.c h1{font-size:48px;font-weight:700;letter-spacing:-.025em;line-height:1.15}.c .hh{padding:0 48px}.c .hh .s{margin-top:8px}
+.c .sum{background:#fff;border-radius:40px;margin:40px 0 0;padding:44px 48px 40px;box-shadow:0 0 0 2px #E2E8F0}.c .to{font-size:44px;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin-bottom:28px}
+.c .sum .row{padding:10px 0;font-size:40px}.c .sum .row b{font-size:52px;letter-spacing:-.025em}.c .pd{color:#15803D;font-weight:600}.c .pd b{font-weight:700}
+.c .eq{border-top:5px solid #111827;margin-top:16px;padding-top:22px!important;font-weight:600}.c .eq b{font-weight:700}
+.c .nt{display:flex;gap:18px;align-items:center;border-radius:24px;padding:22px 28px;margin-top:28px;background:#FFFBEB;color:#B45309;font-size:35px}.c .nt.ok{background:#F0FDF4;color:#15803D}
+.c .ls{padding:34px 48px 0}.c .ls h2{font-size:34px;font-weight:600;color:#4B5563;margin-bottom:8px}.c .ls .row{padding:9px 0}.c .ls+.ls{margin-top:26px}
+.c .tg{color:#15803D;font-weight:600}.c .tg.p{color:#B45309}.c .ft{padding:36px 48px 0}
+/* E: Simple */
+.e{padding:64px 72px 60px}.e h1{font-size:46px;font-weight:700;letter-spacing:-.025em;line-height:1.2}.e .s{margin-top:6px}
+.e .am{margin:52px 0 44px}.e .am span{color:#15803D;font-size:40px;font-weight:600}.e .am strong{display:block;font-weight:700;letter-spacing:-.045em;line-height:1.15;margin-left:-6px}
+.e .l{border-top:3px solid #E2E8F0;padding:26px 0;font-size:40px}.e .l span{color:#4B5563;font-weight:400;flex:none}.e .l b{flex:0 1 auto}
+.e .ft{border-top:3px solid #E2E8F0;padding-top:32px;font-size:34px}.e .ft.ok{color:#15803D;font-weight:600}
+/* F: Receipt Book, simple (uses B's styles) */
+.f .pp{padding:60px 64px 54px 70px}.f .ln{margin-top:38px}.f .pp{font-size:31px}.f h1{font-size:44px}.f .s{font-size:30px}.f .stub span{font-size:38px}.f .ln>b{font-size:36px}.f .sg b{font-size:34px}.f .sg span{font-size:30px}.f .ft{font-size:30px}.f .nd{padding-bottom:0}.f .bt{margin-top:64px}.f .ft{border:0;padding:0;margin-top:44px}.f .ft.ok{color:#15803D;font-weight:600}
+</style></head><body><div id="r"></div><script>
+var Q=new URLSearchParams(location.search),d=Q.get('d')||'a',s=Q.get('s')||'wait';
+var X={shop:'Sharma Traders',ad:'14, Naya Ganj, Kanpur',ph:'98390 10010',no:'PI-0096',dt:'22 Dec 2026',tm:'11:42 am',to:'Khan Super Mart',ta:'Opposite Bus Stand',by:'Ravi Kumar',amt:7000,words:'Seven Thousand Rupees Only',
+ pay:[['Cash','',7000]],bills:[['INV-0131',2400,0],['INV-0248',1850,0],['INV-0322',2750,450]],adv:0,old:19910,ok:s==='ok'};
+if(s==='split'){X.no='PI-0096, PI-0097';X.pay=[['Cash','',4000],['UPI','Ref 635651220417',3000]]}
+if(s==='long')Object.assign(X,{shop:'Shri Balaji Wholesale Traders And Distributors',ad:'Plot 118, Transport Nagar Industrial Area, Phase 2, Kanpur',to:'Shree Ganesh Departmental And General Store',ta:'Bus Stand Lane 2',by:'Mohammed Imran Siddiqui',amt:1234567.5,words:'Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven Rupees And Fifty Paise Only',pay:[['Cheque','No. 004512',1234567.5]],bills:[['INV-0429',1890,0]],adv:1232677.5,old:1890});
+function R(n){return '₹'+n.toLocaleString('en-IN',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})}
+function ic(p){return '<svg class="ic" viewBox="0 0 24 24">'+p+'</svg>'}
+var CK=ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),CL=ic('<path d="M12 3.5V12.5l6 3.5"/>'),CLK=ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>');
+var MAP='<svg class="map" viewBox="0 0 390 260" preserveAspectRatio="xMidYMid slice" fill="none" stroke="#fff"><g opacity=".06" stroke-width="12"><path d="M-10 90L150 50 260 120 400 70M60-10L110 150 60 310M250-10L230 120 320 310M-10 230L170 190 400 240"/></g><path d="M262 262C268 205 318 215 326 150S350 90 372 -10" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round" opacity=".3"/></svg>';
+var left=X.old-X.amt,chq=X.pay.some(function(p){return p[0]==='Cheque'}),modes=X.pay.map(function(p){return p[0]}).join(' And ');
+var foot='To check this receipt, call '+X.shop+' on <span class="r">'+X.ph+'</span>.'+(chq?' A cheque counts after it clears.':'');
+var hd='<h1>'+X.shop+'</h1><p class="s">'+X.ad+' | <span class="r">'+X.ph+'</span></p>';
+function payRows(){if(X.pay.length===1){var o=X.pay[0];return '<div class="row"><span>Paid In</span><b>'+o[0]+(o[1]?' '+o[1]:'')+'</b></div>'}return X.pay.map(function(p){return '<div class="row"><span>'+p[0]+(p[1]?' <span class="s">'+p[1]+'</span>':'')+'</span><b>'+R(p[2])+'</b></div>'}).join('')}
+var dues=left>=0?['Dues Left',R(left)]:['Advance With Shop',R(-left)],H;
+if(d==='a')H='<div class="hd">'+(X.amt>=1e5?MAP.replace(/<path d="M262.*?\/>/,''):MAP)+hd+'<div class="am"><span>Payment Received</span><strong style="font-size:'+(X.amt>=1e5?128:176)+'px"><i>₹</i>'+R(X.amt).slice(1)+'</strong><p class="words">'+X.words+'</p></div></div>'
+ +'<div class="no"><span>'+(X.pay.length>1?'':'Receipt ')+X.no+'</span><span class="r">'+X.dt+', '+X.tm+'</span></div>'
+ +'<div class="rt"><div class="st"><span class="dt">'+CK+'</span><div><span class="s">Paid By</span><b>'+X.to+'</b><span class="s">'+X.ta+'</span></div></div>'
+ +'<div class="st'+(X.ok?'':' nx')+'"><span class="dt">'+CK+'</span><div><span class="s">Received By Salesman</span><b>'+X.by+'</b></div></div>'
+ +'<div class="st"><span class="dt'+(X.ok?'':' w')+'">'+(X.ok?CK:CL)+'</span><div><span class="s">'+X.shop+'</span><b class="'+(X.ok?'g1':'w1')+'">'+(X.ok?'Confirmed By Shop':'Shop Will Confirm')+'</b></div></div></div>'
+ +'<div class="tb">'+payRows()+'</div><div class="tb">'+X.bills.map(function(b){return '<div class="row"><span>For Bill '+b[0]+'</span><b>'+R(b[1])+'</b></div>'}).join('')+(X.adv?'<div class="row"><span>Kept As Advance</span><b>'+R(X.adv)+'</b></div>':'')+'</div>'
+ +'<div class="lf row"><span>'+dues[0]+'</span><b>'+dues[1]+'</b></div><p class="ft">'+foot+'</p>';
+if(d==='b')H='<div class="stub"><span>Payment Receipt</span></div><div class="pp"><div class="top">'+hd+'</div><div class="nd row"><span>No. <b>'+X.no+'</b></span><span>Date <b>'+X.dt+'</b></span></div>'
+ +[['Received with thanks from',X.to],['The sum of',X.words],['By',X.pay.map(function(p){return p[0]+(p[1]?' ('+p[1]+')':'')+(X.pay.length>1?' '+R(p[2]):'')}).join(', ')],['For bills',X.bills.map(function(b){return b[0]+(b[2]?' (Part)':'')}).join(', ')+(X.adv?', And Advance':'')]].map(function(l){return '<div class="ln"><span>'+l[0]+'</span><b>'+l[1]+'</b></div>'}).join('')
+ +'<div class="bt"><div class="bx" style="font-size:'+(X.amt>=1e5?64:92)+'px">'+R(X.amt)+'</div><div class="sg"><b style="padding-left:12px;padding-right:12px">'+X.by+'</b><span>Received By Salesman</span></div></div>'
+ +'<p class="ft">'+(X.ok?'Confirmed by the shop. ':'The shop will confirm this payment. ')+foot+'</p></div>';
+if(d==='c')H='<div class="hh">'+hd+'</div><div class="sum"><div class="to">'+X.to+'</div><div class="row"><span>Old Dues</span><b>'+R(X.old)+'</b></div><div class="row pd"><span>Paid Now</span><b>− '+R(X.amt)+'</b></div><div class="row eq"><span>'+dues[0]+'</span><b>'+dues[1]+'</b></div>'
+ +'<div class="nt'+(X.ok?' ok':'')+'">'+(X.ok?CK:CLK)+'<span>'+(X.ok?'Confirmed by the shop':'The shop will confirm this payment')+'</span></div></div>'
+ +'<div class="ls"><h2>Bills Paid</h2>'+X.bills.map(function(b){return '<div class="row"><span>'+b[0]+' <span class="tg'+(b[2]?' p':'')+'">'+(b[2]?R(b[2])+' Left':'Fully Paid')+'</span></span><b>'+R(b[1])+'</b></div>'}).join('')+(X.adv?'<div class="row"><span>Kept As Advance</span><b>'+R(X.adv)+'</b></div>':'')+'</div>'
+ +'<div class="ls"><h2>Payment Receipt</h2>'+payRows()+'<div class="row"><span>Receipt No.</span><b>'+X.no+'</b></div><div class="row"><span>Date</span><b>'+X.dt+', '+X.tm+'</b></div><div class="row"><span>Received By</span><b>'+X.by+'</b></div></div><p class="ft">'+foot+'</p>';
+if(d==='e')H='<h1>'+X.shop+'</h1><p class="s">'+X.ph+'</p><div class="am"><span>Payment Received</span><strong style="font-size:'+(X.amt>=1e5?132:180)+'px">'+R(X.amt)+'</strong></div>'
+ +[['From',X.to],['Paid In',X.pay.map(function(p){return p[0]+(X.pay.length>1?' '+R(p[2]):p[0]==='Cheque'?' '+p[1]:'')}).join('<br>')],['Date',X.dt],['Receipt No.',X.no],['Received By',X.by]].map(function(l){return '<div class="row l"><span>'+l[0]+'</span><b>'+l[1]+'</b></div>'}).join('')
+ +'<p class="ft'+(X.ok?' ok':'')+'">'+(X.ok?'Confirmed by the shop.':'The shop will confirm this payment.')+'</p>';
+if(d==='f')H='<div class="stub"><span>Payment Receipt</span></div><div class="pp"><div class="top"><h1>'+X.shop+'</h1><p class="s">'+X.ph+'</p></div><div class="nd row"><span>No. <b>'+X.no+'</b></span><span>Date <b>'+X.dt+'</b></span></div>'
+ +[['Received from',X.to],['By',X.pay.map(function(p){return p[0]+(X.pay.length>1?' '+R(p[2]):p[0]==='Cheque'?' '+p[1]:'')}).join(', ')]].map(function(l){return '<div class="ln"><span>'+l[0]+'</span><b>'+l[1]+'</b></div>'}).join('')
+ +'<div class="bt"><div class="bx" style="font-size:'+(X.amt>=1e5?60:78)+'px">'+R(X.amt)+'</div><div class="sg"><b style="padding-left:12px;padding-right:12px">'+X.by+'</b><span>Received By</span></div></div>'
+ +'<p class="ft'+(X.ok?' ok':'')+'">'+(X.ok?'Confirmed by the shop.':'The shop will confirm this payment.')+'</p></div>';
+var el=document.getElementById('r');el.className=d==='f'?'b f':d;el.innerHTML=H;
+</script></body></html>
