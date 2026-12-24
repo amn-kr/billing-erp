@@ -157,6 +157,7 @@ fun SalesmanApp(s: SmSession, set: SmSettings, offline: Boolean, waking: Boolean
                         page is SmPage.BeatDay -> BeatDayPage(s, d, page.date)
                         page is SmPage.Order -> OrderPage(s, d, page.id)
                         page is SmPage.Payment -> PaymentPage(s, d, page.id)
+                        page is SmPage.Receipt -> ReceiptPage(s, d, page)
                         page is SmPage.Statement -> StatementScreen(s.server, page.id, d.byId[page.id]?.name.orEmpty(), { s.back() }, onLater)
                         page == SmPage.Pad -> OrderPad(s, d)
                         page == SmPage.Pay -> PayPage(s, d)

@@ -43,6 +43,8 @@ sealed interface SmPage {
     data class Order(val id: String) : SmPage
     data class Payment(val id: String) : SmPage
     data class Statement(val id: String) : SmPage
+    /** the JPG for the customer; [saved]: opened by saving a payment, a new one or one changed */
+    data class Receipt(val ids: List<String>, val saved: Saved? = null) : SmPage { enum class Saved { New, Again } }
     /** one of the salesman's beats: this month, and its customers */
     data class Plan(val id: String) : SmPage
     data object Pad : SmPage
@@ -58,7 +60,7 @@ sealed interface SmPage {
  * pages, and the order and payment being made at a shop. Everything is saved on the server at once.
  */
 class SmSession(private val api: Api, private val scope: CoroutineScope, private val features: List<String>, private val store: Store = MemoryStore()) {
-    data class Data(val beat: MyBeat, val shop: SaleMaths.Ctx, val orders: List<OrderRow>, val pays: List<AskedPayment>, val history: BeatHistory, val all: MyBeats, val shifts: List<BeatShift>) {
+    data class Data(val beat: MyBeat, val shop: SaleMaths.Ctx, val orders: List<OrderRow>, val pays: List<AskedPayment>, val history: BeatHistory, val all: MyBeats, val shifts: List<BeatShift>, val biz: billingo.app.data.Shop) {
         val customers: List<PartyFull> = shop.parties.filter { it.kind != "supplier" }
         val byId: Map<String, PartyFull> = customers.associateBy { it.id }
         val stops = SmMaths.stops(beat, byId.keys)
@@ -114,8 +116,9 @@ class SmSession(private val api: Api, private val scope: CoroutineScope, private
         val lists = async { api.priceLists() }
         val prices = async { api.prices() }
         val settings = async { api.settings() }
+        val biz = async { api.shop() }
         val c = SaleMaths.ctx(settings.await(), null, lists.await(), prices.await(), features, items.await(), parties.await())
-        Data(beat.await(), c, orders.await(), pays.await(), history.await(), all.await(), shifts.await())
+        Data(beat.await(), c, orders.await(), pays.await(), history.await(), all.await(), shifts.await(), biz.await())
     }
 
     /* ───────── pages ───────── */
@@ -256,8 +259,8 @@ class SmSession(private val api: Api, private val scope: CoroutineScope, private
         onSaved()
     }
 
-    /** [bills]: what the whole money settles. [onSaved]: the numbers of a new payment, or none after a change. */
-    fun savePayment(bills: List<Pair<String, BigDecimal>>, onError: (ApiError) -> Unit, onSaved: (String?, Int) -> Unit) {
+    /** [bills]: what the whole money settles. Then the receipt opens, over the page the payment came from. */
+    fun savePayment(bills: List<Pair<String, BigDecimal>>, onError: (ApiError) -> Unit) {
         val p = pay ?: return
         val parts = p.parts ?: listOf(SmMaths.Part(p.mode, p.amount, p.ref))
         save(onError) {
@@ -267,11 +270,11 @@ class SmSession(private val api: Api, private val scope: CoroutineScope, private
                     put("allocations", JsonArray(to.map { (bill, a) -> buildJsonObject { put("to", bill); put("amount", a.toPlainString()) } }))
                 }
             }
-            val no = if (rows.size > 1) { api.askSplit(buildJsonObject { put("payments", JsonArray(rows)) }, p.key); null } else api.askPayment(rows[0], p.key, p.editId).number
+            val ids = if (rows.size > 1) api.askSplit(buildJsonObject { put("payments", JsonArray(rows)) }, p.key).payments.map { it.id } else listOf(api.askPayment(rows[0], p.key, p.editId).id)
             if (p.editId == null) finished = finished + p.partyId
             refresh()
             back()
-            onSaved(if (p.editId != null) null else no, rows.size)
+            open(SmPage.Receipt(ids, if (p.editId != null) SmPage.Receipt.Saved.Again else SmPage.Receipt.Saved.New))
         }
     }
 

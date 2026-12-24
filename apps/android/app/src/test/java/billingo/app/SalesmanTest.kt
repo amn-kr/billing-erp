@@ -15,6 +15,7 @@ import billingo.app.data.MyBeatRow
 import billingo.app.data.MyStop
 import billingo.app.data.OrderRow
 import billingo.app.data.ShiftBeat
+import billingo.app.ui.salesman.Receipt
 import billingo.app.ui.salesman.SmMaths
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -128,6 +129,29 @@ class SalesmanTest {
         // bills are filled in order, across the ways; what is left over is advance
         val to = SmMaths.share(listOf("A" to BigDecimal("3500"), "B" to BigDecimal("1000")), listOf(p("Cash", "3000"), p("UPI", "2000")))
         assertEquals(listOf(listOf("A" to 3000), listOf("A" to 500, "B" to 1000)), to.map { l -> l.map { it.first to it.second.toInt() } })
+    }
+
+    @Test
+    fun `the receipt for the customer`() {
+        fun of(vararg p: AskedPayment) = Receipt.of(p.toList(), "Sharma Traders", "98390 10010", "Khan Super Mart")
+        val cash = pay("PI-0096", "k", "2026-12-22", "4000.00").copy(by = "Ravi Kumar")
+        val one = of(cash)
+        assertEquals(Receipt("Sharma Traders", "98390 10010", "PI-0096", "22 Dec 2026", "Khan Super Mart", "Cash", one.amount, "Ravi Kumar", false), one)
+        eq("4000", one.amount)
+        assertEquals("The shop will confirm this payment.", one.note)
+        // paid in two ways: one receipt with both numbers and the whole money
+        val two = of(cash, pay("PI-0097", "k", "2026-12-22", "3000.50", mode = "UPI"))
+        assertEquals("PI-0096, PI-0097", two.numbers)
+        assertEquals("Cash ₹4,000, UPI ₹3,000.50", two.by)
+        eq("7000.50", two.amount)
+        // confirmed only when the owner approved every part
+        assertFalse(of(cash.copy(status = "approved"), cash).confirmed)
+        assertEquals("Confirmed by the shop.", of(cash.copy(status = "approved")).note)
+        assertEquals("Cheque No. 004512", of(cash.copy(mode = "Cheque", reference = " 004512 ")).by)
+        assertEquals("Bank Transfer", of(cash.copy(mode = "Bank transfer", reference = "N1")).by)
+        // a salesman without a name: never their email
+        assertEquals("Salesman", of(cash.copy(by = "ravi@shop.example")).receivedBy)
+        assertEquals("k", Receipt.of(listOf(cash), "", "", "").from)
     }
 
     @Test

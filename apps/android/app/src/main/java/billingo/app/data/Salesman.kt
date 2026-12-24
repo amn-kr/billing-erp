@@ -79,8 +79,14 @@ data class AskedPayment(
     /** why the owner rejected it */
     val note: String = "",
     val paymentId: String? = null,
+    /** who took it */
+    val by: String = "",
     val createdAt: String = "",
 )
+
+/** The parts of a split payment, as saved (POST /receipt-requests/split). */
+@Serializable
+data class SplitSaved(val payments: List<Received> = emptyList())
 
 /** This month up to today at one beat's customers; [shops]: everyone on it this month, one moved away too; [before]: the orders of the month before, up to the same day. */
 @Serializable

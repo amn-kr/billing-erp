@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Salesman payment receipt</title>
+<!-- The JPG a field salesman shares after taking a payment (final, owner, 24 Dec 2026). Drawn in the phone app by SmReceipt.kt with these same sizes.
+     Open with ?s=wait|ok|split|long for the samples. 1080 px wide; the height follows the words. Only the 20 colours of docs/MOBILE-PLAN.md. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;margin:0;min-width:0}body{background:#fff}
+#r{width:1080px;position:relative;overflow:hidden;background:#fff;color:#111827;font:500 36px/1.35 Inter}
+svg{display:block;flex:none}.ic{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:32px}.row>:last-child{text-align:right;flex:none}
+.s{color:#4B5563;font-size:34px;font-weight:400}.r{white-space:nowrap}b{font-weight:600}
+.ft{color:#4B5563;font-size:32px;font-weight:400}
+/* B: Receipt Book */
+.b{display:flex}.b .stub{width:116px;background:#1E3A8A;color:#fff;flex:none;position:relative;display:grid;place-items:center}.b .stub span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:46px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
+.b .stub::after{content:"";position:absolute;right:-13px;top:0;bottom:0;width:26px;background:radial-gradient(circle,#fff 11px,transparent 12px) 0 6px/26px 46px}
+.b .pp{flex:1;padding:62px 64px 56px 70px}.b h1{font-size:54px;font-weight:700;letter-spacing:-.03em;line-height:1.12;color:#1E3A8A}
+.b .top{padding-bottom:32px;border-bottom:5px solid #1E3A8A}.b .top .s{margin-top:8px}.b .nd{padding:28px 0 6px}.b .nd b{font-weight:700}
+.b .ln{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:baseline;margin-top:30px}.b .ln>span{color:#4B5563;font-weight:400;flex:none}.b .ln>b{flex:1 1 auto;border-bottom:3px dotted #6B7280;padding:0 6px 8px;font-size:41px;line-height:1.35;letter-spacing:-.01em}
+.b .bt{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:40px;margin-top:60px}.b .bx{border:5px solid #1E3A8A;border-radius:14px;padding:16px 34px;font-weight:700;letter-spacing:-.03em;color:#1E3A8A;line-height:1.2;white-space:nowrap}
+.b .sg{text-align:center;flex:1 0 auto;min-width:min-content;white-space:nowrap}.b .sg b{display:block;border-bottom:3px solid #111827;padding-bottom:10px;font-size:40px;line-height:1.2}.b .sg span{font-size:34px;color:#4B5563;font-weight:400;display:block;padding-top:10px}
+.b .ft{margin-top:46px;padding-top:28px;border-top:3px solid #E2E8F0}
+/* F: Receipt Book, simple (uses B's styles) */
+.f .pp{padding:60px 64px 54px 70px}.f .ln{margin-top:38px}.f .pp{font-size:31px}.f h1{font-size:44px}.f .s{font-size:30px}.f .stub span{font-size:38px}.f .ln>b{font-size:36px}.f .sg b{font-size:34px}.f .sg span{font-size:30px}.f .ft{font-size:30px}.f .nd{padding-bottom:0}.f .bt{margin-top:64px}.f .ft{border:0;padding:0;margin-top:44px}.f .ft.ok{color:#15803D;font-weight:600}
+</style></head><body><div id="r" class="b f"></div><script>
+var Q=new URLSearchParams(location.search),s=Q.get('s')||'wait';
+var X={shop:'Sharma Traders',ad:'14, Naya Ganj, Kanpur',ph:'98390 10010',no:'PI-0096',dt:'22 Dec 2026',tm:'11:42 am',to:'Khan Super Mart',ta:'Opposite Bus Stand',by:'Ravi Kumar',amt:7000,words:'Seven Thousand Rupees Only',
+ pay:[['Cash','',7000]],bills:[['INV-0131',2400,0],['INV-0248',1850,0],['INV-0322',2750,450]],adv:0,old:19910,ok:s==='ok'};
+if(s==='split'){X.no='PI-0096, PI-0097';X.pay=[['Cash','',4000],['UPI','Ref 635651220417',3000]]}
+if(s==='long')Object.assign(X,{shop:'Shri Balaji Wholesale Traders And Distributors',ad:'Plot 118, Transport Nagar Industrial Area, Phase 2, Kanpur',to:'Shree Ganesh Departmental And General Store',ta:'Bus Stand Lane 2',by:'Mohammed Imran Siddiqui',amt:1234567.5,words:'Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven Rupees And Fifty Paise Only',pay:[['Cheque','No. 004512',1234567.5]],bills:[['INV-0429',1890,0]],adv:1232677.5,old:1890});
+function R(n){return '₹'+n.toLocaleString('en-IN',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})}
+var H='<div class="stub"><span>Payment Receipt</span></div><div class="pp"><div class="top"><h1>'+X.shop+'</h1><p class="s">'+X.ph+'</p></div><div class="nd row"><span>No. <b>'+X.no+'</b></span><span>Date <b>'+X.dt+'</b></span></div>'
+ +[['Received from',X.to],['By',X.pay.map(function(p){return p[0]+(X.pay.length>1?' '+R(p[2]):p[0]==='Cheque'?' '+p[1]:'')}).join(', ')]].map(function(l){return '<div class="ln"><span>'+l[0]+'</span><b>'+l[1]+'</b></div>'}).join('')
+ +'<div class="bt"><div class="bx" style="font-size:'+(X.amt>=1e5?60:78)+'px">'+R(X.amt)+'</div><div class="sg"><b style="padding-left:12px;padding-right:12px">'+X.by+'</b><span>Received By</span></div></div>'
+ +'<p class="ft'+(X.ok?' ok':'')+'">'+(X.ok?'Confirmed by the shop.':'The shop will confirm this payment.')+'</p></div>';
+document.getElementById('r').innerHTML=H;
+</script></body></html>

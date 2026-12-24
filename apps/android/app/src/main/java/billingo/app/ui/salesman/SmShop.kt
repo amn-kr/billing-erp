@@ -374,7 +374,7 @@ internal fun PayPage(s: SmSession, d: SmSession.Data) {
             f.parts.orEmpty().any { SmMaths.num(it.amount).signum() <= 0 } || inParts.compareTo(amount) != 0 -> say(ctx, ctx.getString(R.string.sm_split_each))
             f.parts?.any { it.mode == "Cheque" && it.ref.isBlank() } ?: (f.mode == "Cheque" && f.ref.isBlank()) -> say(ctx, ctx.getString(R.string.sm_enter_cheque))
             dues.data == null -> { dues.reload(); say(ctx, ctx.getString(R.string.sm_bills_loading)) }
-            else -> s.savePayment(split.to, { say(ctx, if (it.code == SmSession.SAVED_BEFORE) ctx.getString(R.string.sm_saved_before) else why(ctx, it)) }) { no, n -> say(ctx, if (f.editId != null) ctx.getString(R.string.sm_sent_again) else if (n > 1) ctx.getString(R.string.sm_pays_saved, n, rs(amount)) else ctx.getString(R.string.sm_pay_saved, no.orEmpty())) }
+            else -> s.savePayment(split.to) { say(ctx, if (it.code == SmSession.SAVED_BEFORE) ctx.getString(R.string.sm_saved_before) else why(ctx, it)) }
         }
     }
     Frame(s, {
@@ -531,5 +531,3 @@ private fun AmountEntry(value: String, onChange: (String) -> Unit) {
 
 /** The messages to a customer, as the web writes them. */
 internal fun orderText(no: String, total: String, date: String) = "we have noted your order $no of ₹${Format.inr(total)} on ${Format.date(date)}."
-internal fun paidText(no: String, amount: String, mode: String, ref: String, date: String, waits: Boolean) =
-    "we have received ₹${Format.inr(amount)} by $mode${if (ref.isBlank()) "" else " (ref $ref)"} on ${Format.date(date)}. Receipt $no${if (waits) " (Pending confirmation)" else ""}."
