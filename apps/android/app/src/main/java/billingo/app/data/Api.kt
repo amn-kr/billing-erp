@@ -252,6 +252,31 @@ class Api(private val base: String, private val store: Store, private val client
         if (id == null) send("POST", "/payments-made", body, Received.serializer(), key = key) else send("PUT", "/payments-made/$id", body, Received.serializer(), passcode = passcode)
     /** undone in the books, hidden from the lists, kept in the records */
     suspend fun deletePaymentMade(id: String, passcode: String? = null) { send<Unit>("POST", "/payments-made/$id/delete", buildJsonObject {}, null, passcode = passcode) }
+    // 8.8: expenses, bank and cash, cheques
+    suspend fun expenses(): List<ExpenseRow> = send("GET", "/expenses", null, ListSerializer(ExpenseRow.serializer()))
+    suspend fun nextExpenseNumber(): NextNumber = send("GET", "/expenses/next-number", null, NextNumber.serializer())
+    /** a new expense ([key]: its one-time key), or a saved one changed (the passcode when the shop asks for it) */
+    suspend fun saveExpense(body: JsonObject, key: String, id: String? = null, passcode: String? = null): SavedNo =
+        if (id == null) send("POST", "/expenses", body, SavedNo.serializer(), key = key) else send("PUT", "/expenses/$id", body, SavedNo.serializer(), passcode = passcode)
+    suspend fun cancelExpense(id: String, passcode: String? = null) { send<Unit>("POST", "/expenses/$id/cancel", buildJsonObject {}, null, passcode = passcode) }
+    suspend fun expenseCategories(): List<ExpenseCategory> = send("GET", "/expense-categories", null, ListSerializer(ExpenseCategory.serializer()))
+    suspend fun addExpenseCategory(name: String): ExpenseCategory = send("POST", "/expense-categories", buildJsonObject { put("name", name) }, ExpenseCategory.serializer())
+    suspend fun accounts(): List<MoneyAccount> = send("GET", "/banking/accounts", null, ListSerializer(MoneyAccount.serializer()))
+    suspend fun book(id: String): Book = send("GET", "/banking/accounts/$id/book", null, Book.serializer())
+    suspend fun saveAccount(body: JsonObject, id: String? = null): Named = send(if (id == null) "POST" else "PUT", "/banking/accounts" + (id?.let { "/$it" } ?: ""), body, Named.serializer())
+    suspend fun removeAccount(id: String) { send<Unit>("POST", "/banking/accounts/$id/remove", buildJsonObject {}, null) }
+    suspend fun bankEntry(id: String): BankEntry = send("GET", "/banking/entries/$id", null, BankEntry.serializer())
+    /** money moved between two accounts, new ([key]: its one-time key) or changed */
+    suspend fun saveBankEntry(body: JsonObject, key: String, id: String? = null, passcode: String? = null): SavedNo =
+        if (id == null) send("POST", "/banking/entries", body, SavedNo.serializer(), key = key) else send("PUT", "/banking/entries/$id", body, SavedNo.serializer(), passcode = passcode)
+    suspend fun cancelBankEntry(id: String, passcode: String? = null) { send<Unit>("POST", "/banking/entries/$id/cancel", buildJsonObject {}, null, passcode = passcode) }
+    suspend fun countCash(counted: String, date: String, key: String): CashCount =
+        send("POST", "/banking/count-cash", buildJsonObject { put("counted", counted); put("date", date) }, CashCount.serializer(), key = key)
+    suspend fun cheques(): List<Cheque> = send("GET", "/banking/cheques", null, ListSerializer(Cheque.serializer()))
+    suspend fun clearCheque(id: String, body: JsonObject) { send<Unit>("POST", "/banking/cheques/$id/clear", body, null) }
+    suspend fun bounceCheque(id: String, body: JsonObject) { send<Unit>("POST", "/banking/cheques/$id/bounce", body, null) }
+    /** back to pending */
+    suspend fun undoCheque(id: String, passcode: String? = null) { send<Unit>("POST", "/banking/cheques/$id/undo", buildJsonObject {}, null, passcode = passcode) }
     suspend fun saleCost(body: JsonObject): SaleCost = send("POST", "/sales/cost", body, SaleCost.serializer())
 
     // 8.10b-3: the field salesman's app

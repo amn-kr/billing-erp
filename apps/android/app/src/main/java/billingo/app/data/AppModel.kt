@@ -83,6 +83,16 @@ sealed interface Route {
     data class PaidOut(val id: String, val number: String) : Route
     /** [billId]: from that bill's Record Payment, so only that bill is ticked */
     data class Pay(val partyId: String? = null, val billId: String? = null, val editId: String? = null) : Route
+    // 8.8: expenses, bank and cash, cheques
+    data object Expenses : Route
+    data class Expense(val id: String, val number: String) : Route
+    data class ExpenseForm(val editId: String? = null) : Route
+    data object Accounts : Route
+    /** an account's book; [id] null: cash in hand */
+    data class Account(val id: String? = null) : Route
+    data class AccountForm(val editId: String? = null) : Route
+    data object Cheques : Route
+    data class ChequeView(val id: String) : Route
 }
 
 /** Home's lists; null when the server refused one (no permission) or it hasn't come yet. */
