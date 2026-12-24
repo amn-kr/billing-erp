@@ -27,10 +27,10 @@ import java.nio.ByteBuffer
 
 /**
  * The invoice paper (8.5d): the same layout the phone turns into a PDF, measured with the same
- * Inter font and drawn into a picture (build/invoice-*.png) to look at beside the web's print.
+ * Arimo font and drawn into a picture (build/invoice-*.png) to look at beside the web's print.
  */
 class InvoicePaperTest {
-    /** Inter's advance widths, read straight from the font file (cmap and hmtx tables), without kerning. */
+    /** Arimo's advance widths, read straight from the font file (cmap and hmtx tables), without kerning. */
     private class Ttf(file: File) {
         private val b = ByteBuffer.wrap(file.readBytes())
         private val tables = (0 until b.getShort(4).toInt()).associate { i ->
@@ -81,20 +81,20 @@ class InvoicePaperTest {
     }
 
     private val fonts = File("src/main/res/font")
-    private val weights = mapOf(400 to "regular", 500 to "medium", 600 to "semibold", 700 to "bold")
-    private val ttf = weights.mapValues { Ttf(fonts.resolve("inter_${it.value}.ttf")) }
-    private fun face(w: Int) = when { w >= 700 -> 700; w >= 600 -> 600; w >= 500 -> 500; else -> 400 }
+    private val weights = mapOf(400 to "regular", 700 to "bold")
+    private val ttf = weights.mapValues { Ttf(fonts.resolve("arimo_${it.value}.ttf")) }
+    private fun face(w: Int) = if (w >= 600) 700 else 400
     private val ink = Ink { s, px, w -> ttf.getValue(face(w)).width(s, px) }
 
     private fun hex(argb: Int) = "#%06x".format(argb and 0xFFFFFF)
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-    /** each page as an SVG with Inter, kerning off (the measuring above has none) */
+    /** each page as an SVG with Arimo, kerning off (the measuring above has none) */
     private fun picture(pages: List<Page>, name: String) {
         val font = fonts.absoluteFile
         pages.forEachIndexed { n, p ->
             val sb = StringBuilder()
-            sb.append("""<svg xmlns="http://www.w3.org/2000/svg" width="${p.w}" height="${p.h}" viewBox="0 0 ${p.w} ${p.h}"><style>${weights.entries.joinToString("") { (w, n) -> "@font-face{font-family:I;font-weight:$w;src:url(file://$font/inter_$n.ttf)}" }}text{font-family:I;font-kerning:none;white-space:pre}</style><rect width="100%" height="100%" fill="#fff"/>""")
+            sb.append("""<svg xmlns="http://www.w3.org/2000/svg" width="${p.w}" height="${p.h}" viewBox="0 0 ${p.w} ${p.h}"><style>${weights.entries.joinToString("") { (w, n) -> "@font-face{font-family:I;font-weight:$w;src:url(file://$font/arimo_$n.ttf)}" }}text{font-family:I;font-kerning:none;white-space:pre}</style><rect width="100%" height="100%" fill="#fff"/>""")
             for (op in p.ops) when (op) {
                 is TextOp -> sb.append("""<text x="${op.x}" y="${op.y}" font-size="${op.px}" font-weight="${face(op.w)}" fill="${hex(op.argb)}"${if (op.spacing > 0) " letter-spacing=\"${op.spacing}\"" else ""}>${esc(op.s)}</text>""")
                 is LineOp -> sb.append("""<line x1="${op.x1}" y1="${op.y1}" x2="${op.x2}" y2="${op.y2}" stroke="${hex(op.argb)}" stroke-width="${op.w}"/>""")

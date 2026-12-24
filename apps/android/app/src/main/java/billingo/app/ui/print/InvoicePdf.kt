@@ -48,15 +48,16 @@ object InvoicePdf {
     private const val PT = 0.75f
 
     internal class Fonts(ctx: Context) {
-        val regular: Typeface = ResourcesCompat.getFont(ctx, R.font.inter_regular) ?: Typeface.DEFAULT
-        val medium: Typeface = ResourcesCompat.getFont(ctx, R.font.inter_medium) ?: regular
-        val semibold: Typeface = ResourcesCompat.getFont(ctx, R.font.inter_semibold) ?: regular
-        val bold: Typeface = ResourcesCompat.getFont(ctx, R.font.inter_bold) ?: Typeface.DEFAULT_BOLD
+        val regular: Typeface = ResourcesCompat.getFont(ctx, R.font.arimo_regular) ?: Typeface.DEFAULT
+        val bold: Typeface = ResourcesCompat.getFont(ctx, R.font.arimo_bold) ?: Typeface.DEFAULT_BOLD
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { fontFeatureSettings = "tnum" }
 
-        /** Inter in 4 weights inside the app: 800 prints as bold */
+        /**
+         * Paper is Arial on the web (owner, 24 Dec 2026). Here it is Arimo, the free font with Arial's widths and
+         * line heights. Two weights, like Arial: 600 and up print bold. The app's screens stay Inter.
+         */
         fun paint(px: Float, w: Int): Paint = paint.apply {
-            typeface = when { w >= 700 -> bold; w >= 600 -> semibold; w >= 500 -> medium; else -> regular }
+            typeface = if (w >= 600) bold else regular
             textSize = px; letterSpacing = 0f
         }
         val ink = Ink { s, px, b -> paint(px, b).measureText(s) }
