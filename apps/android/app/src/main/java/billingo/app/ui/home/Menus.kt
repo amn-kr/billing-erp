@@ -160,6 +160,7 @@ fun SideMenu(
     onBanks: () -> Unit = onLater,
     onCash: () -> Unit = onLater,
     onCheques: () -> Unit = onLater,
+    onReports: () -> Unit = onLater,
     onGst: () -> Unit,
     onSignOut: () -> Unit,
     onCheckUpdate: () -> Unit,
@@ -207,7 +208,7 @@ fun SideMenu(
                 MenuGroup(Icons.Cart, stringResource(R.string.m_purchases), listOf(stringResource(R.string.m_orders), stringResource(R.string.m_purchase_bills), stringResource(R.string.m_paid_out), stringResource(R.string.m_debit_notes)), onLater, mapOf(0 to onOrders, 1 to onPurchaseBills, 2 to onPaymentsMade, 3 to onDebits))
                 MenuLine(Icons.Wallet, stringResource(R.string.m_expenses), onExpenses)
                 MenuGroup(Icons.Rupee, stringResource(R.string.m_banking), listOf(stringResource(R.string.m_banks), stringResource(R.string.m_cash), stringResource(R.string.m_cheques)), onLater, mapOf(0 to onBanks, 1 to onCash, 2 to onCheques))
-                MenuLine(Icons.Chart, stringResource(R.string.m_reports), onLater)
+                MenuLine(Icons.Chart, stringResource(R.string.m_reports), onReports)
                 MenuLine(Icons.Percent, stringResource(R.string.m_gst), onGst) { Badge(stringResource(R.string.soon), BadgeKind.Grey) }
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Colours.Border))
                 // for now here; they move to Settings in 8.10 (design 7.4i)

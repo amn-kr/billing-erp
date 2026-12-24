@@ -73,6 +73,8 @@ import billingo.app.ui.parts.Tabs
 import billingo.app.ui.parts.TotalBox
 import billingo.app.ui.parts.load
 import billingo.app.ui.parts.raised
+import billingo.app.ui.reports.ReportFiles
+import billingo.app.ui.reports.statementFile
 import billingo.app.ui.start.words
 import billingo.app.ui.theme.Colours
 import billingo.app.ui.theme.Size
@@ -380,12 +382,14 @@ private fun call(ctx: Context, phone: String) {
 
 /**
  * Statement (design 7.4b): This Month / Last Month / This Year (FY) / Custom; Opening, Bills,
- * Received, Closing; then every entry with its running balance. Share PDF and Excel come with the
- * invoice PDF step.
+ * Received, Closing; then every entry with its running balance. Excel and Share PDF send the same
+ * files as the Party Statement report (8.9).
  */
 @Composable
-fun StatementScreen(api: Api, id: String, name: String, onBack: () -> Unit, onLater: () -> Unit) {
+fun StatementScreen(api: Api, id: String, name: String, onBack: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember { mutableStateOf("") }
     val hi = hindi()
     val today = Format.todayIso()
     var per by rememberSaveable { mutableIntStateOf(2) }
@@ -405,9 +409,22 @@ fun StatementScreen(api: Api, id: String, name: String, onBack: () -> Unit, onLa
         }, y, m - 1, d).show()
     }
 
+    fun send(excel: Boolean) {
+        val s = st.data ?: return
+        if (busy.isNotEmpty()) return
+        busy = if (excel) "excel" else "pdf"
+        scope.launch {
+            try { if (!ReportFiles.send(ctx, statementFile(ctx, api, s, excel).first)) Toast.makeText(ctx, R.string.pdf_no_app, Toast.LENGTH_SHORT).show() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: billingo.app.data.ApiError) { Toast.makeText(ctx, if (e.status == 0) ctx.getString(R.string.no_internet) else e.message, Toast.LENGTH_SHORT).show() }
+            catch (_: Exception) { Toast.makeText(ctx, R.string.rp_file_failed, Toast.LENGTH_SHORT).show() }
+            finally { busy = "" }
+        }
+    }
+
     Frame(stringResource(R.string.st_title), name, onBack, foot = {
-        Btn(stringResource(R.string.st_excel), onLater, Modifier.weight(1f), Kind.Soft)
-        Btn(stringResource(R.string.st_pdf), onLater, Modifier.weight(1f), Kind.Blue, Icons.Share)
+        Btn(stringResource(R.string.st_excel), { send(true) }, Modifier.weight(1f), Kind.Soft, busy = busy == "excel")
+        Btn(stringResource(R.string.st_pdf), { send(false) }, Modifier.weight(1f), Kind.Blue, Icons.Share, busy = busy == "pdf")
     }) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Chips(listOf(stringResource(R.string.st_month), stringResource(R.string.st_last), stringResource(R.string.st_fy), stringResource(R.string.st_custom)), per, ::pick) }

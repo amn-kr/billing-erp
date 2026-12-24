@@ -79,13 +79,18 @@ data class StatementRow(
     val date: String,
     val no: String = "",
     val type: String,
+    /** "Sale", "Sale (cancelled)", "Payment received", … and what the entry says about itself */
+    val kind: String = "",
+    val info: String = "",
+    /** payments and refunds: Cash, UPI, … */
+    val mode: String = "",
     @Serializable(with = Exact::class) val dr: BigDecimal = BigDecimal.ZERO,
     @Serializable(with = Exact::class) val cr: BigDecimal = BigDecimal.ZERO,
     @Serializable(with = Exact::class) val run: BigDecimal = BigDecimal.ZERO,
 )
 
 @Serializable
-data class StatementParty(val name: String, val sup: Boolean = false)
+data class StatementParty(val name: String, val sup: Boolean = false, val id: String = "", val phone: String = "")
 
 /** A party's statement for a period (GET /reports/statement/:id): opening, entries with running balance, closing. */
 @Serializable
@@ -98,4 +103,5 @@ data class Statement(
     @Serializable(with = Exact::class) val dr: BigDecimal = BigDecimal.ZERO,
     @Serializable(with = Exact::class) val cr: BigDecimal = BigDecimal.ZERO,
     @Serializable(with = Exact::class) val close: BigDecimal = BigDecimal.ZERO,
+    @Serializable(with = Exact::class) val overdue: BigDecimal = BigDecimal.ZERO,
 )

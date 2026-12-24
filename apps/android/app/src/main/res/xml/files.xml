@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- the only files the app shares: invoice PDFs (step 8.5d) and payment receipts, in its cache -->
+<!-- the only files the app shares: invoice PDFs (step 8.5d) and payment receipts and reports, in its cache -->
 <paths>
     <cache-path name="pdf" path="pdf/" />
     <cache-path name="receipt" path="receipt/" />
+    <cache-path name="reports" path="reports/" />
 </paths>
