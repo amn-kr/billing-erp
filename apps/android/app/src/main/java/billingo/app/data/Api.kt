@@ -87,7 +87,8 @@ data class Me(val user: MeUser, val business: MeBusiness? = null, val role: Stri
  * token stays in memory and is renewed by itself when the server says it ran out.
  *
  * The free server sleeps when unused; the first call can take up to a minute ("Server Is Waking
- * Up…"), so the waiting time is long.
+ * Up…"), so the waiting time is long. Sometimes the hosting refuses to wake it (a 429 that never
+ * reached our server): the same call is then sent again by itself, see [WAKE_WAITS].
  */
 class Api(private val base: String, private val store: Store, private val client: OkHttpClient = defaultClient()) {
     @Volatile var access: String? = null
@@ -315,7 +316,7 @@ class Api(private val base: String, private val store: Store, private val client
     suspend fun logout() {
         val rt = store.refreshToken
         try {
-            if (rt != null) send<Unit>("POST", "/auth/logout", null, null, auth = false, refresh = rt)
+            if (rt != null) send<Unit>("POST", "/auth/logout", null, null, auth = false, refresh = rt, wake = false)
         } catch (_: ApiError) {
             // signing out on the phone must work without internet
         }
@@ -358,8 +359,10 @@ class Api(private val base: String, private val store: Store, private val client
         key: String? = null,
         /** the transaction passcode (Settings › Transactions) for an edit or cancel; never kept */
         passcode: String? = null,
+        /** wait for a sleeping server; false for signing out, which must be quick */
+        wake: Boolean = true,
     ): T {
-        val r = withSlowWatch { withContext(Dispatchers.IO) {
+        val r = withSlowWatch { untilAwake(wake) { withContext(Dispatchers.IO) {
             val b = Request.Builder().url(base.trimEnd('/') + "/api" + path)
                 .header("x-app-client", "phone")
                 .header("Accept", "application/json")
@@ -374,13 +377,31 @@ class Api(private val base: String, private val store: Store, private val client
             } catch (e: IOException) {
                 throw ApiError(0, NO_INTERNET)
             }
-        } }
+        } } }
         val (code, text) = r
-        if (code == 401 && auth && again && store.refreshToken != null && renew()) return send(method, path, body, answer, auth, refresh, again = false, key = key, passcode = passcode)
+        if (code == 401 && auth && again && store.refreshToken != null && renew()) return send(method, path, body, answer, auth, refresh, again = false, key = key, passcode = passcode, wake = wake)
         if (code !in 200..299) throw problem(code, text)
         @Suppress("UNCHECKED_CAST")
         return if (answer == null || text.isBlank()) Unit as T else JSON.decodeFromString(answer, text)
     }
+
+    /**
+     * The hosting's own 429 means the sleeping server was not woken and never saw the call, so
+     * sending the same call again is safe, a save too. Anything else is the answer.
+     */
+    private suspend fun untilAwake(wake: Boolean, call: suspend () -> Pair<Int, String>): Pair<Int, String> {
+        var r = call()
+        if (wake) for (wait in WAKE_WAITS) {
+            if (!asleep(r.first, r.second)) break
+            delay(wait)
+            r = call()
+        }
+        return r
+    }
+
+    /** Our server's refusals are JSON objects ("ThrottlerException"); the hosting's are plain text or a web page. */
+    private fun asleep(code: Int, text: String): Boolean =
+        code == 429 && try { JSON.parseToJsonElement(text) !is JsonObject } catch (_: Exception) { true }
 
     private suspend fun <T> withSlowWatch(work: suspend () -> T): T = coroutineScope {
         var counted = false
@@ -389,6 +410,7 @@ class Api(private val base: String, private val store: Store, private val client
     }
 
     private fun problem(code: Int, text: String): ApiError {
+        if (asleep(code, text)) return ApiError(code, "The server is still starting. Try again in a minute.", ASLEEP)
         val o = try { JSON.parseToJsonElement(text) as? JsonObject } catch (_: Exception) { null }
         val m = when (val v = o?.get("message")) {
             is JsonArray -> v.firstOrNull()?.jsonPrimitive?.contentOrNull
@@ -409,6 +431,10 @@ class Api(private val base: String, private val store: Store, private val client
         const val PASSCODE_HEADER = "x-txn-passcode"
         const val PASSCODE = "passcode"
         const val SLOW_MS = 4_000L
+        /** the hosting did not wake the sleeping server, even after [WAKE_WAITS] */
+        const val ASLEEP = "asleep"
+        /** pauses between tries while the hosting refuses to wake the server: about two minutes in all, not in a hurry */
+        val WAKE_WAITS = listOf(5_000L, 10_000L, 15_000L, 20_000L, 20_000L, 25_000L, 25_000L)
         val JSON = Json { ignoreUnknownKeys = true; explicitNulls = false }
         private val JSON_TYPE = "application/json".toMediaType()
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()

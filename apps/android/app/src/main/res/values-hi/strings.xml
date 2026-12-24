@@ -44,7 +44,9 @@
     <string name="unlock_title">BillinGo खोलें</string>
     <string name="unlock_sub">सेंसर छुएँ, या फ़ोन का स्क्रीन लॉक इस्तेमाल करें।</string>
     <string name="sign_in_password">पासवर्ड से साइन इन करें</string>
-    <string name="connecting">जुड़ रहा है…</string>
+    <string name="starting">शुरू हो रहा है…</string>
+    <string name="shop_open">खुला है</string>
+    <string name="server_asleep">सर्वर अभी चालू हो रहा है। एक मिनट बाद फिर कोशिश करें।</string>
     <string name="try_again">फिर कोशिश करें</string>
     <string name="home_next">होम ऐप के अगले वर्शन में आएगा।</string>
     <string name="signed_in_as">%1$s से साइन इन है</string>
