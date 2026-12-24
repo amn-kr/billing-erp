@@ -47,6 +47,9 @@ import billingo.app.ui.parties.PartiesScreen
 import billingo.app.ui.parties.PartyFormScreen
 import billingo.app.ui.parties.PartyScreen
 import billingo.app.ui.parties.StatementScreen
+import billingo.app.ui.reports.ReportLinks
+import billingo.app.ui.reports.ReportScreen
+import billingo.app.ui.reports.ReportsScreen
 import billingo.app.ui.blocks.BlocksScreen
 import billingo.app.ui.home.CreateNewSheet
 import billingo.app.ui.docs.BillScreen
@@ -266,7 +269,22 @@ class MainActivity : AppCompatActivity() {
                                         onSaved = { id, name -> if (top.forSale) { if (here()) { m.back(); m.back(); m.saleParty(features, id) } } else swap(Route.Party(id, name)); m.loadHome() },
                                         onGone = { top.id?.let(m::leaveParty); m.loadHome() },
                                     )
-                                    is Route.Statement -> StatementScreen(m.server, top.id, top.name, { close() }, later)
+                                    is Route.Statement -> StatementScreen(m.server, top.id, top.name) { close() }
+                                    Route.Reports -> ReportsScreen(features, { close() }) { k -> m.open(Route.Report(k)) }
+                                    is Route.Report -> ReportScreen(
+                                        m.server, top.key, top.arg, top.name, top.per, top.from, top.to, m.docsVersion, features, s.me.business?.itemOptions, { close() },
+                                        ReportLinks(
+                                            report = { k, a, n, per, f, t -> m.open(Route.Report(k, a, n, per, f, t)) },
+                                            item = { id, n -> m.open(Route.Item(id, n)) },
+                                            expense = { id, no -> m.open(Route.Expense(id, no)) },
+                                            doc = { t, id, no ->
+                                                m.open(when (t) {
+                                                    "Purchase" -> Route.PurchaseBill(id, no); "Payment-In" -> Route.Receipt(id, no); "Payment-Out" -> Route.PaidOut(id, no)
+                                                    "Credit note" -> Route.Credit(id, no); "Debit note" -> Route.DebitNote(id, no); else -> Route.Bill(id, no)
+                                                })
+                                            },
+                                        ),
+                                    )
                                     Route.Sale -> SaleScreen(
                                         m.sale, { close() }, { m.open(Route.SaleCustomer) }, { k, item -> m.open(Route.SaleLine(k, item)) },
                                         onSaved = {
@@ -537,6 +555,7 @@ class MainActivity : AppCompatActivity() {
                                     onBanks = { menuOpen = false; m.open(Route.Accounts) },
                                     onCash = { menuOpen = false; m.open(Route.Account()) },
                                     onCheques = { menuOpen = false; m.open(Route.Cheques) },
+                                    onReports = { menuOpen = false; m.open(Route.Reports) },
                                     onGst = gst,
                                     onSignOut = { menuOpen = false; signOutOpen = true },
                                     onCheckUpdate = { m.checkUpdate(BuildConfig.VERSION_NAME) },

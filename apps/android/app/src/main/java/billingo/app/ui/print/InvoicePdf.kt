@@ -47,7 +47,7 @@ object InvoicePdf {
     /** CSS px → PDF points (96 → 72 per inch) */
     private const val PT = 0.75f
 
-    private class Fonts(ctx: Context) {
+    internal class Fonts(ctx: Context) {
         val regular: Typeface = ResourcesCompat.getFont(ctx, R.font.inter_regular) ?: Typeface.DEFAULT
         val medium: Typeface = ResourcesCompat.getFont(ctx, R.font.inter_medium) ?: regular
         val semibold: Typeface = ResourcesCompat.getFont(ctx, R.font.inter_semibold) ?: regular
@@ -92,7 +92,7 @@ object InvoicePdf {
         Made(file, title, v, s.name.ifBlank { "My Business" }, o.paper)
     }
 
-    private fun write(ctx: Context, pages: List<Page>, title: String, f: Fonts): File {
+    internal fun write(ctx: Context, pages: List<Page>, title: String, f: Fonts): File {
         val dir = File(ctx.cacheDir, "pdf").apply { mkdirs() }
         // only the newest few bills are kept
         dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(10)?.forEach { it.delete() }

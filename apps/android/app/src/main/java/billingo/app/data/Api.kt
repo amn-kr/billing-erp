@@ -278,6 +278,14 @@ class Api(private val base: String, private val store: Store, private val client
     suspend fun bounceCheque(id: String, body: JsonObject) { send<Unit>("POST", "/banking/cheques/$id/bounce", body, null) }
     /** back to pending */
     suspend fun undoCheque(id: String, passcode: String? = null) { send<Unit>("POST", "/banking/cheques/$id/undo", buildJsonObject {}, null, passcode = passcode) }
+    // 8.9: reports
+    suspend fun reportParties(): List<ReportParty> = send("GET", "/reports/parties", null, ListSerializer(ReportParty.serializer()))
+    suspend fun allParties(): List<PartyBalance> = send("GET", "/reports/all-parties", null, ListSerializer(PartyBalance.serializer()))
+    suspend fun partyActivity(from: String, to: String): List<PartyActivity> = send("GET", "/reports/party-activity?from=$from&to=$to", null, ListSerializer(PartyActivity.serializer()))
+    suspend fun partyItems(id: String, from: String, to: String): PartyItems = send("GET", "/reports/party-items/$id?from=$from&to=$to", null, PartyItems.serializer())
+    suspend fun batchStock(): List<BatchStock> = send("GET", "/reports/batches", null, ListSerializer(BatchStock.serializer()))
+    suspend fun expiryStock(today: String): ExpiryStock = send("GET", "/reports/expiry?today=$today", null, ExpiryStock.serializer())
+    suspend fun batchSales(from: String, to: String): List<BatchSold> = send("GET", "/reports/batch-sales?from=$from&to=$to", null, ListSerializer(BatchSold.serializer()))
     suspend fun saleCost(body: JsonObject): SaleCost = send("POST", "/sales/cost", body, SaleCost.serializer())
 
     // 8.10b-3: the field salesman's app
