@@ -97,6 +97,42 @@ class ApiTest {
         try { api.login("a@example.com", "x"); fail() } catch (e: ApiError) { assertEquals(0, e.status) }
     }
 
+    /** what Render answers when it will not wake the sleeping server yet */
+    private fun asleep() = MockResponse().setResponseCode(429).setHeader("Content-Type", "text/plain; charset=utf-8").setHeader("x-render-routing", "hibernate-rate-limited").setBody("Too Many Requests\n")
+
+    @Test fun `a sleeping server is asked again by itself, with the same call`() = runTest {
+        store.refreshToken = "R0"
+        server.enqueue(asleep())
+        server.enqueue(asleep().setHeader("Content-Type", "text/html").setBody("<!DOCTYPE html><title>Just a moment...</title>"))
+        server.enqueue(json(200, tokens))
+        assertTrue(api.renew())
+        assertEquals(3, server.requestCount)
+        repeat(3) { val r = server.takeRequest(); assertEquals("/api/auth/refresh", r.path); assertEquals("R0", r.getHeader("x-refresh-token")) }
+        assertEquals("R1", store.refreshToken)
+    }
+
+    @Test fun `a server that stays asleep is not called too many tries, and the sign-in is kept`() = runTest {
+        store.refreshToken = "R0"
+        repeat(Api.WAKE_WAITS.size + 1) { server.enqueue(asleep()) }
+        try { api.renew(); fail() } catch (e: ApiError) { assertEquals(Api.ASLEEP, e.code); assertFalse(e.message.contains("Too many tries")) }
+        assertEquals(Api.WAKE_WAITS.size + 1, server.requestCount)
+        assertEquals("R0", store.refreshToken)
+    }
+
+    @Test fun `real too many tries is not sent again`() = runTest {
+        server.enqueue(json(429, """{"statusCode":429,"message":"ThrottlerException: Too Many Requests"}"""))
+        try { api.login("a@example.com", "x"); fail() } catch (e: ApiError) { assertEquals("Too many tries. Wait a minute and try again.", e.message); assertNull(e.code) }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun `signing out does not wait for a sleeping server`() = runTest {
+        store.refreshToken = "R1"
+        server.enqueue(asleep())
+        api.logout()
+        assertEquals(1, server.requestCount)
+        assertNull(store.refreshToken)
+    }
+
     @Test fun `signing out works even without internet`() = runTest {
         store.refreshToken = "R1"
         server.shutdown()
