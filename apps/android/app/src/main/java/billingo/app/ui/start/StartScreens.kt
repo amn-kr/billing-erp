@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import billingo.app.R
+import billingo.app.data.Api
 import billingo.app.data.ApiError
 import billingo.app.data.AppModel
 import billingo.app.data.Me
@@ -49,7 +52,6 @@ import billingo.app.ui.parts.Icons
 import billingo.app.ui.parts.Kind
 import billingo.app.ui.parts.LinkButton
 import billingo.app.ui.parts.Logo
-import billingo.app.ui.parts.Spinner
 import billingo.app.ui.parts.SwitchRow
 import billingo.app.ui.parts.T
 import billingo.app.ui.parts.TopBar
@@ -63,6 +65,7 @@ import billingo.app.ui.theme.Size
 fun words(e: ApiError?): String? = when {
     e == null -> null
     e.status == 0 -> stringResource(R.string.no_internet)
+    e.code == Api.ASLEEP -> stringResource(R.string.server_asleep)
     e.code == AppModel.NEED_EMAIL -> stringResource(R.string.need_email)
     e.code == AppModel.NEED_PASSWORD -> stringResource(R.string.need_password)
     e.code == AppModel.OWNER_ACCOUNT -> stringResource(R.string.owner_account)
@@ -72,23 +75,24 @@ fun words(e: ApiError?): String? = when {
 @Composable
 private fun hindi() = LocalConfiguration.current.locales[0].language == "hi"
 
-/** Opening: the logo while the sign-in is renewed; if the server can't be reached, why, and Try Again. */
+/**
+ * Opening: the logo and the Shop Opening story while the sign-in is renewed (the free server can
+ * take a minute to wake); if the server can't be reached, why, and Try Again.
+ */
 @Composable
 fun StartingScreen(problem: ApiError?, onRetry: () -> Unit, onSignIn: () -> Unit) {
+    // kept across Try Again, so the shutter opens only once
+    val clock = remember { mutableFloatStateOf(0f) }
+    if (problem == null) { ShopOpening(clock); return }
     Column(
         Modifier.fillMaxSize().background(Colours.Page).systemBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
         Logo(size = 72.dp, corner = 22.dp, letter = 32f)
-        if (problem == null) {
-            Spinner(Colours.Blue, 24.dp)
-            T(stringResource(R.string.connecting), colour = Colours.Text2, size = 13.sp)
-        } else {
-            T(words(problem) ?: "", colour = Colours.Red, align = TextAlign.Center)
-            Btn(stringResource(R.string.try_again), onRetry, Modifier.fillMaxWidth(), pill = true)
-            LinkButton(stringResource(R.string.sign_in_password), onSignIn)
-        }
+        T(words(problem) ?: "", colour = Colours.Red, align = TextAlign.Center)
+        Btn(stringResource(R.string.try_again), onRetry, Modifier.fillMaxWidth(), pill = true)
+        LinkButton(stringResource(R.string.sign_in_password), onSignIn)
     }
 }
 
