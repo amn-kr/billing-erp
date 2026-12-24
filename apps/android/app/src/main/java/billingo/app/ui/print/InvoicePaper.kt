@@ -22,7 +22,7 @@ fun Ink.width(s: String, px: Float, bold: Boolean) = width(s, px, if (bold) 700 
 
 sealed interface Op
 /** text with its baseline at [y]; [spacing] is extra space after each letter */
-data class TextOp(val s: String, val x: Float, val y: Float, val px: Float, val w: Int, val argb: Int, val spacing: Float = 0f) : Op
+data class TextOp(val s: String, val x: Float, val y: Float, val px: Float, val w: Int, val argb: Int, val spacing: Float = 0f, val italic: Boolean = false) : Op
 data class LineOp(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val argb: Int, val w: Float = 1f) : Op
 /** a rounded outline (the CANCELLED stamp) */
 data class FrameOp(val x: Float, val y: Float, val w: Float, val h: Float, val r: Float, val argb: Int, val stroke: Float) : Op
@@ -55,9 +55,9 @@ fun argbOf(hex: String): Int {
 }
 
 /** A laid-out piece of the paper: its height for its width, and how to draw it at a place. */
-private class Blk(val h: Float, val draw: (Page, Float, Float) -> Unit)
+internal class Blk(val h: Float, val draw: (Page, Float, Float) -> Unit)
 
-private class Lay(val ink: Ink, val fs: Float, val ratio: Float = LH) {
+internal class Lay(val ink: Ink, val fs: Float, val ratio: Float = LH) {
     val sm = fs * 0.92f
 
     fun lh(px: Float) = px * ratio
@@ -169,7 +169,9 @@ private fun shareWidths(min: List<Float>, max: List<Float>, w: Float): List<Floa
  */
 fun paperPages(d: PDoc, o: PrintOpts, biz: Biz, ink: Ink): List<Page> {
     val list = if (d.kind == "invoice") copiesOf(o) else listOf("")
-    return (list.ifEmpty { listOf("") }).flatMap { if (o.theme == "simple") simple(d, o, biz, ink, it) else classic(d, o, biz, ink, it) }
+    return (list.ifEmpty { listOf("") }).flatMap {
+        when (o.theme) { "simple" -> simple(d, o, biz, ink, it); "tally" -> tally(d, o, biz, ink, it); else -> classic(d, o, biz, ink, it) }
+    }
 }
 
 /** app.css table{font-size:13px}: every table on the web (the item table, the GST table) is 13 px, whatever the text size */

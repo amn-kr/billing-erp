@@ -70,6 +70,8 @@ data class PrintOpts(
     val terms: String = "",
     val sign: String = "Authorized Signatory",
     val payMode: Boolean = true,
+    /** Tally layout: the Declaration beside the signature (the web's default words) */
+    val declaration: String = "We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.",
     val copies: Map<String, Boolean> = mapOf("orig" to true, "dup" to false, "trip" to false),
 ) {
     /** paper width and height in CSS px */
@@ -120,7 +122,7 @@ data class PrintOpts(
                 margin = pick("margin", d.margin, Opts.MARGIN_PX.keys), area = pick("area", d.area, setOf("auto", "fill", "min")), minRows = str("minRows", d.minRows),
                 totalQty = bool("totalQty", d.totalQty), received = bool("received", d.received), balance = bool("balance", d.balance), partyBal = bool("partyBal", d.partyBal),
                 taxTable = bool("taxTable", d.taxTable), saved = bool("saved", d.saved), words = bool("words", d.words), grouping = bool("grouping", d.grouping),
-                description = bool("description", d.description), terms = str("terms", d.terms), sign = str("sign", d.sign), payMode = bool("payMode", d.payMode),
+                description = bool("description", d.description), terms = str("terms", d.terms), sign = str("sign", d.sign), payMode = bool("payMode", d.payMode), declaration = str("declaration", d.declaration),
                 copies = mapOf("orig" to copy("orig"), "dup" to copy("dup"), "trip" to copy("trip")),
             )
         }

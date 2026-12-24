@@ -111,7 +111,9 @@ data class StockBatch(val id: String? = null, val no: String = "", val expiry: S
 data class PastPrice(val date: String, val number: String, val qty: String = "0", val price: String = "0", val discPct: String = "0")
 
 @Serializable
-data class DocParty(val id: String, val name: String = "", val phone: String? = null, val gstin: String? = null, val city: String? = null, val gstType: String? = null)
+data class DocParty(val id: String, val name: String = "", val phone: String? = null, val gstin: String? = null, val city: String? = null, val gstType: String? = null,
+    /** printed in full by the Tally layout: billing address line, PIN, shipping address, state code */
+    val address: String? = null, val pin: String? = null, val shipping: String? = null, val state: String? = null)
 
 /** A quotation in the list (GET /sales?kind=quotation). */
 @Serializable

@@ -50,14 +50,16 @@ object InvoicePdf {
     internal class Fonts(ctx: Context) {
         val regular: Typeface = ResourcesCompat.getFont(ctx, R.font.arimo_regular) ?: Typeface.DEFAULT
         val bold: Typeface = ResourcesCompat.getFont(ctx, R.font.arimo_bold) ?: Typeface.DEFAULT_BOLD
+        /** Tally's CGST / SGST rows and "E. & O.E"; its letters are as wide as the regular ones, so the measuring needs only [ink] */
+        val italic: Typeface = ResourcesCompat.getFont(ctx, R.font.arimo_italic) ?: regular
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { fontFeatureSettings = "tnum" }
 
         /**
          * Paper is Arial on the web (owner, 24 Dec 2026). Here it is Arimo, the free font with Arial's widths and
          * line heights. Two weights, like Arial: 600 and up print bold. The app's screens stay Inter.
          */
-        fun paint(px: Float, w: Int): Paint = paint.apply {
-            typeface = if (w >= 600) bold else regular
+        fun paint(px: Float, w: Int, i: Boolean = false): Paint = paint.apply {
+            typeface = if (w >= 600) bold else if (i) italic else regular
             textSize = px; letterSpacing = 0f
         }
         val ink = Ink { s, px, b -> paint(px, b).measureText(s) }
@@ -108,7 +110,7 @@ object InvoicePdf {
                 cv.scale(PT, PT)
                 for (op in p.ops) when (op) {
                     is TextOp -> {
-                        val paint = f.paint(op.px, op.w).apply { color = op.argb; letterSpacing = op.spacing / op.px }
+                        val paint = f.paint(op.px, op.w, op.italic).apply { color = op.argb; letterSpacing = op.spacing / op.px }
                         cv.drawText(op.s, op.x, op.y, paint)
                     }
                     is LineOp -> { line.color = op.argb; line.strokeWidth = op.w; cv.drawLine(op.x1, op.y1, op.x2, op.y2, line) }

@@ -10,6 +10,11 @@ import billingo.app.ui.print.FrameOp
 import billingo.app.ui.print.Ink
 import billingo.app.ui.print.LineOp
 import billingo.app.ui.print.Page
+import billingo.app.ui.print.ShipTo
+import billingo.app.ui.print.hsnRows
+import billingo.app.ui.print.splitPages
+import billingo.app.ui.print.dMon
+import billingo.app.ui.print.Opts
 import billingo.app.ui.print.PrintOpts
 import billingo.app.ui.print.TextOp
 import billingo.app.ui.print.batchPrintLine
@@ -94,9 +99,9 @@ class InvoicePaperTest {
         val font = fonts.absoluteFile
         pages.forEachIndexed { n, p ->
             val sb = StringBuilder()
-            sb.append("""<svg xmlns="http://www.w3.org/2000/svg" width="${p.w}" height="${p.h}" viewBox="0 0 ${p.w} ${p.h}"><style>${weights.entries.joinToString("") { (w, n) -> "@font-face{font-family:I;font-weight:$w;src:url(file://$font/arimo_$n.ttf)}" }}text{font-family:I;font-kerning:none;white-space:pre}</style><rect width="100%" height="100%" fill="#fff"/>""")
+            sb.append("""<svg xmlns="http://www.w3.org/2000/svg" width="${p.w}" height="${p.h}" viewBox="0 0 ${p.w} ${p.h}"><style>${weights.entries.joinToString("") { (w, n) -> "@font-face{font-family:I;font-weight:$w;src:url(file://$font/arimo_$n.ttf)}" }}@font-face{font-family:I;font-weight:400;font-style:italic;src:url(file://$font/arimo_italic.ttf)}text{font-family:I;font-kerning:none;white-space:pre}</style><rect width="100%" height="100%" fill="#fff"/>""")
             for (op in p.ops) when (op) {
-                is TextOp -> sb.append("""<text x="${op.x}" y="${op.y}" font-size="${op.px}" font-weight="${face(op.w)}" fill="${hex(op.argb)}"${if (op.spacing > 0) " letter-spacing=\"${op.spacing}\"" else ""}>${esc(op.s)}</text>""")
+                is TextOp -> sb.append("""<text x="${op.x}" y="${op.y}" font-size="${op.px}" font-weight="${face(op.w)}" fill="${hex(op.argb)}"${if (op.italic) " font-style=\"italic\"" else ""}${if (op.spacing > 0) " letter-spacing=\"${op.spacing}\"" else ""}>${esc(op.s)}</text>""")
                 is LineOp -> sb.append("""<line x1="${op.x1}" y1="${op.y1}" x2="${op.x2}" y2="${op.y2}" stroke="${hex(op.argb)}" stroke-width="${op.w}"/>""")
                 is FillOp -> sb.append(if (op.to == null) """<rect x="${op.x}" y="${op.y}" width="${op.w}" height="${op.h}" rx="${op.r}" fill="${hex(op.argb)}"/>""" else """<defs><linearGradient id="g$n" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${hex(op.argb)}"/><stop offset="1" stop-color="${hex(op.to)}"/></linearGradient></defs><rect x="${op.x}" y="${op.y}" width="${op.w}" height="${op.h}" rx="${op.r}" fill="url(#g$n)"/>""")
                 is FrameOp -> sb.append("""<rect x="${op.x}" y="${op.y}" width="${op.w}" height="${op.h}" rx="${op.r}" fill="none" stroke="${hex(op.argb)}" stroke-width="${op.stroke}"/>""")
@@ -239,5 +244,90 @@ class InvoicePaperTest {
             "#", "Item", "HSN", "Qty", "Unit", "LED Bulb 9W", "8539", "30", "Total quantity", "32", "Received by (name & signature)", "For Sharma Electricals")))
         assertTrue(words.none { it.contains("₹") || it.contains(".00") })
         picture(pages, "challan-simple")
+    }
+
+    // ---- the Tally layout: the same cases as the web's tally.test.ts
+
+    @Test
+    fun `Tally rows per page`() {
+        fun split(h: List<Float>) = splitPages(h, 100f, 10f, 40f)
+        assertEquals(listOf(3), split(List(3) { 10f }))
+        assertEquals(listOf(0), split(emptyList()))
+        // 7 rows fit a page but leave no room for the totals; a full page holds 9 rows and the "continued" line
+        assertEquals(listOf(7, 0), split(List(7) { 10f }))
+        assertEquals(listOf(9, 3), split(List(12) { 10f }))
+        assertEquals(listOf(9, 9, 4), split(List(22) { 10f }))
+        // a row taller than a page still prints, alone on its page
+        assertEquals(listOf(1, 1), split(listOf(300f, 10f)))
+        assertEquals(50, split(List(50) { 8f + (it % 4) * 6 }).sum())
+    }
+
+    @Test
+    fun `Tally HSN rows and dates`() {
+        val two = { rate: String, tax: String, half: String -> hsnRows(fromSale(doc("""{"id":"s5","number":"INV-0111","taxMode":"gst","taxable":"875.00","cgst":"$half","sgst":"$half","lines":[
+            {"name":"A","hsn":"9999","qty":"1","gstRate":"18.00","taxable":"675.00","tax":"121.50"},{"name":"B","hsn":"9999","qty":"1","gstRate":"$rate","taxable":"200.00","tax":"$tax"}]}"""))).map { "${it.hsn} ${it.rate.toInt()} ${it.tv} ${it.tx}" } }
+        assertEquals(listOf("9999 18 875.00 157.50"), two("18", "36.00", "78.75"))
+        assertEquals(listOf("9999 18 675.00 121.50", "9999 12 200.00 24.00"), two("12", "24.00", "72.75"))
+        assertEquals("01 Apr 2026", dMon("2026-04-01"))
+        assertEquals("17 Dec 2026", dMon("2026-12-17T10:00:00Z"))
+        assertEquals("", dMon(null))
+    }
+
+    private fun tallyOpts(more: String = "") = PrintOpts.from(Json.parseToJsonElement("""{"theme":"tally"$more}""") as JsonObject)
+    private fun texts(p: Page) = p.ops.filterIsInstance<TextOp>()
+
+    /** Owner, 24 Dec 2026: only these are bold, and the shop's name is 30% smaller than in Classic. */
+    @Test
+    fun `Tally prints bold only where the owner chose`() {
+        val pages = paperPages(fromSale(doc(gstBill)), tallyOpts(), biz, ink)
+        assertEquals(1, pages.size)
+        picture(pages, "invoice-tally")
+        val bold = texts(pages[0]).filter { it.w >= 600 }.map { it.s }
+        val headings = listOf("Sl", "No.", "Description of Goods", "HSN/SAC", "GST", "Rate", "Quantity", "Rate", "(Incl. of Tax)", "Rate", "per", "Amount")
+        val hsn = listOf("HSN/SAC", "Taxable", "Value", "Total", "Tax Amount", "CGST", "Rate", "Amount", "SGST/UTGST", "Rate", "Amount")
+        assertEquals((listOf("Tax Invoice", "Sharma Electricals", "for Sharma Electricals", "Total", "5", "4,377.00") + headings + hsn).sorted(), bold.sorted())
+        assertEquals(Opts.NAME_PX.getValue(tallyOpts().nameSize) * 0.7f, texts(pages[0]).first { it.s == "Sharma Electricals" }.px, 0.01f)
+        assertEquals(listOf("333.84", "333.84", "CGST", "E. & O.E", "Original for recipient", "SGST"), texts(pages[0]).filter { it.italic }.map { it.s }.sorted())
+    }
+
+    /** nothing outside the box, no text over another, on every paper and with every row on */
+    @Test
+    fun `Tally fits every paper`() {
+        val full = gstBill.replace("\"billDiscount\":\"0.00\"", "\"cancelled\":true,\"billDiscount\":\"50.00\"").replace("\"tcs\":\"0.00\",\"transport\":\"0.00\",\"labour\":\"0.00\",\"bankCharge\":\"0.00\"", "\"tcs\":\"4.00\",\"transport\":\"120.00\",\"labour\":\"30.00\",\"bankCharge\":\"12.00\"")
+            .replace("\"roundAmount\":\"0.00\"", "\"roundAmount\":\"-0.24\"").replaceFirst("\"discPct\":\"0\"", "\"discPct\":\"7.5\"")
+        for (bill in listOf(gstBill, full)) for (paper in listOf("A4", "A5")) for (side in listOf(false, true)) for (size in Opts.TEXT_PX.keys) for (margin in Opts.MARGIN_PX.keys) {
+            val o = tallyOpts(""","paper":"$paper","landscape":$side,"textSize":"$size","margin":"$margin","terms":"Goods once sold will not be taken back.\nSubject to Lucknow jurisdiction."""")
+            val at = "$paper side=$side $size $margin"
+            val pages = paperPages(fromSale(doc(bill)), o, biz, ink)
+            if (size == "m" && margin == "normal") picture(pages, "tally-${paper.lowercase()}${if (side) "-side" else ""}${if (bill == full) "-full" else ""}")
+            assertEquals(at, "4,377.00", texts(pages.last()).firstOrNull { it.w >= 600 && it.s == "4,377.00" }?.s)
+            for (p in pages) {
+                val pad = Opts.MARGIN_PX.getValue(margin)
+                val boxes = texts(p).map { t -> floatArrayOf(t.x, t.y - t.px * 0.7f, t.x + ink.width(t.s, t.px, t.w), t.y + t.px * 0.1f) to t.s }
+                for ((b, s) in boxes) assertTrue("$at: $s outside", b[0] >= pad - 0.5f && b[2] <= p.w - pad + 0.5f && b[1] >= pad && b[3] <= o.printHeight)
+                // 1.5 px: at the large text size "GSTIN/UIN" just touches its value, on the web too
+                for (i in boxes.indices) for (j in 0 until i) {
+                    val (a, s) = boxes[i]; val (b, z) = boxes[j]
+                    assertTrue("$at: $s over $z", a[0] >= b[2] - 1.5f || b[0] >= a[2] - 1.5f || a[1] >= b[3] - 0.1f || b[1] >= a[3] - 0.1f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `Tally ships to its own address, and a long bill repeats the header`() {
+        val lines = (1..60).joinToString(",") { """{"name":"Item $it","hsn":"8544","qty":"1","unit":"PCS","gstRate":"18","taxable":"100.00","tax":"18.00","amount":"118.00"}""" }
+        val d = fromSale(doc("""{"id":"s6","number":"INV-0112","date":"2026-12-21","mode":"cash","taxMode":"gst","placeOfSupply":"09","partyName":"Raju Traders","taxable":"6000.00","cgst":"540.00","sgst":"540.00","total":"7080.00","words":"X",
+            "party":{"id":"p1","name":"Raju Traders","address":"1 Mall Road","city":"Kanpur","pin":"208001","shipping":"Old Godown","state":"09"},
+            "extra":{"poNo":"PO/77","poDate":"2026-12-01","shipTo":{"name":"Raju Godown","address":"Plot 9\nTransport Nagar","gstin":"","state":""}},"lines":[$lines]}"""))
+        assertEquals(ShipTo("Raju Godown", "Plot 9\nTransport Nagar", "", "09"), d.ship)
+        val pages = paperPages(d, tallyOpts(), biz, ink).map { p -> texts(p).map { it.s } }
+        assertEquals(3, pages.size)
+        pages.forEachIndexed { i, s ->
+            assertTrue(s.containsAll(listOf(if (i == 0) "Tax Invoice" else "Tax Invoice (Page ${i + 1})", "INV-0112", "Raju Godown", "Transport Nagar", "Kanpur, 208001", "PO/77", "01 Dec 2026")))
+            assertEquals(i < 2, "continued to page number ${i + 2}" in s)
+            assertEquals(i == 2, "7,080.00" in s)
+        }
+        assertEquals((1..60).map { "Item $it" }, pages.flatten().filter { it.startsWith("Item ") })
     }
 }
