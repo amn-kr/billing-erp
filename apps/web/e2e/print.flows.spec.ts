@@ -121,3 +121,44 @@ test('Settings preview, Sales preview, print and PDF show the same invoice, and 
   await expect(page.locator('body > .prclone .ppage').first()).toContainText('DC-0001');
   await expect(page).toHaveTitle('Delivery Challan DC-0001');
 });
+
+/** every font used by the text inside an element */
+const fontsOf = (page: Page, sel: string) => page.locator(sel).first().evaluate((root) =>
+  [...new Set([root, ...root.querySelectorAll('*')].map((e) => getComputedStyle(e).fontFamily))]);
+
+test('paper is Arial in every layout, and the screen stays Inter (owner, 24 Dec 2026)', async ({ browser, request }) => {
+  const who = await freshShop(request, 'sales-shop');
+  const page = await newPage(browser, 1366);
+  await signInAs(page, who);
+  for (const theme of ['classic', 'simple', 'tally']) {
+    await savePrint(who, { theme });
+    await previewInvoice(page, 'INV-0101');
+    expect(await fontsOf(page, '#ipvSheet')).toEqual(['Arial, Helvetica, sans-serif']);
+    await page.evaluate(() => { window.print = () => undefined; });
+    await page.click('#ipvPrint');
+    expect(await fontsOf(page, 'body > .prclone')).toEqual(['Arial, Helvetica, sans-serif']);
+    expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain('Inter');
+  }
+});
+
+test('Tally: only the title, shop name, table headings, Total row and signature are bold (owner, 24 Dec 2026)', async ({ browser, request }) => {
+  const who = await freshShop(request, 'sales-shop');
+  await savePrint(who, { theme: 'tally' });
+  const page = await newPage(browser, 1366);
+  await signInAs(page, who);
+  await previewInvoice(page, 'INV-0101');
+  const r = await page.locator('#ipvSheet .tlpg').first().evaluate((root) => {
+    const okay = '.tlt,.tlsh,th,.tltot,.tlsig';
+    const wrong: string[] = [], bold: string[] = [];
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      const e = w.currentNode.parentElement!, t = w.currentNode.textContent!.trim();
+      if (!t || Number(getComputedStyle(e).fontWeight) < 600) continue;
+      const k = okay.split(',').find((x) => e.closest(x));
+      if (k) bold.push(k); else wrong.push(t);
+    }
+    return { wrong, bold: [...new Set(bold)].sort() };
+  });
+  expect(r.wrong).toEqual([]);
+  expect(r.bold).toEqual(['.tlsh', '.tlsig', '.tlt', '.tltot', 'th']);
+});

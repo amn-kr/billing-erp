@@ -1,5 +1,8 @@
 /* Settings › Print & invoice and printing one document (owner-approved addition, not in the prototype).
    Loaded by features/print (usePrintStyles) wherever a document can be shown or printed. */
+/* Paper is always Arial (owner, 24 Dec 2026): every printed document and its preview, in every layout. The screens stay Inter. */
+.ivsheet,.rlsheet,.ppage,.prclone{font-family:Arial,Helvetica,sans-serif}
+:is(.ivsheet,.rlsheet,.ppage,.prclone) :is(.mono,.ivtab td.ivc){font-family:inherit}
 .ivpg{--ivc:#151b2e;background:#fff;color:#151b2e;font-size:var(--ivfs,12.5px)}
 .ivpg .ivh{border-bottom-color:var(--ivc)}.ivpg .ivb b{font-size:var(--ivcn,16px)}.ivpg .ivt b{color:var(--ivc)}.ivpg .ivtot .ivg2{border-top-color:var(--ivc)}.ivpg .ivtot .ivg2 span,.ivpg .ivtot .ivg2 b{color:var(--ivc)}
 .ppad .ivpg,.prcopies .ivpg{padding:var(--pm,30px) calc(var(--pm,30px) + 4px)}
@@ -40,7 +43,7 @@
 .tlbox{border:1px solid var(--ivc);flex:1;display:flex;flex-direction:column;min-height:0}
 .tltop{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--ivc)}
 .tllf>div{padding:5px 8px;border-bottom:1px solid var(--ivc)}.tllf>div:last-child{border-bottom:0}
-.tllf span{display:block;font-size:.88em;color:#5b6478}.tllf b{display:block;font-size:1.08em}.tllf .tlsh b{font-size:var(--ivcn,16px)}
+.tllf span{display:block;font-size:.88em;color:#5b6478}.tllf b{display:block;font-size:1.08em}.tllf .tlsh b{font-size:calc(var(--ivcn,16px)*.7)}
 .tlkv{display:grid;grid-template-columns:62px 1fr}
 .tlrt{border-left:1px solid var(--ivc);display:grid;grid-template-columns:1fr 1fr;align-content:start}
 .tlrt>div{padding:4px 8px;border-bottom:1px solid var(--ivc);min-height:37px}.tlrt>div:nth-child(odd){border-right:1px solid var(--ivc)}
@@ -63,13 +66,15 @@
 .tlwd span{display:block;font-size:.88em;color:#5b6478}.tlwd b{display:block;font-size:1.04em}.tlwd i{font-size:.88em;white-space:nowrap}
 .tlhs{width:100%;border-collapse:collapse}
 .tlhs th,.tlhs td{border:1px solid var(--ivc);padding:3px 6px;font-size:.92em;color:#151b2e;background:none}
-.tlhs th{font-weight:600;text-align:center}.tlhs th.l{text-align:left}.tlhs tr>*:first-child{border-left:0}.tlhs tr>*:last-child{border-right:0}.tlhs tr.tlht td{font-weight:700}
+.tlhs th{font-weight:600;text-align:center}.tlhs th.l{text-align:left}.tlhs tr>*:first-child{border-left:0}.tlhs tr>*:last-child{border-right:0}
 .tltw{padding:5px 8px}.tltw span{color:#5b6478;font-size:.88em}
 .tlft{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--ivc)}
 .tlft>div{padding:5px 8px;min-height:86px}.tlft>div+div{border-left:1px solid var(--ivc)}
 .tlft u{font-size:.88em}.tlft p{margin:2px 0 4px;font-size:.92em}.tlbk span{color:#5b6478}
 .tlsig{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end}.tlsig span{font-size:.92em}
 .tlft>.tlsig:first-child{align-items:flex-start}
+/* Bold in Tally (owner, 24 Dec 2026): only the title, the shop's name, the two table headings, the bill's Total row and the signature */
+.tlpg :is(.tllf>div:not(.tlsh),.tlrt,.tlit,.tlwd,.tltw) b,.tlpg .tlit tr:not(.tltot) td,.tlpg .tlhs td{font-weight:400}
 .tlcg{text-align:center;font-size:.88em;margin-top:6px;color:#5b6478}
 @media print{.prclone .tlpg{height:var(--phmm)!important;min-height:0!important;overflow:hidden}}
 /* Party Statement, Accounting mode: the Tally ledger page (owner, 17 Dec 2026) */

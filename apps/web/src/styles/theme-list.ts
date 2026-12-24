@@ -68,6 +68,7 @@ export const THEME_COLOURS: Record<string, readonly string[]> = {
 export const THEME_FONTS: Record<string, string> = {
   'Segoe UI,system-ui,-apple-system,sans-serif': 'the Windows app’s own pages (welcome, starting, offline, title bar, recovery key)',
   'inherit': 'uses the font around it',
+  'Arial,Helvetica,sans-serif': 'printed documents and their previews (owner, 24 Dec 2026)',
   'Consolas,Courier New,monospace': 'recovery key on the Windows app’s printout page',
   'var(--font)': 'uses the app’s font',
   'ui-monospace,Menlo,Consolas,monospace': 'fixed-width letters (codes)',
