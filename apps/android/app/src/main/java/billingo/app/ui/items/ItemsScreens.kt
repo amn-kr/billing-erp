@@ -70,6 +70,7 @@ import billingo.app.ui.parts.IconBtn
 import billingo.app.ui.parts.Icons
 import billingo.app.ui.parts.Kind
 import billingo.app.ui.parts.ListRow
+import billingo.app.ui.parts.LocalCan
 import billingo.app.ui.parts.SectionTitle
 import billingo.app.ui.parts.T
 import billingo.app.ui.parts.Tabs
@@ -79,10 +80,10 @@ import billingo.app.ui.parts.raised
 import billingo.app.ui.start.words
 import billingo.app.ui.theme.Colours
 import billingo.app.ui.theme.Size
+import java.math.BigDecimal
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.math.BigDecimal
 
 @Composable
 private fun hindi() = LocalConfiguration.current.locales[0].language == "hi"
@@ -106,6 +107,9 @@ private fun StockBadge(i: ItemFull) = when (ItemMaths.status(i)) {
  */
 @Composable
 fun ItemsScreen(api: Api, onBack: () -> Unit, onItem: (ItemFull) -> Unit, onAdd: (code: String) -> Unit, onMore: (Int) -> Unit) {
+    val can = LocalCan.current
+    val cost = can("purchases.view")
+    val manage = can("masters.manage")
     val list = load { api.itemsFull() }
     var kind by rememberSaveable { mutableIntStateOf(0) }
     var st by rememberSaveable { mutableIntStateOf(0) }
@@ -113,14 +117,15 @@ fun ItemsScreen(api: Api, onBack: () -> Unit, onItem: (ItemFull) -> Unit, onAdd:
     var query by rememberSaveable { mutableStateOf("") }
     var sheet by rememberSaveable { mutableStateOf("") }
     var open by rememberSaveable { mutableStateOf(setOf<String>()) }
+    val ctx = LocalContext.current
     var missingCode by rememberSaveable { mutableStateOf("") }
     val stNames = listOf(stringResource(R.string.i_all), stringResource(R.string.i_in), stringResource(R.string.i_low_s), stringResource(R.string.i_out_s))
 
     Box(Modifier.fillMaxSize()) {
-        Frame(stringResource(R.string.i_title), onBack = onBack, right = { IconBtn(Icons.Scan, stringResource(R.string.i_scan), { sheet = "scan" }) }, foot = {
+        Frame(stringResource(R.string.i_title), onBack = onBack, right = { IconBtn(Icons.Scan, stringResource(R.string.i_scan), { sheet = "scan" }) }, foot = if (!manage && !cost) null else ({
             Btn(stringResource(R.string.i_more), { sheet = "more" }, Modifier.weight(1f), Kind.Soft, Icons.Dots)
-            Btn(stringResource(R.string.i_add), { onAdd("") }, Modifier.weight(1f), Kind.Blue, Icons.Plus)
-        }) {
+            if (manage) Btn(stringResource(R.string.i_add), { onAdd("") }, Modifier.weight(1f), Kind.Blue, Icons.Plus)
+        })) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Tabs(listOf(stringResource(R.string.i_all), stringResource(R.string.i_products), stringResource(R.string.i_services)), kind) { kind = it } }
                 val all = list.data
@@ -128,7 +133,7 @@ fun ItemsScreen(api: Api, onBack: () -> Unit, onItem: (ItemFull) -> Unit, onAdd:
                 item {
                     val t = ItemMaths.totals(all)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TotalBox(stringResource(R.string.i_value), rupees(t.value), Colours.Text, false, Modifier.weight(1f)) { st = 0 }
+                        if (cost) TotalBox(stringResource(R.string.i_value), rupees(t.value), Colours.Text, false, Modifier.weight(1f)) { st = 0 }
                         TotalBox(stringResource(R.string.i_low), t.low.toString(), Colours.Orange, st == 2, Modifier.weight(1f)) { st = if (st == 2) 0 else 2 }
                         TotalBox(stringResource(R.string.i_out), t.out.toString(), Colours.Red, st == 3, Modifier.weight(1f)) { st = if (st == 3) 0 else 3 }
                     }
@@ -146,7 +151,7 @@ fun ItemsScreen(api: Api, onBack: () -> Unit, onItem: (ItemFull) -> Unit, onAdd:
                 val s = ItemMaths.Status.entries[st]
                 val shown = all.filter { ItemMaths.matches(it, k, s, brand, query) }.sortedBy { it.name.lowercase() }
                 val entries = ItemMaths.entries(shown, all)
-                if (entries.isEmpty()) item { EmptyState(Icons.Box, stringResource(R.string.i_none), stringResource(R.string.p_none_sub), stringResource(R.string.i_add)) { onAdd("") } }
+                if (entries.isEmpty()) item { EmptyState(Icons.Box, stringResource(R.string.i_none), stringResource(R.string.p_none_sub), stringResource(R.string.i_add).takeIf { manage }) { onAdd("") } }
                 // a group open by itself while searching or filtering
                 val filtering = query.isNotBlank() || brand.isNotEmpty() || st != 0
                 items(entries, key = { e -> if (e is ItemMaths.Entry.One) e.item.id else "g:" + (e as ItemMaths.Entry.Group).name }) { e ->
@@ -168,7 +173,7 @@ fun ItemsScreen(api: Api, onBack: () -> Unit, onItem: (ItemFull) -> Unit, onAdd:
             // Scan Barcode: the item with that code opens; none → offer to add it with the code filled in
             "scan" -> ScanScreen({ sheet = "" }) { code ->
                 val hit = list.data.orEmpty().firstOrNull { it.code.equals(code, ignoreCase = true) }
-                if (hit != null) { sheet = ""; onItem(hit) } else { missingCode = code; sheet = "missing" }
+                if (hit != null) { sheet = ""; onItem(hit) } else if (!manage) { sheet = ""; Toast.makeText(ctx, ctx.getString(R.string.sc_not_found, code), Toast.LENGTH_SHORT).show() } else { missingCode = code; sheet = "missing" }
             }
             "missing" -> billingo.app.ui.parts.Dim({ sheet = "" }, centre = true) {
                 billingo.app.ui.parts.ConfirmBox(
@@ -187,7 +192,7 @@ private fun ItemRow(i: ItemFull, onClick: () -> Unit) {
         ListRow(i.name, stringResource(R.string.i_service), onClick) { AmountWithWord(rupees(i.sale), stringResource(R.string.i_per, unit), Due.Settled) }
         return
     }
-    ListRow(i.name, stringResource(R.string.i_prices_line, rupees(i.purchase), rupees(i.sale), unit), onClick) {
+    ListRow(i.name, if (LocalCan.current("purchases.view")) stringResource(R.string.i_prices_line, rupees(i.purchase), rupees(i.sale), unit) else stringResource(R.string.i_sale_line, rupees(i.sale), unit), onClick) {
         AmountWithWord(qtyUnit(i.stock, i.unit), "", Due.Plain)
         StockBadge(i)
     }
@@ -249,15 +254,18 @@ fun ItemScreen(api: Api, id: String, name: String, onBack: () -> Unit, onAdjust:
     var history by rememberSaveable { mutableStateOf(false) }
     val d = it.data
     val goods = d?.kind != "service"
+    val can = LocalCan.current
+    val cost = can("purchases.view")
+    val manage = can("masters.manage")
     Box(Modifier.fillMaxSize()) {
     Frame(
         d?.name ?: name,
         d?.let { listOf("${it.brand} ${it.series}".trim(), it.category, it.code).filter { s -> s.isNotBlank() }.joinToString(" · ") },
         onBack,
-        right = { IconBtn(Icons.Edit, stringResource(R.string.if_edit), onEdit) },
-        foot = if (d == null || !goods) null else ({
-            Btn(stringResource(R.string.ip_adjust_stock), onAdjust, Modifier.weight(1f), Kind.Soft)
-            Btn(stringResource(R.string.ip_sell), onSell, Modifier.weight(1f), Kind.Blue, Icons.Plus)
+        right = { if (manage) IconBtn(Icons.Edit, stringResource(R.string.if_edit), onEdit) },
+        foot = if (d == null || !goods || !can("masters.manage", "sales.create")) null else ({
+            if (manage) Btn(stringResource(R.string.ip_adjust_stock), onAdjust, Modifier.weight(1f), Kind.Soft)
+            if (can("sales.create")) Btn(stringResource(R.string.ip_sell), onSell, Modifier.weight(1f), Kind.Blue, Icons.Plus)
         }),
     ) {
         if (d == null) { Waiting(it); return@Frame }
@@ -278,7 +286,8 @@ fun ItemScreen(api: Api, id: String, name: String, onBack: () -> Unit, onAdjust:
                     })
                 }
             }
-            if (goods) {
+            // where the goods lie and how they came say what was paid, so they need the same access
+            if (goods && cost) {
                 item { SectionTitle(stringResource(R.string.ip_by_godown)) }
                 item { Group(d.godowns.map { g -> Triple(g.name, "", qtyUnit(g.stock, d.unit)) }) }
                 item { SectionTitle(stringResource(R.string.ip_tx)) }
@@ -299,6 +308,7 @@ fun ItemScreen(api: Api, id: String, name: String, onBack: () -> Unit, onAdjust:
 @Composable
 private fun StockCard(d: ItemDetail, onAdjust: () -> Unit, onPrices: () -> Unit, onLater: () -> Unit) {
     val shape = RoundedCornerShape(Size.Radius)
+    val cost = LocalCan.current("purchases.view")
     val c = when { d.stock.signum() <= 0 || d.level == "out" -> Colours.Red; d.level == "low" -> Colours.Orange; else -> Colours.Text }
     Column(
         Modifier.fillMaxWidth().raised(shape).background(Colours.Card, shape).border(1.dp, Colours.Border, shape).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -312,14 +322,14 @@ private fun StockCard(d: ItemDetail, onAdjust: () -> Unit, onPrices: () -> Unit,
                     T(unitWord(d.unit), Modifier.padding(bottom = 4.dp), size = 14.sp, weight = FontWeight.SemiBold, colour = Colours.Text2)
                 }
             }
-            Column(horizontalAlignment = Alignment.End) {
+            if (cost) Column(horizontalAlignment = Alignment.End) {
                 T(stringResource(R.string.i_value), size = 12.sp, colour = Colours.Text3)
                 T("₹" + Format.inr(d.rateTable?.value ?: d.value), size = 14.sp, weight = FontWeight.Bold, numbers = true)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn(stringResource(R.string.ip_adjust), onAdjust, Modifier.weight(1f), Kind.Soft, small = true)
-            Btn(stringResource(R.string.ip_prices_btn), onPrices, Modifier.weight(1f), Kind.Soft, small = true)
+            if (LocalCan.current("masters.manage")) Btn(stringResource(R.string.ip_adjust), onAdjust, Modifier.weight(1f), Kind.Soft, small = true)
+            if (cost) Btn(stringResource(R.string.ip_prices_btn), onPrices, Modifier.weight(1f), Kind.Soft, small = true)
             Btn(stringResource(R.string.ip_barcode), onLater, Modifier.weight(1f), Kind.Soft, small = true)
         }
     }
@@ -331,10 +341,11 @@ private fun PriceTable(d: ItemDetail) {
     val unit = unitWord(d.unit)
     val rows = mutableListOf(stringResource(R.string.ip_sale) to rupees(d.sale))
     if (d.kind != "service") {
-        rows += stringResource(R.string.ip_purchase) to rupees(d.purchase)
+        val cost = LocalCan.current("purchases.view")
+        if (cost) rows += stringResource(R.string.ip_purchase) to rupees(d.purchase)
         if (d.mrp.signum() > 0) rows += "MRP" to rupees(d.mrp)
         val (m, pct) = ItemMaths.margin(d.sale, d.purchase)
-        rows += stringResource(R.string.ip_margin) to "${rupees(m)} (${pct.toPlainString()}%)"
+        if (cost) rows += stringResource(R.string.ip_margin) to "${rupees(m)} (${pct.toPlainString()}%)"
         if (d.wholesale.signum() > 0) rows += stringResource(R.string.ip_wholesale) to "${rupees(d.wholesale)} · ${Format.qty(d.wholesaleMinQty.toPlainString())}+ $unit"
     }
     rows += "GST" to ("${d.gstRate.removeSuffix(".00").removeSuffix(".0")}%" + if (d.hsn.isNotBlank()) " · HSN ${d.hsn}" else "")

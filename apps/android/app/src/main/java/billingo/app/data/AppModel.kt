@@ -96,6 +96,29 @@ sealed interface Route {
     data class AccountForm(val editId: String? = null) : Route
     data object Cheques : Route
     data class ChequeView(val id: String) : Route
+    // 8.10b: staff work. Sale orders
+    data object SaleOrders : Route
+    data class SaleOrder(val id: String, val number: String) : Route
+    data class SaleOrderForm(val editId: String? = null, val partyId: String? = null) : Route
+    /** a payment a salesman took, waiting for the owner or decided */
+    data class AskedPay(val id: String, val number: String) : Route
+    data object TeamOverview : Route
+    data class TeamBeat(val id: String, val name: String, /** the time chosen on Team Overview */ val per: billingo.app.ui.team.TeamMaths.Per = billingo.app.ui.team.TeamMaths.Per.Month) : Route
+    data object Team : Route
+    data object Invite : Route
+    /** a member's page, or an invite's */
+    data class Person(val id: String, val name: String) : Route
+    /** [day]: opens Attendance on that day */
+    data class Payroll(val day: String? = null) : Route
+    data class Salary(val staffId: String, val month: String) : Route
+    data class PaySalary(val staffId: String, val month: String) : Route
+    data class Advance(val staffId: String, val name: String) : Route
+    /** Add Staff Without Login ([id] null), or a person's salary and target */
+    data class StaffForm(val id: String? = null) : Route
+    data class AttendanceMonth(val staffId: String, val month: String) : Route
+    data class BeatSetup(val tab: Int = 0) : Route
+    data class BeatForm(val id: String? = null) : Route
+    data object AddToBeat : Route
 }
 
 /** Home's lists; null when the server refused one (no permission) or it hasn't come yet. */
@@ -200,6 +223,10 @@ class AppModel(private val api: Api, private val store: Store, private val finge
     fun newChallan(features: List<String>) { sale.startChallan(viewModelScope, features); open(Route.ChallanForm) }
     fun editChallan(features: List<String>, id: String) { sale.editChallan(viewModelScope, features, id); open(Route.ChallanForm) }
     fun challanToBill(features: List<String>, id: String) { sale.fromChallan(viewModelScope, features, id); open(Route.Sale) }
+    /** a removed beat: its form and its page close (8.10b) */
+    fun closeBeat(id: String?) { while (stack.lastOrNull().let { it is Route.BeatForm && it.id == id || it is Route.TeamBeat && it.id == id }) back() }
+    /** Convert To Bill for a sale order (8.10b) */
+    fun saleOrderToBill(features: List<String>, id: String) { sale.fromSaleOrder(viewModelScope, features, id); open(Route.Sale) }
     /** Convert To Bill (item-wise) */
     fun quoteToBill(features: List<String>, id: String) { sale.fromQuote(viewModelScope, features, id); open(Route.Sale) }
 

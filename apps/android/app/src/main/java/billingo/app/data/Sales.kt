@@ -117,6 +117,8 @@ data class DocParty(val id: String, val name: String = "", val phone: String? = 
 @Serializable
 data class QuoteRow(
     val id: String,
+    /** made by the person signed in */
+    val mine: Boolean = true,
     val number: String,
     val date: String,
     val party: DocParty? = null,
@@ -243,6 +245,8 @@ data class Settlement(
 @Serializable
 data class BillRow(
     val id: String,
+    /** made by the person signed in */
+    val mine: Boolean = true,
     val number: String,
     val date: String,
     val dueDate: String? = null,
@@ -290,6 +294,8 @@ data class SavedNo(val id: String, val number: String = "")
 @Serializable
 data class ChallanRow(
     val id: String,
+    /** made by the person signed in */
+    val mine: Boolean = true,
     val number: String,
     val date: String,
     val party: DocParty? = null,
@@ -354,6 +360,8 @@ data class Received(val id: String, val number: String = "", val amount: String 
 @Serializable
 data class CreditRow(
     val id: String,
+    /** made by the person signed in */
+    val mine: Boolean = true,
     val number: String,
     val date: String,
     val party: DocParty? = null,

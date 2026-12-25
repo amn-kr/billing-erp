@@ -12,9 +12,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,16 +57,17 @@ import androidx.compose.ui.unit.sp
 import billingo.app.R
 import billingo.app.data.Api
 import billingo.app.data.ApiError
+import billingo.app.data.AskedPayment
 import billingo.app.data.Due
 import billingo.app.data.ReceiptRow
 import billingo.app.ui.parties.Frame
 import billingo.app.ui.parties.Waiting
-import billingo.app.ui.parts.CodeKeys
 import billingo.app.ui.parts.Badge
 import billingo.app.ui.parts.BadgeKind
 import billingo.app.ui.parts.Btn
 import billingo.app.ui.parts.ChoiceField
 import billingo.app.ui.parts.ChoiceSheet
+import billingo.app.ui.parts.CodeKeys
 import billingo.app.ui.parts.ConfirmBox
 import billingo.app.ui.parts.Dim
 import billingo.app.ui.parts.EmptyState
@@ -76,9 +77,11 @@ import billingo.app.ui.parts.IconBtn
 import billingo.app.ui.parts.Icons
 import billingo.app.ui.parts.Kind
 import billingo.app.ui.parts.ListRow
+import billingo.app.ui.parts.LocalCan
 import billingo.app.ui.parts.SectionTitle
 import billingo.app.ui.parts.Sheet
 import billingo.app.ui.parts.T
+import billingo.app.ui.parts.Tabs
 import billingo.app.ui.parts.load
 import billingo.app.ui.print.PFmt
 import billingo.app.ui.sale.BoxCol
@@ -86,9 +89,11 @@ import billingo.app.ui.sale.Grp
 import billingo.app.ui.sale.Line
 import billingo.app.ui.sale.MenuRow
 import billingo.app.ui.sale.TL
+import billingo.app.ui.team.Notice
 import billingo.app.ui.theme.Colours
 import billingo.app.ui.theme.Size
 import java.math.BigDecimal
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -119,9 +124,18 @@ internal fun modeName(mode: String) = stringResource(
  * payment type choice, each payment with "PR-0035 | 14 Nov 2026", its amount and ↓ Received.
  */
 @Composable
-fun PaymentsScreen(api: Api, onBack: () -> Unit, onOpen: (ReceiptRow) -> Unit, onNew: () -> Unit) {
-    val list = load { api.receipts() }
-    val bills = load { api.bills() }
+fun PaymentsScreen(api: Api, version: Int, onBack: () -> Unit, onOpen: (ReceiptRow) -> Unit, onAsked: (AskedPayment) -> Unit, onChanged: () -> Unit, onNew: () -> Unit) {
+    val list = load(version = version) { api.receipts() }
+    val bills = load(version = version) { api.bills() }
+    // 8.10b: payments the salesmen took, for whoever may approve them
+    val can = LocalCan.current
+    val decides = can("receipts.manage")
+    val asked = load(decides, version = version) { if (decides) api.askedPayments() else emptyList() }
+    LaunchedEffect(decides) { while (decides) { delay(30_000); if (!asked.loading && asked.problem == null) asked.reload() } }
+    val waits = asked.data.orEmpty().filter { it.status == "pending" }
+    val decided = asked.data.orEmpty().filter { it.status != "pending" }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var reject by remember { mutableStateOf<AskedPayment?>(null) }
     val hi = hindi()
     val today = Format.todayIso()
     var query by rememberSaveable { mutableStateOf("") }
@@ -129,10 +143,19 @@ fun PaymentsScreen(api: Api, onBack: () -> Unit, onOpen: (ReceiptRow) -> Unit, o
     var pick by rememberSaveable { mutableStateOf(false) }
     val names = listOf(stringResource(R.string.pr_all_modes), stringResource(R.string.pm_cash), stringResource(R.string.pm_upi), stringResource(R.string.pm_bank), stringResource(R.string.pm_cheque))
     Box(Modifier.fillMaxSize()) {
-        Frame(stringResource(R.string.m_paid_in), onBack = onBack, foot = {
+        Frame(stringResource(R.string.m_paid_in), onBack = onBack, foot = if (tab != 0 || !can("receipts.create")) null else ({
             Btn(stringResource(R.string.pr_receive), onNew, Modifier.weight(1f), Kind.Blue, Icons.Plus)
-        }) {
+        })) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // with no payment ever asked for (a shop with no salesmen) the page stays as it was
+                if (decides && (tab != 0 || !asked.data.isNullOrEmpty())) item(key = "tabs") { Tabs(listOf(stringResource(R.string.rq_received), stringResource(R.string.rq_waiting, waits.size), stringResource(R.string.rq_decided)), tab) { tab = it } }
+                if (tab != 0) { askedRows(asked, if (tab == 1) waits else decided, tab == 1, api, hi, onAsked, { reject = it }, onChanged); return@LazyColumn }
+                if (waits.isNotEmpty()) item(key = "wait") {
+                    Notice(
+                        Icons.Clock, if (waits.size == 1) stringResource(R.string.rq_ban_1) else stringResource(R.string.rq_ban_n, waits.size),
+                        "↓ ₹" + m2(waits.fold(BigDecimal.ZERO) { a, x -> a + n(x.amount) }), stringResource(R.string.rq_see),
+                    ) { tab = 1 }
+                }
                 val all = list.data
                 if (all == null) { item { Waiting(list) }; return@LazyColumn }
                 item {
@@ -155,6 +178,7 @@ fun PaymentsScreen(api: Api, onBack: () -> Unit, onOpen: (ReceiptRow) -> Unit, o
                 }
             }
         }
+        reject?.let { p -> RejectBox(api, p, { reject = null }, onChanged) }
         if (pick) {
             BackHandler { pick = false }
             ChoiceSheet(stringResource(R.string.pr_mode), names, f, { pick = false }) { f = it; pick = false }
@@ -163,7 +187,7 @@ fun PaymentsScreen(api: Api, onBack: () -> Unit, onOpen: (ReceiptRow) -> Unit, o
 }
 
 /** The web's WhatsApp receipt, to the customer's number (wa.me), else WhatsApp's own chooser. */
-private fun sendReceipt(ctx: android.content.Context, phone: String?, text: String) {
+internal fun sendReceipt(ctx: android.content.Context, phone: String?, text: String) {
     val digits = phone.orEmpty().filter(Char::isDigit).let { if (it.length == 10) "91$it" else it }
     val uri = Uri.parse("https://wa.me/" + digits + "?text=" + Uri.encode(text))
     try { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: ActivityNotFoundException) { say(ctx, ctx.getString(R.string.rm_no_whatsapp)) }
@@ -209,10 +233,11 @@ fun ReceiptScreen(
 
     val r = row.data
     val d = doc.data
+    val can = LocalCan.current
     Box(Modifier.fillMaxSize()) {
         Frame(
             number, r?.date?.let { Format.date(it, hi) }, onBack,
-            right = { if (r != null && d != null) IconBtn(Icons.Dots, stringResource(R.string.more_options), { menu = true }) },
+            right = { if (r != null && d != null && can("receipts.manage")) IconBtn(Icons.Dots, stringResource(R.string.more_options), { menu = true }) },
             foot = if (r == null) null else ({
                 Btn(stringResource(R.string.pr_send_wa), {
                     sendReceipt(ctx, r.party?.phone, DocMaths.receiptMessage(r, { Format.inr(n(it)) }, { PFmt.dmy(it) }))

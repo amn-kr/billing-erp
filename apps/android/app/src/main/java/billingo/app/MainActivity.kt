@@ -7,10 +7,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -19,47 +15,45 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import billingo.app.data.Api
 import billingo.app.data.AppModel
-import billingo.app.data.SafeStore
+import billingo.app.data.Rights
 import billingo.app.data.Route
+import billingo.app.data.SafeStore
 import billingo.app.data.Screen
-import billingo.app.ui.parties.PartiesScreen
-import billingo.app.ui.parties.PartyFormScreen
-import billingo.app.ui.parties.PartyScreen
-import billingo.app.ui.parties.StatementScreen
-import billingo.app.ui.reports.ReportLinks
-import billingo.app.ui.reports.ReportScreen
-import billingo.app.ui.reports.ReportsScreen
 import billingo.app.ui.blocks.BlocksScreen
-import billingo.app.ui.home.CreateNewSheet
+import billingo.app.ui.docs.AgentScreen
+import billingo.app.ui.docs.AskedPayScreen
 import billingo.app.ui.docs.BillScreen
 import billingo.app.ui.docs.BrandQuoteScreen
 import billingo.app.ui.docs.ChallanFormScreen
 import billingo.app.ui.docs.ChallanScreen
 import billingo.app.ui.docs.ChallansScreen
-import billingo.app.ui.docs.CreditFormScreen
-import billingo.app.ui.docs.AgentScreen
 import billingo.app.ui.docs.CommissionScreen
+import billingo.app.ui.docs.CreditFormScreen
 import billingo.app.ui.docs.CreditScreen
 import billingo.app.ui.docs.CreditsScreen
 import billingo.app.ui.docs.DebitFormScreen
@@ -74,27 +68,30 @@ import billingo.app.ui.docs.PurchaseBillsScreen
 import billingo.app.ui.docs.PurchaseOrderScreen
 import billingo.app.ui.docs.PurchaseOrdersScreen
 import billingo.app.ui.docs.QuoteScreen
+import billingo.app.ui.docs.QuotesScreen
 import billingo.app.ui.docs.ReceiptScreen
 import billingo.app.ui.docs.ReceiveScreen
-import billingo.app.ui.docs.QuotesScreen
 import billingo.app.ui.docs.SaleBillsScreen
+import billingo.app.ui.docs.SaleOrderFormScreen
+import billingo.app.ui.docs.SaleOrderScreen
+import billingo.app.ui.docs.SaleOrdersScreen
+import billingo.app.ui.home.CreateNewSheet
+import billingo.app.ui.home.Go
+import billingo.app.ui.home.HomeScreen
+import billingo.app.ui.home.LanguageSheet
+import billingo.app.ui.home.Make
+import billingo.app.ui.home.SideMenu
+import billingo.app.ui.home.SignOutBox
 import billingo.app.ui.items.AdjustScreen
 import billingo.app.ui.items.AdjustmentsScreen
 import billingo.app.ui.items.BrandsScreen
 import billingo.app.ui.items.BulkActiveScreen
 import billingo.app.ui.items.GodownsScreen
-import billingo.app.ui.items.PriceManagerScreen
-import billingo.app.ui.items.TransferScreen
-import billingo.app.ui.sale.CustomerScreen
-import billingo.app.ui.sale.SaleLineScreen
-import billingo.app.ui.sale.SaleScreen
-import billingo.app.ui.sale.SavedScreen
 import billingo.app.ui.items.ItemFormScreen
 import billingo.app.ui.items.ItemScreen
 import billingo.app.ui.items.ItemsScreen
-import billingo.app.ui.home.HomeScreen
-import billingo.app.ui.home.LanguageSheet
-import billingo.app.ui.home.SideMenu
+import billingo.app.ui.items.PriceManagerScreen
+import billingo.app.ui.items.TransferScreen
 import billingo.app.ui.money.AccountFormScreen
 import billingo.app.ui.money.AccountScreen
 import billingo.app.ui.money.AccountsScreen
@@ -103,7 +100,24 @@ import billingo.app.ui.money.ChequesScreen
 import billingo.app.ui.money.ExpenseFormScreen
 import billingo.app.ui.money.ExpenseScreen
 import billingo.app.ui.money.ExpensesScreen
-import billingo.app.ui.home.SignOutBox
+import billingo.app.ui.parties.PartiesScreen
+import billingo.app.ui.parties.PartyFormScreen
+import billingo.app.ui.parties.PartyScreen
+import billingo.app.ui.parties.StatementScreen
+import billingo.app.ui.parts.Loaded
+import billingo.app.ui.parts.LocalCan
+import billingo.app.ui.parts.LocalKept
+import billingo.app.ui.parts.Page
+import billingo.app.ui.parts.Pop
+import billingo.app.ui.parts.pageMove
+import billingo.app.ui.parts.still
+import billingo.app.ui.reports.ReportLinks
+import billingo.app.ui.reports.ReportScreen
+import billingo.app.ui.reports.ReportsScreen
+import billingo.app.ui.sale.CustomerScreen
+import billingo.app.ui.sale.SaleLineScreen
+import billingo.app.ui.sale.SaleScreen
+import billingo.app.ui.sale.SavedScreen
 import billingo.app.ui.signin.DemoSheet
 import billingo.app.ui.signin.SignInScreen
 import billingo.app.ui.start.ChooseCompanyScreen
@@ -111,14 +125,22 @@ import billingo.app.ui.start.LockScreen
 import billingo.app.ui.start.StartingScreen
 import billingo.app.ui.start.role
 import billingo.app.ui.start.words
-import billingo.app.ui.parts.Loaded
-import billingo.app.ui.parts.LocalKept
-import billingo.app.ui.parts.Page
-import billingo.app.ui.parts.Pop
-import billingo.app.ui.parts.pageMove
-import billingo.app.ui.parts.still
-import billingo.app.ui.theme.Colours
+import billingo.app.ui.team.AddToBeatScreen
+import billingo.app.ui.team.AdvanceScreen
+import billingo.app.ui.team.AttendanceMonthScreen
+import billingo.app.ui.team.BeatFormScreen
+import billingo.app.ui.team.BeatScreen
+import billingo.app.ui.team.BeatSetupScreen
+import billingo.app.ui.team.InviteScreen
+import billingo.app.ui.team.PaySalaryScreen
+import billingo.app.ui.team.PayrollScreen
+import billingo.app.ui.team.PersonScreen
+import billingo.app.ui.team.SalaryScreen
+import billingo.app.ui.team.StaffFormScreen
+import billingo.app.ui.team.TeamOverviewScreen
+import billingo.app.ui.team.TeamScreen
 import billingo.app.ui.theme.BillinGoTheme
+import billingo.app.ui.theme.Colours
 
 class MainActivity : AppCompatActivity() {
     private lateinit var api: Api
@@ -205,7 +227,10 @@ class MainActivity : AppCompatActivity() {
                     fun here() = pageNow().key == p.key
                     fun close() { if (here()) m.back() }
                     fun swap(r: Route) { if (here()) m.replace(r) }
-                    CompositionLocalProvider(LocalKept provides if (p.screen is Screen.Home) kept.getOrPut(p.key) { mutableMapOf() } else null) {
+                    CompositionLocalProvider(
+                        LocalKept provides if (p.screen is Screen.Home) kept.getOrPut(p.key) { mutableMapOf() } else null,
+                        LocalCan provides ((p.screen as? Screen.Home)?.let { Rights.of(it.me) } ?: Rights.All),
+                    ) {
                     Box(Modifier.fillMaxSize().still(now.key != p.key)) {
                     when (val s = p.screen) {
                         is Screen.Starting -> StartingScreen(s.problem, m::resume, { m.signOut() })
@@ -358,7 +383,42 @@ class MainActivity : AppCompatActivity() {
                                         },
                                         onTryAgain = { m.saleRetry(features) },
                                     )
-                                    Route.Payments -> PaymentsScreen(m.server, { close() }, { r -> m.open(Route.Receipt(r.id, r.number)) }) { m.open(Route.Receive()) }
+                                    Route.Payments -> PaymentsScreen(
+                                        m.server, m.docsVersion, { close() }, { r -> m.open(Route.Receipt(r.id, r.number)) },
+                                        onAsked = { p -> m.open(Route.AskedPay(p.id, p.number)) }, onChanged = { m.docsChanged(); m.loadHome() },
+                                    ) { m.open(Route.Receive()) }
+                                    // 8.10b: staff work
+                                    is Route.AskedPay -> AskedPayScreen(m.server, top.id, top.number, m.docsVersion, { close() }, { id, name -> m.open(Route.Party(id, name)) }) { m.docsChanged(); m.loadHome() }
+                                    Route.SaleOrders -> SaleOrdersScreen(m.server, m.docsVersion, { close() }, { o -> m.open(Route.SaleOrder(o.id, o.number)) }) { m.open(Route.SaleOrderForm()) }
+                                    is Route.SaleOrder -> SaleOrderScreen(
+                                        m.server, top.id, top.number, m.docsVersion, { close() },
+                                        onParty = { id, name -> m.open(Route.Party(id, name)) },
+                                        onEdit = { m.open(Route.SaleOrderForm(top.id)) },
+                                        onConvert = { m.saleOrderToBill(features, top.id) },
+                                        onChanged = { m.docsChanged() }, onGone = { close(); m.docsChanged() },
+                                    )
+                                    is Route.SaleOrderForm -> SaleOrderFormScreen(m.server, features, top.editId, top.partyId, { close() }) { id, no ->
+                                        m.docsChanged()
+                                        // a changed one goes back to its page; a new one opens its page
+                                        if (top.editId != null) close() else m.replace(Route.SaleOrder(id, no))
+                                    }
+                                    is Route.TeamOverview -> TeamOverviewScreen(m.server, m.docsVersion, { close() }, onBeat = { b, per -> m.open(Route.TeamBeat(b.id, b.name, per)) }, onEditBeat = { m.open(Route.BeatForm(it)) }, onAddLoose = { m.open(Route.AddToBeat) })
+                                    is Route.TeamBeat -> BeatScreen(m.server, top.id, top.name, top.per, m.docsVersion, { close() }, onParty = { id, name -> m.open(Route.Party(id, name)) }) { m.open(Route.BeatForm(top.id)) }
+                                    Route.Team -> TeamScreen(m.server, s.me, m.docsVersion, { close() }, { p -> m.open(Route.Person(p.id, p.name)) }) { m.open(Route.Invite) }
+                                    Route.Invite -> InviteScreen(m.server, s.me, { close() }) { close(); m.docsChanged() }
+                                    is Route.Person -> PersonScreen(m.server, s.me, top.id, top.name, m.docsVersion, { close() }) { m.docsChanged() }
+                                    is Route.Payroll -> PayrollScreen(m.server, top.day, m.docsVersion, { close() }, onPerson = { id, month -> m.open(Route.Salary(id, month)) }, onMonth = { id, month -> m.open(Route.AttendanceMonth(id, month)) }, onChanged = { m.docsChanged() }) { m.open(Route.StaffForm()) }
+                                    is Route.Salary -> SalaryScreen(
+                                        m.server, top.staffId, top.month, m.docsVersion, { close() }, onEdit = { m.open(Route.StaffForm(top.staffId)) }, onAdvance = { m.open(Route.Advance(top.staffId, it)) },
+                                        onAttendance = { m.open(Route.AttendanceMonth(top.staffId, top.month)) }, onPay = { m.open(Route.PaySalary(top.staffId, top.month)) }, onChanged = { m.docsChanged(); m.loadHome() },
+                                    )
+                                    is Route.PaySalary -> PaySalaryScreen(m.server, top.staffId, top.month, { close() }) { close(); m.docsChanged(); m.loadHome() }
+                                    is Route.Advance -> AdvanceScreen(m.server, top.staffId, top.name, { close() }) { close(); m.docsChanged(); m.loadHome() }
+                                    is Route.StaffForm -> StaffFormScreen(m.server, top.id, { close() }) { close(); m.docsChanged() }
+                                    is Route.AttendanceMonth -> AttendanceMonthScreen(m.server, top.staffId, top.month, m.docsVersion, { close() }) { day -> m.open(Route.Payroll(day)) }
+                                    is Route.BeatSetup -> BeatSetupScreen(m.server, m.docsVersion, { close() }, onBeat = { b -> m.open(Route.TeamBeat(b.id, b.name)) }, onAddLoose = { m.open(Route.AddToBeat) }, onChanged = { m.docsChanged() }, start = top.tab) { m.open(Route.BeatForm()) }
+                                    is Route.BeatForm -> BeatFormScreen(m.server, top.id, { close() }, onRemoved = { m.closeBeat(top.id); m.docsChanged() }) { close(); m.docsChanged() }
+                                    Route.AddToBeat -> AddToBeatScreen(m.server, { close() }) { close(); m.docsChanged() }
                                     is Route.Receipt -> ReceiptScreen(
                                         m.server, top.id, top.number, m.docsVersion, { close() },
                                         onParty = { id, name -> m.open(Route.Party(id, name)) },
@@ -526,6 +586,8 @@ class MainActivity : AppCompatActivity() {
                                 onNewBill = { m.newSale(features) },
                                 onBill = { b -> m.open(Route.Bill(b.id, b.number)) },
                                 onTakePayment = { m.open(Route.Receive()) },
+                                onNewParty = { m.open(Route.PartyForm(null)) },
+                                onNewItem = { m.open(Route.ItemForm(null)) },
                             )
                             }
                             Pop(menuOpen) {
@@ -537,26 +599,20 @@ class MainActivity : AppCompatActivity() {
                                     update = m.update,
                                     onClose = { menuOpen = false },
                                     onChangeCompany = { menuOpen = false; m.switchCompany() },
-                                    onLater = later,
-                                    onParties = { menuOpen = false; m.open(Route.Parties()) },
-                                    onItems = { menuOpen = false; m.open(Route.Items) },
-                                    onStockLine = { n -> menuOpen = false; m.open(when (n) { 1 -> Route.Prices; 2 -> Route.Adjustments; else -> Route.Godowns }) },
-                                    onSaleBills = { menuOpen = false; m.open(Route.SaleBills) },
-                                    onQuotes = { menuOpen = false; m.open(Route.Quotes()) },
-                                    onChallans = { menuOpen = false; m.open(Route.Challans) },
-                                    onPayments = { menuOpen = false; m.open(Route.Payments) },
-                                    onCredits = { menuOpen = false; m.open(Route.Credits) },
-                                    onCommission = { menuOpen = false; m.open(Route.Commission) },
-                                    onPurchaseBills = { menuOpen = false; m.open(Route.PurchaseBills) },
-                                    onOrders = { menuOpen = false; m.open(Route.PurchaseOrders) },
-                                    onPaymentsMade = { menuOpen = false; m.open(Route.PaymentsMade) },
-                                    onDebits = { menuOpen = false; m.open(Route.DebitNotes) },
-                                    onExpenses = { menuOpen = false; m.open(Route.Expenses) },
-                                    onBanks = { menuOpen = false; m.open(Route.Accounts) },
-                                    onCash = { menuOpen = false; m.open(Route.Account()) },
-                                    onCheques = { menuOpen = false; m.open(Route.Cheques) },
-                                    onReports = { menuOpen = false; m.open(Route.Reports) },
-                                    onGst = gst,
+                                    onGo = { g ->
+                                        if (g == Go.Gst) gst() else if (g == Go.Settings) later() else {
+                                            menuOpen = false
+                                            m.open(when (g) {
+                                                Go.Items -> Route.Items; Go.Prices -> Route.Prices; Go.Adjustments -> Route.Adjustments; Go.Godowns -> Route.Godowns
+                                                Go.Quotes -> Route.Quotes(); Go.SaleOrders -> Route.SaleOrders; Go.SaleBills -> Route.SaleBills; Go.Challans -> Route.Challans
+                                                Go.Payments -> Route.Payments; Go.Credits -> Route.Credits; Go.Commission -> Route.Commission
+                                                Go.PurchaseOrders -> Route.PurchaseOrders; Go.PurchaseBills -> Route.PurchaseBills; Go.PaymentsMade -> Route.PaymentsMade; Go.DebitNotes -> Route.DebitNotes
+                                                Go.Expenses -> Route.Expenses; Go.Banks -> Route.Accounts; Go.Cash -> Route.Account(); Go.Cheques -> Route.Cheques; Go.Reports -> Route.Reports
+                                                Go.TeamOverview -> Route.TeamOverview; Go.Team -> Route.Team; Go.Payroll -> Route.Payroll(); Go.BeatSetup -> Route.BeatSetup()
+                                                Go.Parties, Go.Gst, Go.Settings -> Route.Parties()
+                                            })
+                                        }
+                                    },
                                     onSignOut = { menuOpen = false; signOutOpen = true },
                                     onCheckUpdate = { m.checkUpdate(BuildConfig.VERSION_NAME) },
                                     onDownload = { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) },
@@ -566,8 +622,24 @@ class MainActivity : AppCompatActivity() {
                                 )
                             }
                             Pop(createOpen) {
-                                // the sales documents (1st to 5th), Purchase Bill (6th), Purchase Order (7th), Payment Out (8th), Expense (9th), New Party (10th) and New Item (11th) and Debit Note (12th) open; the others come in later steps
-                                CreateNewSheet({ createOpen = false }) { i -> createOpen = false; when (i) { 0 -> m.newSale(features); 1 -> m.open(Route.Quotes(pick = true)); 2 -> m.newChallan(features); 3 -> m.open(Route.Receive()); 4 -> m.open(Route.CreditForm()); 5 -> m.newPurchase(features); 6 -> { m.sale.orderNote = getString(R.string.po_note); m.newOrder(features) }; 7 -> m.open(Route.Pay()); 8 -> m.open(Route.ExpenseForm()); 9 -> m.open(Route.PartyForm(null)); 10 -> m.open(Route.ItemForm(null)); 11 -> m.open(Route.DebitForm()); else -> later() } }
+                                CreateNewSheet({ createOpen = false }) { t ->
+                                    createOpen = false
+                                    when (t) {
+                                        Make.SaleBill -> m.newSale(features)
+                                        Make.Quotation -> m.open(Route.Quotes(pick = true))
+                                        Make.SaleOrder -> m.open(Route.SaleOrderForm())
+                                        Make.Challan -> m.newChallan(features)
+                                        Make.PaymentIn -> m.open(Route.Receive())
+                                        Make.CreditNote -> m.open(Route.CreditForm())
+                                        Make.PurchaseBill -> m.newPurchase(features)
+                                        Make.PurchaseOrder -> { m.sale.orderNote = getString(R.string.po_note); m.newOrder(features) }
+                                        Make.PaymentOut -> m.open(Route.Pay())
+                                        Make.Expense -> m.open(Route.ExpenseForm())
+                                        Make.NewParty -> m.open(Route.PartyForm(null))
+                                        Make.NewItem -> m.open(Route.ItemForm(null))
+                                        Make.DebitNote -> m.open(Route.DebitForm())
+                                    }
+                                }
                             }
                             Pop(signOutOpen) {
                                 SignOutBox({ signOutOpen = false }) { signOutOpen = false; m.signOut() }

@@ -62,14 +62,17 @@ import billingo.app.ui.parts.IconBtn
 import billingo.app.ui.parts.Icons
 import billingo.app.ui.parts.Kind
 import billingo.app.ui.parts.ListRow
+import billingo.app.ui.parts.LocalCan
 import billingo.app.ui.parts.SectionTitle
 import billingo.app.ui.parts.Sheet
 import billingo.app.ui.parts.T
 import billingo.app.ui.parts.load
+import billingo.app.ui.parts.mayEdit
 import billingo.app.ui.print.InvoicePdf
 import billingo.app.ui.sale.Grp
 import billingo.app.ui.sale.Line
 import billingo.app.ui.sale.MenuRow
+import billingo.app.ui.sale.MenuRows
 import billingo.app.ui.theme.Colours
 import billingo.app.ui.theme.Size
 import kotlinx.coroutines.launch
@@ -134,9 +137,9 @@ fun QuotesScreen(api: Api, pickFirst: Boolean, onBack: () -> Unit, onOpen: (Quot
     val names = listOf(stringResource(R.string.p_all), stringResource(R.string.qt_open), stringResource(R.string.qt_converted), stringResource(R.string.b_cancelled))
     val counter = stringResource(R.string.sl_counter_name)
     Box(Modifier.fillMaxSize()) {
-        Frame(stringResource(R.string.m_quotations), onBack = onBack, foot = {
+        Frame(stringResource(R.string.m_quotations), onBack = onBack, foot = if (!LocalCan.current("sales.create")) null else ({
             Btn(stringResource(R.string.qt_new), { type = true }, Modifier.weight(1f), Kind.Blue, Icons.Plus)
-        }) {
+        })) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val all = list.data
                 if (all == null) { item { Waiting(list) }; return@LazyColumn }
@@ -248,20 +251,23 @@ fun QuoteScreen(
     val bd = load(id, brand, version = version) { if (brand) brandData(api, features) else null }
     val bq = bd.data?.let { b -> d?.let { BrandMaths.fromSaved(b.g, it) } }
     var conv by remember { mutableStateOf(false) }
+    val can = LocalCan.current
+    val make = can("sales.create")
+    val mine = mayEdit(id, version) { api.quotations().firstOrNull { it.id == id }?.mine }
     Box(Modifier.fillMaxSize()) {
         Frame(
             d?.number ?: number, d?.date?.takeIf { it.isNotBlank() }?.let { Format.date(it, hi) }, onBack,
-            right = { if (d != null && (!brand || bq != null)) IconBtn(Icons.Dots, stringResource(R.string.more_options), { menu = true }) },
+            right = { if (d != null && make && (!brand || bq != null)) IconBtn(Icons.Dots, stringResource(R.string.more_options), { menu = true }) },
             foot = if (d == null || st != DocMaths.QState.Open || (brand && bq == null)) null else ({
                 if (brand) {
                     val b = bd.data!!
                     Btn(stringResource(R.string.dv_share), {
                         BrandMaths.message(b.c, b.g, bq!!, b.shop, BrandMaths.gstOn(b.c)) { Format.inr(it) }?.let { shareText(ctx, it) }
                     }, Modifier.weight(1f), Kind.Soft, Icons.Chat)
-                    Btn(stringResource(R.string.qt_convert), { conv = true }, Modifier.weight(1f), Kind.Blue)
+                    if (make) Btn(stringResource(R.string.qt_convert), { conv = true }, Modifier.weight(1f), Kind.Blue)
                 } else {
                     Btn(stringResource(R.string.dv_share), { pdf("wa") }, Modifier.weight(1f), Kind.Soft, Icons.Chat, busy = busy == "wa")
-                    Btn(stringResource(R.string.qt_convert), onConvert, Modifier.weight(1f), Kind.Blue)
+                    if (make) Btn(stringResource(R.string.qt_convert), onConvert, Modifier.weight(1f), Kind.Blue)
                 }
             }),
         ) {
@@ -292,14 +298,11 @@ fun QuoteScreen(
             BackHandler { menu = false }
             Dim({ menu = false }) {
                 Sheet(stringResource(R.string.more_options)) {
-                    Grp {
-                        if (st == DocMaths.QState.Open) { MenuRow(Icons.Edit, stringResource(R.string.qt_edit), null) { menu = false; if (brand) onBrandEdit() else onEdit() }; Line() }
-                        MenuRow(Icons.Plus, stringResource(R.string.qt_copy), null) { menu = false; if (brand) onBrandCopy() else onCopy() }
-                        if (st == DocMaths.QState.Open) {
-                            Line()
-                            DangerRow(Icons.Close, stringResource(R.string.qt_cancel)) { menu = false; ask = true }
-                        }
-                    }
+                    MenuRows(
+                        (st == DocMaths.QState.Open && mine) to { MenuRow(Icons.Edit, stringResource(R.string.qt_edit), null) { menu = false; if (brand) onBrandEdit() else onEdit() } },
+                        true to { MenuRow(Icons.Plus, stringResource(R.string.qt_copy), null) { menu = false; if (brand) onBrandCopy() else onCopy() } },
+                        (st == DocMaths.QState.Open && can("sales.cancel")) to { DangerRow(Icons.Close, stringResource(R.string.qt_cancel)) { menu = false; ask = true } },
+                    )
                 }
             }
         }

@@ -66,6 +66,7 @@ import billingo.app.ui.parts.LinkButton
 import billingo.app.ui.parts.ListRow
 import billingo.app.ui.parts.Loaded
 import billingo.app.ui.parts.Loading
+import billingo.app.ui.parts.LocalCan
 import billingo.app.ui.parts.SectionTitle
 import billingo.app.ui.parts.Sheet
 import billingo.app.ui.parts.T
@@ -124,12 +125,16 @@ private fun BalanceEnd(b: BigDecimal) = when {
 fun PartiesScreen(api: Api, startBal: String, onBack: () -> Unit, onParty: (PartyFull) -> Unit, onAdd: () -> Unit) {
     val ctx = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val can = LocalCan.current
+    val sup = can("purchases.view")
+    val manage = can("masters.manage")
+    val add = can("masters.manage", "customers.create")
     var importOpen by rememberSaveable { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     val askContacts = rememberContactsAccess { importOpen = true }
     val list = load { api.partiesFull() }
     var inactiveOpen by rememberSaveable { mutableStateOf(false) }
-    val inactive = load { api.partiesFull(archived = true) }
+    val inactive = load { if (manage) api.partiesFull(archived = true) else emptyList() }
     var kind by rememberSaveable { mutableIntStateOf(0) }
     var bal by rememberSaveable { mutableIntStateOf(when (startBal) { "rec" -> 1; "pay" -> 2; else -> 0 }) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -137,19 +142,19 @@ fun PartiesScreen(api: Api, startBal: String, onBack: () -> Unit, onParty: (Part
     val balNames = listOf(stringResource(R.string.p_all_bal), stringResource(R.string.p_rec), stringResource(R.string.p_pay), stringResource(R.string.settled))
 
     Box(Modifier.fillMaxSize()) {
-        Frame(stringResource(R.string.m_parties), onBack = onBack, foot = {
+        Frame(stringResource(if (sup) R.string.m_parties else R.string.p_customers), onBack = onBack, foot = if (!add) null else ({
             Btn(stringResource(R.string.p_import), askContacts, Modifier.weight(1f), Kind.Soft, Icons.Book)
-            Btn(stringResource(R.string.p_add), onAdd, Modifier.weight(1f), Kind.Blue, Icons.Plus)
-        }) {
+            Btn(stringResource(if (sup) R.string.p_add else R.string.p_add_customer), onAdd, Modifier.weight(1f), Kind.Blue, Icons.Plus)
+        })) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Tabs(listOf(stringResource(R.string.p_all), stringResource(R.string.p_customers), stringResource(R.string.p_suppliers)), kind) { kind = it } }
+                if (sup) item { Tabs(listOf(stringResource(R.string.p_all), stringResource(R.string.p_customers), stringResource(R.string.p_suppliers)), kind) { kind = it } }
                 val all = list.data
                 if (all == null) { item { Waiting(list) }; return@LazyColumn }
                 item {
                     val (rec, pay) = PartyMaths.totals(all)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TotalBox(stringResource(R.string.p_to_receive), "₹" + Format.inr(rec), Colours.Green, bal == 1, Modifier.weight(1f)) { bal = if (bal == 1) 0 else 1 }
-                        TotalBox(stringResource(R.string.p_to_pay), "₹" + Format.inr(pay), Colours.Red, bal == 2, Modifier.weight(1f)) { bal = if (bal == 2) 0 else 2 }
+                        if (sup) TotalBox(stringResource(R.string.p_to_pay), "₹" + Format.inr(pay), Colours.Red, bal == 2, Modifier.weight(1f)) { bal = if (bal == 2) 0 else 2 }
                     }
                 }
                 item {
@@ -161,7 +166,7 @@ fun PartiesScreen(api: Api, startBal: String, onBack: () -> Unit, onParty: (Part
                 val k = PartyMaths.Kind.entries[kind]
                 val b = PartyMaths.Bal.entries[bal]
                 val shown = all.filter { PartyMaths.matches(it, k, b, query) }.sortedBy { it.name.lowercase() }
-                if (shown.isEmpty()) item { EmptyState(Icons.Search, stringResource(R.string.p_none), stringResource(R.string.p_none_sub), stringResource(R.string.p_add), onAdd) }
+                if (shown.isEmpty()) item { EmptyState(Icons.Search, stringResource(R.string.p_none), stringResource(R.string.p_none_sub), stringResource(if (sup) R.string.p_add else R.string.p_add_customer).takeIf { add }, onAdd) }
                 items(shown, key = { it.id }) { p -> ListRow(p.name, PartyMaths.detail(p), { onParty(p) }) { BalanceEnd(p.balance) } }
                 // Show Inactive (n): only when some parties were made inactive
                 val gone = inactive.data.orEmpty()
@@ -247,6 +252,7 @@ fun PartyScreen(
     var remind by rememberSaveable { mutableStateOf(false) }
     val today = Format.todayIso()
     val p = party.data
+    val can = LocalCan.current
     val sup = p?.kind == "supplier"
     val kindWord = if (sup) stringResource(R.string.supplier) else stringResource(R.string.customer)
 
@@ -255,14 +261,14 @@ fun PartyScreen(
             p?.name ?: name,
             if (p != null) kindWord + (if (p.group.isNotBlank()) " · ${p.group}" else "") else null,
             onBack,
-            right = { IconBtn(Icons.Edit, stringResource(R.string.pf_edit), onEdit) },
-            foot = if (p == null) null else ({
+            right = { if (can("masters.manage")) IconBtn(Icons.Edit, stringResource(R.string.pf_edit), onEdit) },
+            foot = if (p == null || (if (sup) !can("purchases.manage") else !can("receipts.create", "sales.create"))) null else ({
                 if (sup) {
                     Btn(stringResource(R.string.pp_pay_supplier), onPay, Modifier.weight(1f), Kind.Soft, Icons.Rupee)
                     Btn(stringResource(R.string.t_purchase_bill), onNewPurchase, Modifier.weight(1f), Kind.Blue, Icons.Plus)
                 } else {
-                    Btn(stringResource(R.string.take_payment), onTakePayment, Modifier.weight(1f), Kind.Soft, Icons.Rupee)
-                    Btn(stringResource(R.string.new_bill), onNewBill, Modifier.weight(1f), Kind.Blue, Icons.Plus)
+                    if (can("receipts.create")) Btn(stringResource(R.string.take_payment), onTakePayment, Modifier.weight(1f), Kind.Soft, Icons.Rupee)
+                    if (can("sales.create")) Btn(stringResource(R.string.new_bill), onNewBill, Modifier.weight(1f), Kind.Blue, Icons.Plus)
                 }
             }),
         ) {
@@ -276,7 +282,7 @@ fun PartyScreen(
                 val rows = tx.data
                 if (rows == null) { item { Waiting(tx) }; return@LazyColumn }
                 val shown = PartyMaths.filtered(rows, PartyMaths.Filter.entries[filter], today)
-                if (shown.isEmpty()) item { EmptyState(Icons.Bill, stringResource(R.string.pp_none), stringResource(R.string.pp_none_sub), stringResource(if (sup) R.string.t_purchase_bill else R.string.new_bill), if (sup) onNewPurchase else onNewBill) }
+                if (shown.isEmpty()) item { EmptyState(Icons.Bill, stringResource(R.string.pp_none), stringResource(R.string.pp_none_sub), stringResource(if (sup) R.string.t_purchase_bill else R.string.new_bill).takeIf { can(if (sup) "purchases.manage" else "sales.create") }, if (sup) onNewPurchase else onNewBill) }
                 items(shown, key = { it.type + it.no + it.date }) { t -> TxRow(t, today, hi) { open(t) } }
             }
         }
@@ -312,7 +318,7 @@ private fun BalanceCard(p: PartyFull, onRemind: () -> Unit, onCall: () -> Unit, 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (b.signum() > 0 && p.phone.isNotBlank()) Btn(stringResource(R.string.pp_reminder), onRemind, Modifier.weight(1f), Kind.Soft, Icons.Chat, small = true)
             if (p.phone.isNotBlank()) Btn(stringResource(R.string.pp_call), onCall, Modifier.weight(1f), Kind.Soft, Icons.Phone, small = true)
-            Btn(stringResource(R.string.pp_statement), onStatement, Modifier.weight(1f), Kind.Soft, Icons.Bill, small = true)
+            if (LocalCan.current("reports.view", "statement.view")) Btn(stringResource(R.string.pp_statement), onStatement, Modifier.weight(1f), Kind.Soft, Icons.Bill, small = true)
         }
     }
 }

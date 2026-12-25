@@ -63,16 +63,17 @@ import billingo.app.ui.parts.Icons
 import billingo.app.ui.parts.Kind
 import billingo.app.ui.parts.LinkButton
 import billingo.app.ui.parts.Loading
+import billingo.app.ui.parts.LocalCan
 import billingo.app.ui.parts.Sheet
 import billingo.app.ui.parts.T
 import billingo.app.ui.parts.load
 import billingo.app.ui.theme.Colours
 import billingo.app.ui.theme.Size
+import java.math.BigDecimal
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.math.BigDecimal
 
 @Composable
 private fun hindi() = LocalConfiguration.current.locales[0].language == "hi"
@@ -91,6 +92,12 @@ internal fun Grp(content: @Composable () -> Unit) {
 
 @Composable
 internal fun Line() = Box(Modifier.fillMaxWidth().height(1.dp).background(Colours.Border))
+
+/** The lines of a menu sheet a person can use, with a line between them. */
+@Composable
+internal fun MenuRows(vararg rows: Pair<Boolean, @Composable () -> Unit>) = Grp {
+    rows.filter { it.first }.forEachIndexed { k, r -> if (k > 0) Line(); r.second() }
+}
 
 /** A row of a menu sheet (.srow.mrow): icon, words, a small line under them. */
 @Composable
@@ -142,17 +149,18 @@ fun ShareMoreSheet(onClose: () -> Unit, onPick: (String) -> Unit) {
 @Composable
 fun SaleTags(d: SaleMaths.Draft, c: SaleMaths.Ctx, onReferral: () -> Unit, onUnlink: (String) -> Unit) {
     val ref = d.referrerId?.let { id -> c.referrers.firstOrNull { it.id == id }?.name }
-    if (ref == null && d.quotes.isEmpty() && d.fromChallan == null) return
+    if (ref == null && d.quotes.isEmpty() && d.fromChallan == null && d.fromOrder == null) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (ref != null) Tag(stringResource(R.string.sx_ref_tag, ref), Icons.User, null, onReferral)
+        if (ref != null) Tag(stringResource(R.string.sx_ref_tag, ref), Icons.User, null, onTap = onReferral)
         d.quotes.forEach { q -> Tag(stringResource(R.string.sx_from, q.no), null, Icons.Close) { onUnlink(q.id) } }
         // 8.6d: the challan this bill is made from; × keeps the items but no longer marks the challan invoiced
         d.fromChallan?.let { ch -> Tag(stringResource(R.string.sx_from, ch.second), null, Icons.Close) { onUnlink("dc:" + ch.first) } }
+        d.fromOrder?.let { so -> Tag(stringResource(R.string.sx_from, so.second), null, Icons.Close, stringResource(R.string.so_unlink)) { onUnlink("so:" + so.first) } }
     }
 }
 
 @Composable
-private fun Tag(text: String, lead: ImageVector?, trail: ImageVector?, onTap: () -> Unit) {
+private fun Tag(text: String, lead: ImageVector?, trail: ImageVector?, off: String = stringResource(R.string.sx_unlink), onTap: () -> Unit) {
     val shape = RoundedCornerShape(999.dp)
     Row(
         Modifier.heightIn(min = Size.Tap).widthIn(max = 320.dp).background(Colours.LightBlue, shape).border(1.dp, Colours.Selected, shape)
@@ -161,7 +169,7 @@ private fun Tag(text: String, lead: ImageVector?, trail: ImageVector?, onTap: ()
     ) {
         if (lead != null) Icon(lead, contentDescription = null, tint = Colours.Blue, modifier = Modifier.size(16.dp))
         T(text, size = 13.sp, weight = FontWeight.SemiBold, colour = Colours.Blue, oneLine = true)
-        if (trail != null) Icon(trail, contentDescription = stringResource(R.string.sx_unlink), tint = Colours.Blue, modifier = Modifier.size(16.dp))
+        if (trail != null) Icon(trail, contentDescription = off, tint = Colours.Blue, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -248,7 +256,7 @@ fun ReferralSheet(s: SaleSession, onClose: () -> Unit, onAddElectrician: () -> U
                     T(stringResource(R.string.sx_ref_sub), size = 12.sp, colour = Colours.Text3)
                     val cur = c.referrers.firstOrNull { it.id == d.referrerId }
                     ChoiceField(stringResource(R.string.sx_ref_by), cur?.name ?: names[0]) { pick = true }
-                    LinkButton(stringResource(R.string.sx_add_elec), onAddElectrician)
+                    if (LocalCan.current("masters.manage")) LinkButton(stringResource(R.string.sx_add_elec), onAddElectrician)
                     if (cur == null) {
                         T(stringResource(R.string.sx_no_comm), size = 14.sp, colour = Colours.Text2)
                     } else {
@@ -382,7 +390,7 @@ fun DetailsSheet(s: SaleSession, onClose: () -> Unit, onLater: () -> Unit) {
                     Acc(Icons.Plus, Colours.Blue, stringResource(R.string.sx_attach)) {
                         Btn(stringResource(R.string.sx_attach_add), onLater, Modifier.fillMaxWidth(), Kind.Line, Icons.Plus)
                     }
-                    Acc(Icons.Rupee, Colours.Green, stringResource(R.string.sx_profit)) { Profit(s, c, d) }
+                    if (LocalCan.current("purchases.view")) Acc(Icons.Rupee, Colours.Green, stringResource(R.string.sx_profit)) { Profit(s, c, d) }
                 }
             }
         }

@@ -61,6 +61,7 @@ import billingo.app.ui.parts.ConfirmBox
 import billingo.app.ui.parts.Dim
 import billingo.app.ui.parts.EmptyState
 import billingo.app.ui.parts.Field
+import billingo.app.ui.parts.FootBar
 import billingo.app.ui.parts.Format
 import billingo.app.ui.parts.Header
 import billingo.app.ui.parts.IconBtn
@@ -68,15 +69,17 @@ import billingo.app.ui.parts.Icons
 import billingo.app.ui.parts.Kind
 import billingo.app.ui.parts.ListRow
 import billingo.app.ui.parts.Loading
+import billingo.app.ui.parts.LocalCan
 import billingo.app.ui.parts.SectionTitle
 import billingo.app.ui.parts.Sheet
 import billingo.app.ui.parts.T
-import billingo.app.ui.parts.FootBar
 import billingo.app.ui.parts.load
+import billingo.app.ui.parts.mayEdit
 import billingo.app.ui.sale.BoxCol
 import billingo.app.ui.sale.Grp
 import billingo.app.ui.sale.Line
 import billingo.app.ui.sale.MenuRow
+import billingo.app.ui.sale.MenuRows
 import billingo.app.ui.sale.SaleMaths
 import billingo.app.ui.sale.SaleSession
 import billingo.app.ui.sale.TL
@@ -115,9 +118,9 @@ fun ChallansScreen(api: Api, onBack: () -> Unit, onOpen: (ChallanRow) -> Unit, o
     val names = listOf(stringResource(R.string.p_all), stringResource(R.string.ch_open), stringResource(R.string.ch_invoiced), stringResource(R.string.b_cancelled))
     val counter = stringResource(R.string.sl_counter_name)
     Box(Modifier.fillMaxSize()) {
-        Frame(stringResource(R.string.m_challans), onBack = onBack, foot = {
+        Frame(stringResource(R.string.m_challans), onBack = onBack, foot = if (!LocalCan.current("sales.create")) null else ({
             Btn(stringResource(R.string.ch_new), onNew, Modifier.weight(1f), Kind.Blue, Icons.Plus)
-        }) {
+        })) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val all = list.data
                 if (all == null) { item { Waiting(list) }; return@LazyColumn }
@@ -172,6 +175,8 @@ fun ChallanScreen(
     var sharing by remember { mutableStateOf(false) }
     var made by remember(id, version) { mutableStateOf<billingo.app.ui.print.InvoicePdf.Made?>(null) }
     val counter = stringResource(R.string.sl_counter_name)
+    val can = LocalCan.current
+    val mine = mayEdit(id, version) { api.challans().firstOrNull { it.id == id }?.mine }
 
     /** Share (8.6d-2): the challan's PDF, laid out as the web prints it, to Android's Share. */
     fun share() {
@@ -213,10 +218,10 @@ fun ChallanScreen(
     Box(Modifier.fillMaxSize()) {
         Frame(
             d?.number ?: number, d?.date?.takeIf { it.isNotBlank() }?.let { Format.date(it, hi) }, onBack,
-            right = { if (open) IconBtn(Icons.Dots, stringResource(R.string.more_options), { menu = true }) },
+            right = { if (open && ((mine && can("sales.create")) || can("sales.cancel"))) IconBtn(Icons.Dots, stringResource(R.string.more_options), { menu = true }) },
             foot = if (!open) null else ({
                 Btn(stringResource(R.string.dv_share), { share() }, Modifier.weight(1f), Kind.Soft, Icons.Share, busy = sharing)
-                Btn(stringResource(R.string.qt_convert), onConvert, Modifier.weight(1f), Kind.Blue)
+                if (can("sales.create")) Btn(stringResource(R.string.qt_convert), onConvert, Modifier.weight(1f), Kind.Blue)
             }),
         ) {
             if (d == null) { Waiting(doc); return@Frame }
@@ -251,11 +256,10 @@ fun ChallanScreen(
             BackHandler { menu = false }
             Dim({ menu = false }) {
                 Sheet(stringResource(R.string.more_options)) {
-                    Grp {
-                        MenuRow(Icons.Edit, stringResource(R.string.ch_edit), null) { menu = false; onEdit() }
-                        Line()
-                        DangerRow(Icons.Close, stringResource(R.string.ch_cancel)) { menu = false; ask = true }
-                    }
+                    MenuRows(
+                        (mine && can("sales.create")) to { MenuRow(Icons.Edit, stringResource(R.string.ch_edit), null) { menu = false; onEdit() } },
+                        can("sales.cancel") to { DangerRow(Icons.Close, stringResource(R.string.ch_cancel)) { menu = false; ask = true } },
+                    )
                 }
             }
         }
