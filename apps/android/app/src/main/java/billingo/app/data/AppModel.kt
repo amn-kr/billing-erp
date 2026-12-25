@@ -12,6 +12,10 @@ sealed interface Screen {
     /** opening: renewing the sign-in; [problem] when the server can't be reached */
     data class Starting(val problem: ApiError? = null) : Screen
     data object SignIn : Screen
+    /** signed in with a temporary password: their own comes first; [ask] for the temporary one too, when the phone doesn't know it */
+    data class NewPassword(val ask: Boolean) : Screen
+    /** an invite is waiting for this person */
+    data class Join(val me: Me, val invite: MyInvite) : Screen
     /** more than one company: choose where to work */
     data class Choose(val me: Me, val fromHome: Boolean = false) : Screen
     /** fingerprint unlock is on: "Welcome Back" */
@@ -303,6 +307,7 @@ class AppModel(private val api: Api, private val store: Store, private val finge
         if (password.isEmpty()) throw ApiError(400, "", NEED_PASSWORD)
         val t = api.login(email.trim(), password)
         if (t.owner) { api.logout(); throw ApiError(403, "", OWNER_ACCOUNT) }
+        signedWith = password
         enter(api.me(), choose = true)
     }
 
@@ -311,6 +316,51 @@ class AppModel(private val api: Api, private val store: Store, private val finge
         if (password.isEmpty()) throw ApiError(400, "", NEED_PASSWORD)
         api.register(name.trim(), email.trim(), password)
         enter(api.me(), choose = true)
+    }
+
+    /** the password just used to sign in, only in memory: a temporary one is not asked for a second time */
+    private var signedWith = ""
+
+    /** Save And Continue on Choose A New Password. */
+    fun newPassword(temporary: String, password: String, again: String) = act {
+        val ask = (screen as? Screen.NewPassword)?.ask ?: return@act
+        val current = if (ask) temporary else signedWith
+        if (current.isEmpty()) throw ApiError(400, "", NEED_TEMPORARY)
+        if (password.length < 8) throw ApiError(400, "", SHORT_PASSWORD)
+        if (password != again) throw ApiError(400, "", NOT_THE_SAME)
+        try { api.changePassword(current, password) } catch (e: ApiError) {
+            if (e.status != 400) throw e
+            // the remembered one was wrong: ask for it
+            if (e.field == "current") { screen = Screen.NewPassword(ask = true); throw ApiError(400, e.message, WRONG_TEMPORARY) }
+            if (password == current) throw ApiError(400, e.message, STILL_TEMPORARY)
+            throw e
+        }
+        signedWith = ""
+        goIn(choose = true)
+    }
+
+    /** Join Shop: into the shop that sent the invite. */
+    fun join(name: String) = act {
+        val s = screen as? Screen.Join ?: return@act
+        if (name.isBlank()) throw ApiError(400, "", NEED_NAME)
+        try { api.acceptInvite(s.invite.id, name.trim()) } catch (e: ApiError) {
+            throw if (e.status == 404) ApiError(404, e.message, INVITE_GONE) else e
+        }
+        goIn(choose = false)
+    }
+
+    /** Not Now, Open My Own Shop: the invite stays and is shown again at the next sign-in. */
+    fun notNow() {
+        val s = screen as? Screen.Join ?: return
+        if (busy) return
+        problem = null
+        show(s.me, afterInvite(s.me, choose = true))
+    }
+
+    /** The change is saved on the server; if only the next answer is lost, Try Again opens the app, not the same form. */
+    private suspend fun goIn(choose: Boolean) {
+        val me = try { api.me() } catch (e: ApiError) { screen = Screen.Starting(e); return }
+        enter(me, choose)
     }
 
     /** Just looking: straight into the demo shop, like the web's link. */
@@ -338,6 +388,7 @@ class AppModel(private val api: Api, private val store: Store, private val finge
 
     fun signOut() = act {
         api.logout()
+        signedWith = ""
         stack.clear()
         salesman = null
         fingerprintOn = false
@@ -348,7 +399,13 @@ class AppModel(private val api: Api, private val store: Store, private val finge
 
     private fun enter(me: Me, choose: Boolean) {
         store.companyName = me.business?.name
-        screen = if (choose && me.memberships.size > 1) Screen.Choose(me) else Screen.Home(me)
+        val next = firstScreen(me, choose, knowsPassword = signedWith.isNotEmpty())
+        if (next !is Screen.NewPassword) signedWith = ""
+        show(me, next)
+    }
+
+    private fun show(me: Me, next: Screen) {
+        screen = next
         if (screen is Screen.Home) {
             home = HomeData(); stack.clear()
             salesman = if (me.role == "field_salesman") billingo.app.ui.salesman.SmSession(api, viewModelScope, me.business?.features.orEmpty(), store) else null
@@ -370,6 +427,27 @@ class AppModel(private val api: Api, private val store: Store, private val finge
         const val NEED_EMAIL = "need_email"
         const val NEED_PASSWORD = "need_password"
         const val OWNER_ACCOUNT = "owner_account"
+        const val NEED_TEMPORARY = "need_temporary"
+        const val WRONG_TEMPORARY = "wrong_temporary"
+        const val STILL_TEMPORARY = "still_temporary"
+        const val SHORT_PASSWORD = "short_password"
+        const val NOT_THE_SAME = "not_the_same"
+        const val NEED_NAME = "need_name"
+        const val INVITE_GONE = "invite_gone"
+
+        /**
+         * Where a signed-in person goes, in the web's order: their own password in place of a temporary
+         * one, then an invite, then their shop. [choose]: just signed in. Someone who has a shop is
+         * shown an invite only then, not each time the app opens.
+         */
+        fun firstScreen(me: Me, choose: Boolean, knowsPassword: Boolean): Screen {
+            if (me.user.mustChangePassword) return Screen.NewPassword(ask = !knowsPassword)
+            val invite = me.invites.firstOrNull()
+            if (invite != null && (choose || me.business == null)) return Screen.Join(me, invite)
+            return afterInvite(me, choose)
+        }
+
+        fun afterInvite(me: Me, choose: Boolean): Screen = if (choose && me.memberships.size > 1) Screen.Choose(me) else Screen.Home(me)
     }
 }
 

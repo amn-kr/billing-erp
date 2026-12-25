@@ -294,7 +294,7 @@ fun Field(
         ) {
             if (leading != null) Icon(leading, contentDescription = null, tint = Colours.Text3, modifier = Modifier.size(20.dp))
             if (prefix != null) T(prefix, colour = Colours.Text2, weight = FontWeight.SemiBold)
-            Box(Modifier.weight(1f).padding(end = if (password || trailing != null) 0.dp else 10.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.weight(1f).padding(end = if ((password && showLabel.isNotEmpty()) || trailing != null) 0.dp else 10.dp), contentAlignment = Alignment.CenterStart) {
                 if (value.isEmpty() && placeholder.isNotEmpty()) T(placeholder, colour = Colours.Text3, oneLine = true)
                 BasicTextField(
                     value = value,
@@ -315,7 +315,8 @@ fun Field(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (password) IconTap(if (shown) Icons.EyeOff else Icons.Eye, if (shown) hideLabel else showLabel, onToggleShown, tint = Colours.Text3)
+            // the eye, when it has its words; one eye can show the other password fields of a page too
+            if (password && showLabel.isNotEmpty()) IconTap(if (shown) Icons.EyeOff else Icons.Eye, if (shown) hideLabel else showLabel, onToggleShown, tint = Colours.Text3)
             trailing?.invoke()
         }
         if (error != null) T(error, colour = Colours.Red, size = 12.sp)

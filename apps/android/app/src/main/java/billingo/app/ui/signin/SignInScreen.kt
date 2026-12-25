@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,6 +88,70 @@ fun SignInScreen(
     var shown by rememberSaveable { mutableStateOf(false) }
     val font = LocalFont.current
 
+    StartPage {
+        Logo(size = 72.dp, corner = 22.dp, letter = 32f)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.app_name), fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp, color = Colours.Text, fontFamily = font)
+            Text(stringResource(if (up) R.string.signup_sub else R.string.signin_sub), fontSize = 13.sp, color = Colours.Text2, fontFamily = font, textAlign = TextAlign.Center)
+        }
+        RaisedCard(Modifier.fillMaxWidth().widthIn(max = 480.dp)) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (up) Field(
+                    label = stringResource(R.string.your_name),
+                    value = name,
+                    onChange = { name = it },
+                    keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                )
+                Field(
+                    label = stringResource(R.string.email),
+                    value = email,
+                    onChange = { email = it },
+                    keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                )
+                Field(
+                    label = stringResource(R.string.password),
+                    value = password,
+                    onChange = { password = it },
+                    keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    password = true,
+                    shown = shown,
+                    onToggleShown = { shown = !shown },
+                    showLabel = stringResource(R.string.show_password),
+                    hideLabel = stringResource(R.string.hide_password),
+                )
+                if (!up) LinkButton(stringResource(R.string.forgot_password), soon)
+                if (problem != null) T(problem, colour = Colours.Red, size = 13.sp)
+                Btn(
+                    stringResource(if (busy) R.string.signing_in else if (up) R.string.create_account else R.string.sign_in),
+                    { if (up) onRegister(name, email, password) else onSignIn(email, password) },
+                    Modifier.fillMaxWidth(),
+                    pill = true,
+                    busy = busy,
+                )
+            }
+        }
+        OrLine(stringResource(R.string.or))
+        LinkButton(stringResource(if (up) R.string.have_account else R.string.new_here), { up = !up })
+        // while signing in the button above shows it; a second tap does nothing
+        LinkButton(stringResource(R.string.just_looking), { if (!busy) onDemo() })
+        LanguageChip(stringResource(R.string.language_name), onLanguage)
+        Text(stringResource(R.string.fingerprint_next_time), fontSize = 12.sp, color = Colours.Text3, fontFamily = font, textAlign = TextAlign.Center)
+        // test builds: five taps on the version line open the Building Blocks page
+        var taps by rememberSaveable { mutableStateOf(0) }
+        Text(
+            stringResource(R.string.version_line, version),
+            fontSize = 12.sp,
+            color = Colours.Text3,
+            fontFamily = font,
+            textAlign = TextAlign.Center,
+            modifier = if (onSecret == null) Modifier else Modifier.clickable(interactionSource = null, indication = null) { if (++taps >= 5) { taps = 0; onSecret() } },
+        )
+    }
+}
+
+/** The page of Sign In, Choose A New Password and Join This Shop (.si2): the soft blue glow, everything in the middle; scrolls when it is long. */
+@Composable
+fun StartPage(content: @Composable ColumnScope.() -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
@@ -114,63 +179,7 @@ fun SignInScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
         ) {
-            Logo(size = 72.dp, corner = 22.dp, letter = 32f)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(R.string.app_name), fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp, color = Colours.Text, fontFamily = font)
-                Text(stringResource(if (up) R.string.signup_sub else R.string.signin_sub), fontSize = 13.sp, color = Colours.Text2, fontFamily = font, textAlign = TextAlign.Center)
-            }
-            RaisedCard(Modifier.fillMaxWidth().widthIn(max = 480.dp)) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (up) Field(
-                        label = stringResource(R.string.your_name),
-                        value = name,
-                        onChange = { name = it },
-                        keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-                    )
-                    Field(
-                        label = stringResource(R.string.email),
-                        value = email,
-                        onChange = { email = it },
-                        keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-                    )
-                    Field(
-                        label = stringResource(R.string.password),
-                        value = password,
-                        onChange = { password = it },
-                        keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                        password = true,
-                        shown = shown,
-                        onToggleShown = { shown = !shown },
-                        showLabel = stringResource(R.string.show_password),
-                        hideLabel = stringResource(R.string.hide_password),
-                    )
-                    if (!up) LinkButton(stringResource(R.string.forgot_password), soon)
-                    if (problem != null) T(problem, colour = Colours.Red, size = 13.sp)
-                    Btn(
-                        stringResource(if (busy) R.string.signing_in else if (up) R.string.create_account else R.string.sign_in),
-                        { if (up) onRegister(name, email, password) else onSignIn(email, password) },
-                        Modifier.fillMaxWidth(),
-                        pill = true,
-                        busy = busy,
-                    )
-                }
-            }
-            OrLine(stringResource(R.string.or))
-            LinkButton(stringResource(if (up) R.string.have_account else R.string.new_here), { up = !up })
-            // while signing in the button above shows it; a second tap does nothing
-            LinkButton(stringResource(R.string.just_looking), { if (!busy) onDemo() })
-            LanguageChip(stringResource(R.string.language_name), onLanguage)
-            Text(stringResource(R.string.fingerprint_next_time), fontSize = 12.sp, color = Colours.Text3, fontFamily = font, textAlign = TextAlign.Center)
-            // test builds: five taps on the version line open the Building Blocks page
-            var taps by rememberSaveable { mutableStateOf(0) }
-            Text(
-                stringResource(R.string.version_line, version),
-                fontSize = 12.sp,
-                color = Colours.Text3,
-                fontFamily = font,
-                textAlign = TextAlign.Center,
-                modifier = if (onSecret == null) Modifier else Modifier.clickable(interactionSource = null, indication = null) { if (++taps >= 5) { taps = 0; onSecret() } },
-            )
+            content()
         }
     }
 }
@@ -204,7 +213,7 @@ private fun OrLine(text: String) {
 
 /** The language button under the card (.si2-lang). Choosing the language arrives in 8.2d. */
 @Composable
-private fun LanguageChip(text: String, onClick: () -> Unit) {
+fun LanguageChip(text: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(999.dp)
     Row(
         Modifier
