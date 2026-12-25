@@ -21,6 +21,15 @@ data class PLine(
     val taxable: String, val tax: String, val amount: String,
 )
 
+/** Tally layout: the order and dispatch boxes (empty boxes still print, as in Tally). */
+data class TallyRefs(
+    val challanNo: String = "", val poNo: String = "", val poDate: String = "", val quote: String = "", val ewb: String = "", val transport: String = "",
+    val vehicle: String = "", val deliveryDate: String = "", val deliveryTerms: String = "",
+)
+
+/** Tally layout: Consignee (Ship to), when it is not the same as Bill to. */
+data class ShipTo(val name: String, val address: String, val gstin: String, val state: String)
+
 /** One document, ready to print (the web's PDoc), for invoices and quotations. */
 data class PDoc(
     val kind: String, val number: String, val date: String, val dueDate: String?, val mode: String, val taxMode: String, val placeOfSupply: String, val cancelled: Boolean,
@@ -40,6 +49,8 @@ data class PDoc(
     val dcTransport: String = "",
     /** transport and labour carry GST */
     val chargeGst: Boolean = false,
+    /** Tally layout: the billing address, PIN and state code, Ship to, and the order and dispatch boxes */
+    val partyAddress: String = "", val partyPin: String = "", val partyState: String = "", val ship: ShipTo? = null, val tl: TallyRefs = TallyRefs(),
 )
 
 /**
@@ -177,13 +188,23 @@ fun fromSale(v: SaleDoc, o: DocOpts = DocOpts()): PDoc {
         "Delivery date" to (if (s("deliveryDate").isNotEmpty()) PFmt.dmy(s("deliveryDate")) else ""),
     ).filter { it.second.isNotEmpty() }
     val isDc = v.kind == "challan"
+    val printed = if (billTo) v.billName else v.partyName
+    // Ship to: this bill's own, else the party's shipping address, else none (the web's shipOf)
+    val st = (x["shipTo"] as? JsonObject)?.let { t -> { k: String -> (t[k] as? JsonPrimitive)?.contentOrNull ?: "" } }
+    val ship = when {
+        st != null && listOf("name", "address", "gstin").any { st(it).isNotEmpty() } -> ShipTo(st("name").ifEmpty { printed }, st("address"), st("gstin"), st("state").ifEmpty { v.party?.state ?: "" })
+        !v.party?.shipping.isNullOrEmpty() -> ShipTo(printed, v.party?.shipping ?: "", v.party?.gstin ?: "", v.party?.state ?: "")
+        else -> null
+    }
     return PDoc(
+        partyAddress = v.party?.address ?: "", partyPin = v.party?.pin ?: "", partyState = v.party?.state ?: "", ship = ship,
+        tl = TallyRefs(s("challanNo"), s("poNo"), s("poDate"), qs.joinToString(", ") { it.first }, if (g) s("ewb") else "", s("transport"), s("vehicle"), s("deliveryDate"), s("deliveryTerms")),
         dcNo = if (isDc) v.number else null,
         dcSub = if (isDc) listOf("${v.number} · ${PFmt.dmy(v.date)}") + (if (s("invoiceNo").isNotEmpty()) listOf("Billed in ${s("invoiceNo")}") else emptyList()) else emptyList(),
         dcTransport = if (isDc && (s("transport").isNotEmpty() || s("vehicle").isNotEmpty())) "Transport: " + listOf(s("transport"), s("vehicle")).filter { it.isNotEmpty() }.joinToString(" · ") else "",
         mrpWord = o.words["mrp"], hideCols = o.hideCols, showCurrency = o.showCurrency,
         kind = v.kind, number = v.number, date = v.date, dueDate = v.dueDate, mode = v.mode, taxMode = v.taxMode, placeOfSupply = v.placeOfSupply, cancelled = v.cancelled,
-        partyName = if (billTo) v.billName else v.partyName, partyCity = v.party?.city ?: "", partyPhone = v.party?.phone?.takeIf { it.isNotBlank() } ?: v.cashPhone, partyGstin = v.party?.gstin ?: "",
+        partyName = printed, partyCity = v.party?.city ?: "", partyPhone = v.party?.phone?.takeIf { it.isNotBlank() } ?: v.cashPhone, partyGstin = v.party?.gstin ?: "",
         refs = refs, description = s("description"), notes = v.notes,
         hideNo = !o.showNo, time = if (o.time && v.savedAt != null && !v.legacy) PFmt.timeIst(v.savedAt) else "",
         lines = v.lines.map { l ->

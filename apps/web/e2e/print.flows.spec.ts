@@ -121,3 +121,98 @@ test('Settings preview, Sales preview, print and PDF show the same invoice, and 
   await expect(page.locator('body > .prclone .ppage').first()).toContainText('DC-0001');
   await expect(page).toHaveTitle('Delivery Challan DC-0001');
 });
+
+/** every font used by the text inside an element */
+const fontsOf = (page: Page, sel: string) => page.locator(sel).first().evaluate((root) =>
+  [...new Set([root, ...root.querySelectorAll('*')].map((e) => getComputedStyle(e).fontFamily))]);
+
+test('paper is Arial in every layout, and the screen stays Inter (owner, 24 Dec 2026)', async ({ browser, request }) => {
+  const who = await freshShop(request, 'sales-shop');
+  const page = await newPage(browser, 1366);
+  await signInAs(page, who);
+  for (const theme of ['classic', 'simple', 'tally']) {
+    await savePrint(who, { theme });
+    await previewInvoice(page, 'INV-0101');
+    expect(await fontsOf(page, '#ipvSheet')).toEqual(['Arial, Helvetica, sans-serif']);
+    await page.evaluate(() => { window.print = () => undefined; });
+    await page.click('#ipvPrint');
+    expect(await fontsOf(page, 'body > .prclone')).toEqual(['Arial, Helvetica, sans-serif']);
+    expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain('Inter');
+  }
+});
+
+test('Tally: only the title, shop name, table headings, Total row and signature are bold (owner, 24 Dec 2026)', async ({ browser, request }) => {
+  const who = await freshShop(request, 'sales-shop');
+  await savePrint(who, { theme: 'tally' });
+  const page = await newPage(browser, 1366);
+  await signInAs(page, who);
+  await previewInvoice(page, 'INV-0101');
+  const r = await page.locator('#ipvSheet .tlpg').first().evaluate((root) => {
+    const okay = '.tlt,.tlsh,th,.tltot,.tlsig';
+    const wrong: string[] = [], bold: string[] = [];
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      const e = w.currentNode.parentElement!, t = w.currentNode.textContent!.trim();
+      if (!t || Number(getComputedStyle(e).fontWeight) < 600) continue;
+      const k = okay.split(',').find((x) => e.closest(x));
+      if (k) bold.push(k); else wrong.push(t);
+    }
+    return { wrong, bold: [...new Set(bold)].sort() };
+  });
+  expect(r.wrong).toEqual([]);
+  expect(r.bold).toEqual(['.tlsh', '.tlsig', '.tlt', '.tltot', 'th']);
+});
+
+test('Tally fits every paper: nothing is cut on A5 or on its side, and A4 stays full size (owner, 25 Dec 2026)', async ({ browser, request }) => {
+  const who = await freshShop(request, 'sales-shop');
+  const page = await newPage(browser, 1366);
+  await signInAs(page, who);
+  let full = false;
+  // the fullest bill: cancelled, with a discount column and every charge
+  await page.route(/\/api\/sales\/[^/?]+$/, async (r) => {
+    if (r.request().method() !== 'GET') return r.continue();
+    const res = await r.fetch();
+    const d = await res.json();
+    if (full && d?.lines) {
+      Object.assign(d, { cancelled: true, billDiscount: '50.00', tcs: '4.00', transport: '120.00', labour: '30.00', bankCharge: '12.00', roundAmount: '-0.24' });
+      d.lines[0].discPct = '7.5';
+    }
+    await r.fulfill({ response: res, json: d });
+  });
+  const check = (root: string) => page.evaluate((sel) => [...document.querySelectorAll<HTMLElement>(sel + ' .tlpg')].map((p) => {
+    const sheet = p.getBoundingClientRect(), box = p.querySelector('.tlbox')!.getBoundingClientRect(), cut: string[] = [];
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      const t = w.currentNode, inBox = t.parentElement!.closest('.tlbox');
+      if (!t.textContent!.trim()) continue;
+      const g = document.createRange();
+      g.selectNodeContents(t);
+      const r = g.getBoundingClientRect(), b = inBox ? box : sheet;
+      if (r.left < b.left || r.right > b.right + 0.5 || r.top < b.top || r.bottom > b.bottom + 0.5) cut.push(t.textContent!);
+    }
+    if (box.bottom > sheet.bottom) cut.push('the box itself');
+    return { cut, zoom: Number(getComputedStyle(p).zoom), last: !!p.querySelector('.tltot'), amount: [...p.querySelectorAll('.tlit th')].some((x) => x.textContent === 'Amount') };
+  }), root);
+  for (const paper of ['A4', 'A5'] as const) for (const landscape of [false, true]) for (full of [false, true]) {
+    const at = `${paper}${landscape ? ' landscape' : ''}${full ? ', full bill' : ''}`;
+    await savePrint(who, { theme: 'tally', paper, landscape });
+    await page.emulateMedia({ media: 'screen' });
+    await previewInvoice(page, 'INV-0101');
+    await page.evaluate(() => { window.print = () => undefined; });
+    const seen = await check('#ipvSheet');
+    await page.click('#ipvPrint');
+    await page.emulateMedia({ media: 'print' });
+    const [w, h] = paper === 'A4' ? [794, 1123] : [559, 794];
+    await page.setViewportSize(landscape ? { width: h, height: w } : { width: w, height: h });
+    for (const pages of [seen, await check('body > .prclone')]) {
+      expect(pages.flatMap((p) => p.cut), at).toEqual([]);
+      expect(pages.every((p) => p.amount), at).toBe(true);
+      expect(pages.map((p) => p.last), at).toEqual(pages.map((_, i) => i === pages.length - 1));
+      if (paper === 'A4' && !landscape) expect(pages.map((p) => p.zoom), at).toEqual([1]);
+    }
+    // each page takes one sheet of paper
+    const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true, path: process.env.TALLY_PDF ? `${process.env.TALLY_PDF}/${at.replace(/\W+/g, '-')}.pdf` : undefined });
+    expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g), at).toHaveLength(seen.length);
+    await page.setViewportSize({ width: 1366, height: 768 });
+  }
+});

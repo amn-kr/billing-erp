@@ -6,7 +6,7 @@
 - **New screens and dialogs** are built only from that theme. A new colour, font, size or kind of control needs the owner's OK first.
 - Do not redesign, restyle or "modernise" anything unless the owner asks. For every look change, show the owner one picture of the changed place.
 - **How it works stays with the prototype:** calculations, formulas, rounding, taxes, stock, document numbers, reports, flows, backup and import still follow `reference/design/app.html` (plus the differences on purpose listed in `docs/STATUS.md`). A look change never touches them, and its pull request lists the changed files to show it.
-- **Font (owner, 19 Nov 2026):** the web and Windows apps use **Inter**, the same English font as the phone app. `reference/design/app.html` and `owner-panel.html` were changed to Inter too.
+- **Font (owner, 19 Nov 2026):** the web and Windows apps use **Inter**, the same English font as the phone app. `reference/design/app.html` and `owner-panel.html` were changed to Inter too. **Printed documents and their previews use Arial** (owner, 24 Dec 2026).
 - **Colours and fonts:** a test fails on any colour or font outside the theme (the list is `apps/web/src/styles/theme-list.ts`; adding to it needs the owner's OK).
 - The web app and the Windows/Mac app follow this rule. **Exception (owner, 10 Nov 2026):** the Android/iPhone app has its own mobile screens. They are checked against the approved mobile design (`reference/design/mobile.html`) instead. See "Desktop and mobile apps" in `docs/ARCHITECTURE.md`.
 

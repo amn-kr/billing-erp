@@ -1,6 +1,6 @@
 /**
  * "Tally" print layout (owner, 17 Dec 2026): the boxed Tax Invoice of Tally, in the app's own
- * theme (Inter, the chosen line colour). Seller, Consignee (Ship to) and Buyer (Bill to) on the
+ * theme (Arial like all paper, the chosen line colour). Seller, Consignee (Ship to) and Buyer (Bill to) on the
  * left, the order and dispatch boxes on the right, the item table with Rate (Incl. of Tax),
  * the taxes and Round Off inside the table, the HSN-wise tax table, the tax in words, the
  * Declaration and the signature.
@@ -8,6 +8,10 @@
  * A long bill prints on several pages: each page repeats the whole header, pages before the
  * last end with "continued to page number N", and only the last page carries the totals.
  * The pages are split by measuring the real rows in a hidden copy (see tallySplit.ts).
+ *
+ * The columns and boxes need about an A4 sheet. On a smaller one (A5, a sheet on its side)
+ * the whole page prints smaller, only as much as it must, so that nothing is cut
+ * (owner, 25 Dec 2026; the phone app's PDF does the same).
  *
  * Only the look differs from the other layouts: every amount comes from the saved bill.
  */
@@ -116,7 +120,7 @@ export function Tally({ d, o, biz, states, copy, style, w, h, pad }: { d: PDoc; 
       <div className="tlrt">{meta.map(([k, v], i) => <div key={i}>{k ? <><span>{k}</span><b>{v}</b></> : null}</div>)}<div className="tlwide"><span>Terms of Delivery</span><b>{T.deliveryTerms}</b></div></div>
     </div>
   );
-  const thead = <thead data-m="thead"><tr>{cols.map((c) => <th key={c.k}>{c.h}</th>)}</tr></thead>;
+  const thead = <thead data-m="thead"><tr>{cols.map((c) => <th key={c.k} className={c.k === 'name' ? 'tlnm' : undefined}>{c.h}</th>)}</tr></thead>;
   const colgroup = <colgroup>{cols.map((c) => <col key={c.k} style={c.w ? { width: c.w } : undefined} />)}</colgroup>;
 
   /* ---------- the last page's rows and tail ---------- */
@@ -174,9 +178,10 @@ export function Tally({ d, o, biz, states, copy, style, w, h, pad }: { d: PDoc; 
   );
   const cg = `This is a Computer Generated ${dc ? 'Document' : q ? 'Quotation' : d.kind === 'credit_note' ? 'Credit Note' : 'Invoice'}`;
 
-  const page = (rows: PLine[], from: number, p: number, last: boolean, measure = false) => (
-    <div className="tlpg ppage" key={p} style={{ ...style, width: w, height: measure ? 'auto' : h, padding: pad }}>
-      {d.cancelled && !measure ? <div className="ivcan">CANCELLED</div> : null}
+  /** `k`: the page is laid out on a sheet k times the real one, then shown k times smaller */
+  const page = (rows: PLine[], from: number, p: number, last: boolean, k: number, measure = false) => (
+    <div className="tlpg ppage" key={p} style={{ ...style, width: w * k, height: measure ? 'auto' : h * k, padding: pad * k, ...(k > 1 ? { zoom: 1 / k, '--phmm': `calc(${(style as Record<string, string>)['--phmm']} * ${k})` } as CSSProperties : null) }}>
+      {d.cancelled ? <div className="ivcan">CANCELLED</div> : null}
       <div className="tlt" data-m="title"><b>{p ? `${title} (Page ${p + 1})` : title}</b>{copy ? <small>{copy}</small> : null}</div>
       <div className="tlbox">
         {header}
@@ -196,33 +201,46 @@ export function Tally({ d, o, biz, states, copy, style, w, h, pad }: { d: PDoc; 
 
   /* ---------- split into pages by measuring a hidden copy ---------- */
   const key = JSON.stringify([d, o, biz, copy, w, h, pad]);
-  const [split, setSplit] = useState<{ key: string; pages: number[] } | null>(null);
+  const [split, setSplit] = useState<{ key: string; pages: number[]; k: number } | null>(null);
   const meas = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     let live = true;
     const run = () => {
       const el = meas.current;
-      if (!live || !el) return;
+      const sheet = el?.firstElementChild as HTMLElement | null;
+      if (!live || !el || !sheet) return;
       const hh = (sel: string) => [...el.querySelectorAll<HTMLElement>(sel)].reduce((a, x) => a + x.getBoundingClientRect().height, 0);
-      const fixed = hh('[data-m]') + 2;
-      // printed pages are 1 mm shorter than the screen page (296 mm): leave a little room
-      const room = h - 2 * pad - fixed - 8;
+      const wide = () => [...el.querySelectorAll<HTMLElement>('table')].some((t) => t.offsetWidth > t.parentElement!.clientWidth + 1);
+      // printed pages are 1 mm shorter than the screen page (296 mm): leave a little room; the stamp has 12 px under it
+      const roomAt = (k: number) => (h - 2 * pad - 8) * k - hh('[data-m]') - 2 - (d.cancelled ? hh('.ivcan') + 12 : 0);
+      let k = 1;
+      // the smallest sheet on which every column fits and the last page's tail fits under the header
+      while (k < 3 && (wide() || hh('[data-e]') > roomAt(k))) {
+        k = Math.round((k + 0.05) * 100) / 100;
+        sheet.style.width = `${w * k}px`;
+        sheet.style.padding = `${pad * k}px`;
+      }
+      const room = roomAt(k);
       const rows = [...el.querySelectorAll<HTMLElement>('tr[data-r]')].map((x) => x.getBoundingClientRect().height);
+      const cont = hh('[data-c]'), tail = hh('[data-e]');
+      sheet.style.width = `${w}px`;
+      sheet.style.padding = `${pad}px`;
       if (room <= 0 || rows.some((x) => !x)) return;
-      const pages = splitPages(rows, { rows: room, cont: hh('[data-c]'), tail: hh('[data-e]') });
-      setSplit((s) => (s && s.key === key && s.pages.join() === pages.join() ? s : { key, pages }));
+      const pages = splitPages(rows, { rows: room, cont, tail });
+      setSplit((s) => (s && s.key === key && s.k === k && s.pages.join() === pages.join() ? s : { key, pages, k }));
     };
     run();
     void document.fonts?.ready.then(run);
     return () => { live = false; };
-  }, [key, h, pad]);
+  }, [key, w, h, pad, d.cancelled]);
+  const k = split && split.key === key ? split.k : 1;
   const pages = split && split.key === key ? split.pages : estimatePages(d.lines.length);
   let at = 0;
-  const out = pages.map((n, p) => { const from = at; at += n; return page(d.lines.slice(from, from + n), from, p, p === pages.length - 1); });
+  const out = pages.map((n, p) => { const from = at; at += n; return page(d.lines.slice(from, from + n), from, p, p === pages.length - 1, k); });
   return (
     <>
       {out}
-      {typeof document !== 'undefined' ? createPortal(<div ref={meas} className="tlmeasure" aria-hidden="true">{page(d.lines, 0, 0, true, true)}</div>, document.body) : null}
+      {typeof document !== 'undefined' ? createPortal(<div ref={meas} className="tlmeasure" aria-hidden="true">{page(d.lines, 0, 0, true, 1, true)}</div>, document.body) : null}
     </>
   );
 }
