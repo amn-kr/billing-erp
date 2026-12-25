@@ -49,6 +49,7 @@ import billingo.app.ui.parts.Icons
 import billingo.app.ui.parts.Kind
 import billingo.app.ui.parts.ListRow
 import billingo.app.ui.parts.Loading
+import billingo.app.ui.parts.LocalCan
 import billingo.app.ui.parts.SummaryCard
 import billingo.app.ui.parts.T
 import billingo.app.ui.parts.Tabs
@@ -121,11 +122,15 @@ fun HomeScreen(
     onNewBill: () -> Unit = onLater,
     onBill: (SaleRow) -> Unit = { onLater() },
     onTakePayment: () -> Unit = onLater,
+    onNewParty: () -> Unit = onLater,
+    onNewItem: () -> Unit = onLater,
 ) {
     val hi = LocalConfiguration.current.locales[0].language == "hi"
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val today = Format.todayIso()
     val pull = rememberPullToRefreshState()
+    val can = LocalCan.current
+    val cost = can("purchases.view")
 
     Column(Modifier.fillMaxSize().background(Colours.Page)) {
         Box(Modifier.background(Colours.Card).statusBarsPadding()) {
@@ -147,28 +152,28 @@ fun HomeScreen(
             LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (offline) item { Banner(BannerKind.Offline, stringResource(R.string.offline_title), stringResource(R.string.offline_text)) }
                 else if (waking) item { Banner(BannerKind.Waking, stringResource(R.string.waking_title), stringResource(R.string.waking_text)) }
-                item { Summary(data.parties, onParties) }
+                item { Summary(data.parties, cost, onParties) }
                 item { Tabs(listOf(stringResource(R.string.tab_parties), stringResource(R.string.tab_bills), stringResource(R.string.tab_items)), tab) { tab = it } }
                 when (tab) {
                     0 -> rows(data.parties, loading) { list ->
-                        if (list.isEmpty()) item { EmptyState(Icons.User, stringResource(R.string.no_parties), stringResource(R.string.no_parties_sub), stringResource(R.string.add_party), onLater) }
+                        if (list.isEmpty()) item { EmptyState(Icons.User, stringResource(R.string.no_parties), stringResource(R.string.no_parties_sub), stringResource(R.string.add_party).takeIf { can("masters.manage", "customers.create") }, onNewParty) }
                         items(HomeMaths.ordered(list).take(50), key = { it.id }) { PartyRow(it) { onParty(it) } }
                     }
                     1 -> rows(data.sales, loading) { list ->
-                        if (list.isEmpty()) item { EmptyState(Icons.Bill, stringResource(R.string.no_bills), stringResource(R.string.no_bills_sub), stringResource(R.string.new_bill), onNewBill) }
+                        if (list.isEmpty()) item { EmptyState(Icons.Bill, stringResource(R.string.no_bills), stringResource(R.string.no_bills_sub), stringResource(R.string.new_bill).takeIf { can("sales.create") }, onNewBill) }
                         items(HomeMaths.latest(list).take(50), key = { it.id }) { s -> BillRow(s, today, hi) { onBill(s) } }
                     }
                     else -> rows(data.items, loading) { list ->
-                        if (list.isEmpty()) item { EmptyState(Icons.Box, stringResource(R.string.no_items), stringResource(R.string.no_items_sub), stringResource(R.string.add_item), onLater) }
-                        items(list.take(50), key = { it.id }) { ItemRow(it) { onItem(it) } }
+                        if (list.isEmpty()) item { EmptyState(Icons.Box, stringResource(R.string.no_items), stringResource(R.string.no_items_sub), stringResource(R.string.add_item).takeIf { can("masters.manage") }, onNewItem) }
+                        items(list.take(50), key = { it.id }) { ItemRow(it, cost) { onItem(it) } }
                     }
                 }
             }
         }
         FootBar {
-            Btn(stringResource(R.string.take_payment), onTakePayment, Modifier.weight(1.35f), Kind.Soft, Icons.Rupee)
-            IconBtn(Icons.Plus, stringResource(R.string.create_new), onCreate, Kind.Blue)
-            Btn(stringResource(R.string.new_bill), onNewBill, Modifier.weight(1f), Kind.Blue)
+            if (can("receipts.create")) Btn(stringResource(R.string.take_payment), onTakePayment, Modifier.weight(1.35f), Kind.Soft, Icons.Rupee)
+            if (MenuPlan.tiles(can).isNotEmpty()) IconBtn(Icons.Plus, stringResource(R.string.create_new), onCreate, Kind.Blue)
+            if (can("sales.create")) Btn(stringResource(R.string.new_bill), onNewBill, Modifier.weight(1f), Kind.Blue)
         }
     }
 }
@@ -183,13 +188,13 @@ private fun <T> androidx.compose.foundation.lazy.LazyListScope.rows(list: List<T
 }
 
 @Composable
-private fun Summary(parties: List<Party>?, onTap: (String) -> Unit) {
+private fun Summary(parties: List<Party>?, /** suppliers are seen, so money to give is too */ give: Boolean, onTap: (String) -> Unit) {
     val t = HomeMaths.totals(parties ?: emptyList())
     @Composable
     fun count(n: Int) = if (n == 1) stringResource(R.string.parties_n_1) else stringResource(R.string.parties_n, n)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SummaryCard(stringResource(R.string.you_get), t.get.toPlainString(), count(t.getCount), toGet = true, modifier = Modifier.weight(1f).clickable(role = Role.Button) { onTap("rec") })
-        SummaryCard(stringResource(R.string.you_give), t.give.toPlainString(), count(t.giveCount), toGet = false, modifier = Modifier.weight(1f).clickable(role = Role.Button) { onTap("pay") })
+        if (give) SummaryCard(stringResource(R.string.you_give), t.give.toPlainString(), count(t.giveCount), toGet = false, modifier = Modifier.weight(1f).clickable(role = Role.Button) { onTap("pay") })
     }
 }
 
@@ -225,11 +230,11 @@ private fun BillRow(s: SaleRow, today: String, hi: Boolean, onTap: () -> Unit) {
 fun unitWord(u: String): String = u.trim().split(' ').joinToString(" ") { w -> w.lowercase().replaceFirstChar { it.uppercase() } }
 
 @Composable
-private fun ItemRow(i: Item, onTap: () -> Unit) {
+private fun ItemRow(i: Item, cost: Boolean, onTap: () -> Unit) {
     val buy = Format.inr(i.purchase, paise = false)
     val sell = Format.inr(i.sale, paise = false)
     val unit = unitWord(i.unit)
-    val sub = if (unit.isBlank()) stringResource(R.string.item_prices_nounit, buy, sell) else stringResource(R.string.item_prices, buy, sell, unit)
+    val sub = if (!cost) stringResource(R.string.pr_sale_only, sell) + (if (unit.isBlank()) "" else " / $unit") else if (unit.isBlank()) stringResource(R.string.item_prices_nounit, buy, sell) else stringResource(R.string.item_prices, buy, sell, unit)
     ListRow(i.name, sub, onTap) {
         if (i.kind == "service" || i.stock == null) AmountWithWord(stringResource(R.string.service), "", Due.Settled)
         else AmountWithWord("${Format.qty(i.stock)} $unit".trim(), "", Due.Plain)

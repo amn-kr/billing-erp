@@ -1,5 +1,7 @@
 package billingo.app.data
 
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -16,6 +18,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -26,8 +29,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 /** A refusal from the server, with its message in plain words; status 0 means no internet. */
 class ApiError(val status: Int, override val message: String, val code: String? = null, val field: String? = null) : Exception(message)
@@ -79,7 +80,7 @@ data class Item(
 data class AppVersion(val latest: String? = null, val date: String? = null, val download: String? = null, val notes: String = "", val minimum: String? = null)
 
 @Serializable
-data class Me(val user: MeUser, val business: MeBusiness? = null, val role: String? = null, val memberships: List<Membership> = emptyList())
+data class Me(val user: MeUser, val business: MeBusiness? = null, val role: String? = null, val memberships: List<Membership> = emptyList(), /** what this person may do, see [Rights] */ val permissions: List<String> = emptyList())
 
 /**
  * The phone's calls to the server (step 8.2c). It says it is the phone (`x-app-client: phone`), so
@@ -312,6 +313,34 @@ class Api(private val base: String, private val store: Store, private val client
     /** a payment that waits for the owner ([key]: its one-time key), or one changed after "Allow edit" */
     suspend fun askPayment(body: JsonObject, key: String, id: String? = null): Received =
         if (id == null) send("POST", "/receipt-requests", body, Received.serializer(), key = key) else send("PUT", "/receipt-requests/$id", body, Received.serializer())
+
+    // 8.10b: staff work
+    /** Delete a sale document: hidden from the lists, kept in the records; its number is not used again. */
+    suspend fun deleteSale(id: String, passcode: String? = null) { send<Unit>("POST", "/sales/$id/delete", buildJsonObject {}, null, passcode = passcode) }
+    /** [what]: "approve", "reject" (with the reason in [body]) or "allow-edit" */
+    suspend fun decidePayment(id: String, what: String, body: JsonObject = buildJsonObject {}) { send<Unit>("POST", "/receipt-requests/$id/$what", body, null) }
+    suspend fun teamOverview(from: String, to: String): TeamOverview = send("GET", "/team/overview?from=$from&to=$to", null, TeamOverview.serializer())
+    suspend fun members(): Members = send("GET", "/members", null, Members.serializer())
+    suspend fun invite(name: String, email: String, role: String) { send<Unit>("POST", "/members/invites", buildJsonObject { put("name", name); put("email", email); put("role", role) }, null) }
+    suspend fun cancelInvite(id: String) { send<Unit>("POST", "/members/invites/$id/revoke", buildJsonObject {}, null) }
+    suspend fun changeRole(id: String, role: String) { send<Unit>("PATCH", "/members/$id/role", buildJsonObject { put("role", role) }, null) }
+    suspend fun removeMember(id: String) { send<Unit>("POST", "/members/$id/remove", buildJsonObject {}, null) }
+    suspend fun resetPassword(id: String): TempPassword = send("POST", "/members/$id/reset-password", buildJsonObject {}, TempPassword.serializer())
+    suspend fun payroll(month: String): List<PayrollRow> = send("GET", "/team/payroll?month=$month", null, ListSerializer(PayrollRow.serializer()))
+    suspend fun saveStaff(body: JsonObject, id: String? = null) { send<Unit>(if (id == null) "POST" else "PUT", "/team/staff" + (id?.let { "/$it" } ?: ""), body, null) }
+    suspend fun attendance(day: String): List<AttendanceRow> = send("GET", "/team/attendance?from=$day&to=$day", null, ListSerializer(AttendanceRow.serializer()))
+    suspend fun attendanceMonth(month: String): List<AttendanceMonthRow> = send("GET", "/team/attendance/month?month=$month", null, ListSerializer(AttendanceMonthRow.serializer()))
+    /** [mark] null clears the day */
+    suspend fun mark(staffId: String, day: String, mark: String?) { send<Unit>("PUT", "/team/attendance", buildJsonObject { put("staffId", staffId); put("date", day); put("mark", mark?.let(::JsonPrimitive) ?: JsonNull) }, null) }
+    /** money given: [key] is its one-time key, so a weak signal never gives it twice */
+    suspend fun giveAdvance(body: JsonObject, key: String) { send<Unit>("POST", "/team/advances", body, null, key = key) }
+    suspend fun paySalary(body: JsonObject, key: String) { send<Unit>("POST", "/team/salaries", body, null, key = key) }
+    suspend fun cancelTeamPayment(id: String, passcode: String? = null) { send<Unit>("POST", "/team/payments/$id/cancel", buildJsonObject {}, null, passcode = passcode) }
+    suspend fun saveBeat(body: JsonObject, id: String? = null) { send<Unit>(if (id == null) "POST" else "PUT", "/team/beats" + (id?.let { "/$it" } ?: ""), body, null) }
+    suspend fun removeBeat(id: String) { send<Unit>("POST", "/team/beats/$id/remove", buildJsonObject {}, null) }
+    suspend fun shifts(): List<BeatShift> = send("GET", "/team/shifts", null, ListSerializer(BeatShift.serializer()))
+    suspend fun approveShift(id: String) { send<Unit>("POST", "/team/shifts/$id/approve", buildJsonObject {}, null) }
+    suspend fun rejectShift(id: String, note: String) { send<Unit>("POST", "/team/shifts/$id/reject", buildJsonObject { put("note", note) }, null) }
 
     /** Check For Update: the newest phone version on the releases page (no sign-in needed). */
     suspend fun appVersion(): AppVersion = send("GET", "/app-version?app=android", null, AppVersion.serializer(), auth = false)

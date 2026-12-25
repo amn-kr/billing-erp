@@ -57,11 +57,11 @@ import billingo.app.data.ApiError
 import billingo.app.data.Contacts
 import billingo.app.data.PartyFull
 import billingo.app.data.PhoneContact
-import billingo.app.ui.parts.CodeKeys
 import billingo.app.ui.parts.Btn
 import billingo.app.ui.parts.CheckRow
 import billingo.app.ui.parts.ChoiceField
 import billingo.app.ui.parts.ChoiceSheet
+import billingo.app.ui.parts.CodeKeys
 import billingo.app.ui.parts.ConfirmBox
 import billingo.app.ui.parts.Dim
 import billingo.app.ui.parts.Field
@@ -74,6 +74,7 @@ import billingo.app.ui.parts.Icons
 import billingo.app.ui.parts.Kind
 import billingo.app.ui.parts.LinkButton
 import billingo.app.ui.parts.Loading
+import billingo.app.ui.parts.LocalCan
 import billingo.app.ui.parts.Sheet
 import billingo.app.ui.parts.SwitchRow
 import billingo.app.ui.parts.T
@@ -191,7 +192,7 @@ fun PartyFormScreen(api: Api, id: String?, onBack: () -> Unit, onSaved: (id: Str
                 )
                 Column {
                     ChoiceField(stringResource(R.string.pf_group), f.group) { sheet = "group" }
-                    LinkButton(stringResource(R.string.pf_new_group), { sheet = "newGroup" })
+                    if (LocalCan.current("masters.manage")) LinkButton(stringResource(R.string.pf_new_group), { sheet = "newGroup" })
                 }
 
                 Section(stringResource(R.string.pf_sec_gst), 0 in open, { open = if (0 in open) open - 0 else open + 0 }) {

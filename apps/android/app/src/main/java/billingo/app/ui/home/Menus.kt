@@ -45,18 +45,18 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as GeometrySize
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.LayoutModifier
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import billingo.app.R
@@ -67,6 +67,7 @@ import billingo.app.ui.parts.ConfirmBox
 import billingo.app.ui.parts.Dim
 import billingo.app.ui.parts.IconBtn
 import billingo.app.ui.parts.Icons
+import billingo.app.ui.parts.LocalCan
 import billingo.app.ui.parts.Sheet
 import billingo.app.ui.parts.Spinner
 import billingo.app.ui.parts.SwitchRow
@@ -96,9 +97,10 @@ private fun MenuLine(icon: ImageVector, text: String, onClick: () -> Unit, modif
     }
 }
 
-/** A menu group that opens to show its lines beside a thin line (Items & Stock, Sales, Purchases, Banking & Cash). */
+/** A menu group that opens to show its lines beside a thin line (Items & Stock, Sales, Purchases, Banking & Cash, Team Setup). */
 @Composable
-private fun MenuGroup(icon: ImageVector, text: String, lines: List<String>, onLine: () -> Unit, actions: Map<Int, () -> Unit> = emptyMap()) {
+private fun MenuGroup(icon: ImageVector, text: String, lines: List<Go>, onGo: (Go) -> Unit) {
+    if (lines.isEmpty()) return
     var open by rememberSaveable(text) { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 90f else 0f, label = "arrow")
     MenuLine(icon, text, { open = !open }) {
@@ -106,11 +108,11 @@ private fun MenuGroup(icon: ImageVector, text: String, lines: List<String>, onLi
     }
     AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
         Column(Modifier.drawBehind { drawRect(Colours.Border, Offset(21.dp.toPx(), 0f), GeometrySize(2.dp.toPx(), size.height)) }.padding(start = 36.dp)) {
-            lines.forEachIndexed { i, l ->
+            lines.forEach { l ->
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = Size.Tap).clip(RoundedCornerShape(Size.Radius)).clickable(role = Role.Button, onClick = actions[i] ?: onLine).padding(horizontal = 8.dp),
+                    Modifier.fillMaxWidth().heightIn(min = Size.Tap).clip(RoundedCornerShape(Size.Radius)).clickable(role = Role.Button, onClick = { onGo(l) }).padding(horizontal = 8.dp),
                     contentAlignment = Alignment.CenterStart,
-                ) { T(l, size = 14.sp, weight = FontWeight.Medium, colour = Colours.Text2, oneLine = true) }
+                ) { T(stringResource(l.word), size = 14.sp, weight = FontWeight.Medium, colour = Colours.Text2, oneLine = true) }
             }
         }
     }
@@ -141,27 +143,7 @@ fun SideMenu(
     update: Update,
     onClose: () -> Unit,
     onChangeCompany: () -> Unit,
-    onLater: () -> Unit,
-    onParties: () -> Unit,
-    onItems: () -> Unit,
-    /** Items & Stock › Price Manager, Stock Adjustments, Godowns (8.4c) */
-    onStockLine: (Int) -> Unit = { onLater() },
-    onSaleBills: () -> Unit = onLater,
-    onQuotes: () -> Unit = onLater,
-    onChallans: () -> Unit = onLater,
-    onPayments: () -> Unit = onLater,
-    onCredits: () -> Unit = onLater,
-    onCommission: () -> Unit = onLater,
-    onPurchaseBills: () -> Unit = onLater,
-    onOrders: () -> Unit = onLater,
-    onPaymentsMade: () -> Unit = onLater,
-    onDebits: () -> Unit = onLater,
-    onExpenses: () -> Unit = onLater,
-    onBanks: () -> Unit = onLater,
-    onCash: () -> Unit = onLater,
-    onCheques: () -> Unit = onLater,
-    onReports: () -> Unit = onLater,
-    onGst: () -> Unit,
+    onGo: (Go) -> Unit,
     onSignOut: () -> Unit,
     onCheckUpdate: () -> Unit,
     onDownload: (String) -> Unit,
@@ -169,6 +151,7 @@ fun SideMenu(
     fingerprintOn: Boolean,
     onFingerprint: (Boolean) -> Unit,
 ) {
+    val can = LocalCan.current
     val phone = LocalConfiguration.current.screenWidthDp
     val shape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
     Dim(onClose, left = true) {
@@ -202,14 +185,18 @@ fun SideMenu(
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp)) {
                 MenuLine(Icons.Home, stringResource(R.string.m_home), onClose, on = true)
-                MenuLine(Icons.User, stringResource(R.string.m_parties), onParties)
-                MenuGroup(Icons.Box, stringResource(R.string.m_items_stock), listOf(stringResource(R.string.m_items), stringResource(R.string.m_prices), stringResource(R.string.m_adjust), stringResource(R.string.m_godowns)), onLater, mapOf(0 to onItems, 1 to { onStockLine(1) }, 2 to { onStockLine(2) }, 3 to { onStockLine(3) }))
-                MenuGroup(Icons.Bill, stringResource(R.string.m_sales), listOf(stringResource(R.string.m_quotations), stringResource(R.string.m_sale_bills), stringResource(R.string.m_challans), stringResource(R.string.m_paid_in), stringResource(R.string.m_credit_notes), stringResource(R.string.m_commission)), onLater, mapOf(0 to onQuotes, 1 to onSaleBills, 2 to onChallans, 3 to onPayments, 4 to onCredits, 5 to onCommission))
-                MenuGroup(Icons.Cart, stringResource(R.string.m_purchases), listOf(stringResource(R.string.m_orders), stringResource(R.string.m_purchase_bills), stringResource(R.string.m_paid_out), stringResource(R.string.m_debit_notes)), onLater, mapOf(0 to onOrders, 1 to onPurchaseBills, 2 to onPaymentsMade, 3 to onDebits))
-                MenuLine(Icons.Wallet, stringResource(R.string.m_expenses), onExpenses)
-                MenuGroup(Icons.Rupee, stringResource(R.string.m_banking), listOf(stringResource(R.string.m_banks), stringResource(R.string.m_cash), stringResource(R.string.m_cheques)), onLater, mapOf(0 to onBanks, 1 to onCash, 2 to onCheques))
-                MenuLine(Icons.Chart, stringResource(R.string.m_reports), onReports)
-                MenuLine(Icons.Percent, stringResource(R.string.m_gst), onGst) { Badge(stringResource(R.string.soon), BadgeKind.Grey) }
+                @Composable
+                fun line(icon: ImageVector, g: Go, word: Int = g.word, end: (@Composable () -> Unit)? = null) { if (MenuPlan.shows(g, can)) MenuLine(icon, stringResource(word), { onGo(g) }, end = end) }
+                line(Icons.User, Go.Parties, if (MenuPlan.customersOnly(can)) R.string.p_customers else R.string.m_parties)
+                val stock = MenuPlan.lines(MenuPlan.STOCK, can)
+                if (stock.size == 1) line(Icons.Box, stock[0]) else MenuGroup(Icons.Box, stringResource(R.string.m_items_stock), stock, onGo)
+                MenuGroup(Icons.Bill, stringResource(R.string.m_sales), MenuPlan.lines(MenuPlan.SALES, can), onGo)
+                MenuGroup(Icons.Cart, stringResource(R.string.m_purchases), MenuPlan.lines(MenuPlan.PURCHASES, can), onGo)
+                line(Icons.Wallet, Go.Expenses)
+                MenuGroup(Icons.Rupee, stringResource(R.string.m_banking), MenuPlan.lines(MenuPlan.BANKING, can), onGo)
+                line(Icons.Chart, Go.Reports)
+                line(Icons.Percent, Go.Gst) { Badge(stringResource(R.string.soon), BadgeKind.Grey) }
+                MenuGroup(Icons.User, stringResource(R.string.m_team_setup), MenuPlan.lines(MenuPlan.TEAM, can), onGo)
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Colours.Border))
                 // for now here; they move to Settings in 8.10 (design 7.4i)
                 if (fingerprintAvailable) Box(Modifier.padding(horizontal = 12.dp).then(NoWidth)) {
@@ -219,7 +206,7 @@ fun SideMenu(
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Colours.Border))
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                MenuLine(Icons.Gear, stringResource(R.string.m_settings), onLater, Modifier.weight(1f))
+                if (MenuPlan.shows(Go.Settings, can)) MenuLine(Icons.Gear, stringResource(R.string.m_settings), { onGo(Go.Settings) }, Modifier.weight(1f))
                 MenuLine(Icons.SignOut, stringResource(R.string.sign_out), onSignOut, Modifier.weight(1f))
             }
         }
@@ -259,27 +246,24 @@ private fun SmallPill(text: String, colour: androidx.compose.ui.graphics.Color, 
     }
 }
 
-/** Create New (+): twelve tiles (design 7.4a). */
+private fun Make.icon() = when (this) {
+    Make.SaleBill, Make.Quotation, Make.SaleOrder -> Icons.Bill
+    Make.Challan, Make.NewItem -> Icons.Box
+    Make.PaymentIn, Make.PaymentOut -> Icons.Rupee
+    Make.CreditNote -> Icons.Back
+    Make.PurchaseBill, Make.PurchaseOrder -> Icons.Cart
+    Make.Expense -> Icons.Wallet
+    Make.NewParty -> Icons.User
+    Make.DebitNote -> Icons.Next
+}
+
+/** Create New (+): the tiles this person can use (design 7.4a; all thirteen for the owner). */
 @Composable
-fun CreateNewSheet(onClose: () -> Unit, onTile: (Int) -> Unit) {
+fun CreateNewSheet(onClose: () -> Unit, onTile: (Make) -> Unit) {
+    val tiles = MenuPlan.tiles(LocalCan.current)
     Dim(onClose) {
         Sheet(stringResource(R.string.create_new), close = { IconBtn(Icons.Close, stringResource(R.string.close), onClose) }) {
-            TileGrid(
-                listOf(
-                    Icons.Bill to stringResource(R.string.t_sale_bill),
-                    Icons.Bill to stringResource(R.string.t_quotation),
-                    Icons.Box to stringResource(R.string.t_challan),
-                    Icons.Rupee to stringResource(R.string.t_payment_in),
-                    Icons.Back to stringResource(R.string.t_credit_note),
-                    Icons.Cart to stringResource(R.string.t_purchase_bill),
-                    Icons.Cart to stringResource(R.string.t_purchase_order),
-                    Icons.Rupee to stringResource(R.string.t_payment_out),
-                    Icons.Wallet to stringResource(R.string.t_expense),
-                    Icons.User to stringResource(R.string.t_new_party),
-                    Icons.Box to stringResource(R.string.t_new_item),
-                    Icons.Next to stringResource(R.string.t_debit_note),
-                ),
-            ) { onTile(it) }
+            TileGrid(tiles.map { it.icon() to stringResource(it.word) }) { onTile(tiles[it]) }
         }
     }
 }

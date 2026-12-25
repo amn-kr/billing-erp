@@ -118,7 +118,7 @@ Every step from 8.3 on follows the same routine:
 
 ### Step 8.10b: Staff (owner, 20 Dec 2026)
 
-The web's staff work is on the branch `feat/staff-roles` (19 Dec 2026): not merged, and the owner will still change its layout. The phone follows the web as it is finally merged. The server does the checking; the phone only hides what a role can't use.
+The web's staff work was merged on 21 Dec 2026 (PR #202). The phone follows it. The server does the checking; the phone only hides what a role can't use.
 
 | Part | Page in the phone app | Where it opens from | What is on it | Who sees it |
 |---|---|---|---|---|
@@ -141,7 +141,8 @@ The web's staff work is on the branch `feat/staff-roles` (19 Dec 2026): not merg
 - **Server:** `GET /my-beat/history` (the salesman's own beat days and visits); an order row also has its time and items, and a payment row its bill numbers.
 - **Second design (owner, 22 Dec 2026):** Today, Beats, Reports, Items, Settings; details in `docs/STATUS.md`. Server: `GET /my-beat/all`, `POST /my-beat/no-payments`, `/my-beat/shifts`, `POST /receipt-requests/split`, and `/team/shifts` for the owner.
 
-- **Design first:** Phase 7 has no approved design for the new pages. They are drawn in `reference/design/mobile.html` and approved by the owner before they are built, in English and Hindi.
+- **Design first:** Phase 7 has no approved design for the new pages. They are drawn in `reference/design/mobile-staff.html`, in English and Hindi. **The owner approved the design on 24 Dec 2026.**
+- **Built (25 Dec 2026, approved by the owner the same day):** 8.10b-1, 8.10b-2 and 8.10b-4. The new pages are in `apps/android/.../ui/team` and `ui/docs/SaleOrderScreens.kt`, `ui/docs/AskedPayScreens.kt`; who sees what is in `data/Rights.kt` and `ui/home/MenuPlan.kt`.
 - **Not included:** location at the visit, shop photo, travel allowance, incentive by slab, working without internet. These are only ideas until the owner asks.
 
 ---

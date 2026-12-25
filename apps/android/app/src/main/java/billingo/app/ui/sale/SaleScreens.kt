@@ -223,13 +223,15 @@ fun SaleScreen(
     val c = s.ctx
     val d = s.draft
     // Convert To Bill (8.6c): how many items came from the quotation, said once
-    LaunchedEffect(s.imported, d?.quotes?.firstOrNull()?.no, d?.fromChallan?.second, d?.pur?.from?.second) {
+    LaunchedEffect(s.imported, d?.quotes?.firstOrNull()?.no, d?.fromChallan?.second, d?.pur?.from?.second, d?.fromOrder?.second) {
         val q = d?.quotes?.firstOrNull()
         val ch = d?.fromChallan
         val po = d?.pur?.from
         if (s.imported > 0 && po != null) {
             val gone = if (s.dropped.isEmpty()) "" else "\n" + ctx.getString(R.string.po_gone, s.dropped.joinToString(", "))
             Toast.makeText(ctx, ctx.getString(R.string.po_from, s.imported, po.second) + gone, Toast.LENGTH_LONG).show(); s.imported = 0
+        } else if (s.imported > 0 && d?.fromOrder != null) {
+            say(ctx, if (s.imported == 1) ctx.getString(R.string.so_from_1, d.fromOrder.second) else ctx.getString(R.string.so_from, s.imported, d.fromOrder.second)); s.imported = 0
         } else if (s.imported > 0 && ch != null) { say(ctx, ctx.getString(R.string.ch_from, s.imported, ch.second)); s.imported = 0 }
         else if (s.imported > 0 && q != null) { say(ctx, ctx.getString(R.string.qt_from, s.imported, q.no)); s.imported = 0 }
     }
@@ -337,8 +339,8 @@ fun SaleScreen(
                 d.pur?.let { p -> item { if (p.order) OrderBox(s, p, PurMaths.due(c, d), hi) else SupplierBill(s, p, PurMaths.due(c, d), d.cash, hi) } }
                 item {
                     SaleTags(d, c, { sheet = "ref" }) { id ->
-                        s.change { x -> if (id.startsWith("dc:")) x.copy(fromChallan = null) else x.copy(quotes = x.quotes.filter { it.id != id }) }
-                        say(ctx, ctx.getString(R.string.sx_unlinked))
+                        s.change { x -> if (id.startsWith("dc:")) x.copy(fromChallan = null) else if (id.startsWith("so:")) x.copy(fromOrder = null) else x.copy(quotes = x.quotes.filter { it.id != id }) }
+                        say(ctx, ctx.getString(if (id.startsWith("so:")) R.string.so_unlinked else R.string.sx_unlinked))
                     }
                 }
                 if (d.lines.isNotEmpty()) item { SectionTitle(stringResource(if (d.pur?.order == true) R.string.dv_items else R.string.sl_billed, d.lines.size)) }

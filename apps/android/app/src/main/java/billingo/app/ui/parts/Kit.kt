@@ -91,6 +91,18 @@ fun TopBar(title: String, sub: String, onMenu: () -> Unit, onBell: () -> Unit, m
     }
 }
 
+/** The navy card's shadow, glow and soft bubble (.nv). */
+fun Modifier.navy(shape: RoundedCornerShape): Modifier =
+    this
+        .shadow(10.dp, shape, ambientColor = see(Colours.Navy, 0.7f), spotColor = see(Colours.Navy, 0.7f))
+        .clip(shape)
+        .background(Colours.Navy)
+        // radial-gradient(120% 90% at 100% 0%, blue .95, transparent 60%) and the soft bubble
+        .drawBehind {
+            drawRect(Brush.radialGradient(listOf(see(Colours.Blue, 0.95f), see(Colours.Blue, 0f)), center = Offset(size.width, 0f), radius = size.width * 0.72f))
+            drawCircle(see(Colours.OnColour, 0.07f), radius = 45.dp.toPx(), center = Offset(size.width - 17.dp.toPx(), size.height + 5.dp.toPx()))
+        }
+
 /**
  * A navy summary card (.nv): "You'll Get" in bright green with ↓, "You'll Give" in bright red
  * with ↑, the amount large with smaller paise.
@@ -101,14 +113,7 @@ fun SummaryCard(label: String, amount: String, sub: String, toGet: Boolean, modi
     val (rupees, paise) = Format.split(amount)
     Column(
         modifier
-            .shadow(10.dp, shape, ambientColor = see(Colours.Navy, 0.7f), spotColor = see(Colours.Navy, 0.7f))
-            .clip(shape)
-            .background(Colours.Navy)
-            // radial-gradient(120% 90% at 100% 0%, blue .95, transparent 60%) and the soft bubble
-            .drawBehind {
-                drawRect(Brush.radialGradient(listOf(see(Colours.Blue, 0.95f), see(Colours.Blue, 0f)), center = Offset(size.width, 0f), radius = size.width * 0.72f))
-                drawCircle(see(Colours.OnColour, 0.07f), radius = 45.dp.toPx(), center = Offset(size.width - 17.dp.toPx(), size.height + 5.dp.toPx()))
-            }
+            .navy(shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -365,7 +370,8 @@ fun Sheet(title: String, close: (@Composable () -> Unit)? = null, content: @Comp
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp).width(36.dp).height(4.dp).background(Colours.Border, RoundedCornerShape(2.dp)))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // a sheet that starts with its own name row has no title
+        if (title.isNotEmpty() || close != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             T(title, Modifier.weight(1f), weight = FontWeight.Bold)
             close?.invoke()
         }

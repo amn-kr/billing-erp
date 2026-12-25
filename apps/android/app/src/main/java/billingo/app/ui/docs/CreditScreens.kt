@@ -70,6 +70,7 @@ import billingo.app.ui.parts.Icons
 import billingo.app.ui.parts.Kind
 import billingo.app.ui.parts.LinkButton
 import billingo.app.ui.parts.ListRow
+import billingo.app.ui.parts.LocalCan
 import billingo.app.ui.parts.SectionTitle
 import billingo.app.ui.parts.Sheet
 import billingo.app.ui.parts.T
@@ -78,6 +79,7 @@ import billingo.app.ui.sale.BoxCol
 import billingo.app.ui.sale.Grp
 import billingo.app.ui.sale.Line
 import billingo.app.ui.sale.MenuRow
+import billingo.app.ui.sale.MenuRows
 import billingo.app.ui.sale.TL
 import billingo.app.ui.theme.Colours
 import billingo.app.ui.theme.Size
@@ -129,9 +131,9 @@ fun CreditsScreen(api: Api, version: Int, onBack: () -> Unit, onOpen: (CreditRow
     val names = listOf(stringResource(R.string.p_all), stringResource(R.string.cn_adjusted), stringResource(R.string.cn_refunded), stringResource(R.string.b_cancelled))
     val counter = stringResource(R.string.sl_counter_name)
     Box(Modifier.fillMaxSize()) {
-        Frame(stringResource(R.string.m_credit_notes), onBack = onBack, foot = {
+        Frame(stringResource(R.string.m_credit_notes), onBack = onBack, foot = if (!LocalCan.current("sales.create")) null else ({
             Btn(stringResource(R.string.cn_new), onNew, Modifier.weight(1f), Kind.Blue, Icons.Plus)
-        }) {
+        })) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val all = list.data
                 if (all == null) { item { Waiting(list) }; return@LazyColumn }
@@ -203,11 +205,13 @@ fun CreditScreen(
     }
 
     val c = both.data?.first
+    val can = LocalCan.current
+    val mine = can.edits(c?.mine ?: false)
     val d = both.data?.second
     Box(Modifier.fillMaxSize()) {
         Frame(
             c?.number ?: number, c?.date?.let { Format.date(it, hi) }, onBack,
-            right = { if (c != null && !c.cancelled) IconBtn(Icons.Dots, stringResource(R.string.more_options), { menu = true }) },
+            right = { if (c != null && !c.cancelled && ((mine && can("sales.create")) || can("sales.cancel"))) IconBtn(Icons.Dots, stringResource(R.string.more_options), { menu = true }) },
         ) {
             if (both.data == null) { Waiting(both); return@Frame }
             if (c == null || d == null) { T(stringResource(R.string.cn_gone), Modifier.padding(12.dp), colour = Colours.Text2); return@Frame }
@@ -235,11 +239,10 @@ fun CreditScreen(
             BackHandler { menu = false }
             Dim({ menu = false }) {
                 Sheet(stringResource(R.string.more_options)) {
-                    Grp {
-                        MenuRow(Icons.Edit, stringResource(R.string.cn_edit), null) { menu = false; onEdit() }
-                        Line()
-                        DangerRow(Icons.Close, stringResource(R.string.cn_cancel)) { menu = false; ask = true }
-                    }
+                    MenuRows(
+                        (mine && can("sales.create")) to { MenuRow(Icons.Edit, stringResource(R.string.cn_edit), null) { menu = false; onEdit() } },
+                        can("sales.cancel") to { DangerRow(Icons.Close, stringResource(R.string.cn_cancel)) { menu = false; ask = true } },
+                    )
                 }
             }
         }

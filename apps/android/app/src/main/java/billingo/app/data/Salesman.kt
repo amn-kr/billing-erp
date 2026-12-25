@@ -56,6 +56,11 @@ data class OrderRow(
     val invoiceNo: String = "",
     val note: String = "",
     val at: String = "",
+    /** who took it, and whether that is the person signed in */
+    val by: String = "",
+    val mine: Boolean = true,
+    /** the first items on it */
+    val lineNames: List<String> = emptyList(),
 )
 
 @Serializable
@@ -104,11 +109,13 @@ data class BeatPlan(val id: String, val name: String = "", val days: List<Int> =
 data class MyBeats(val today: String = "", val before: String = "", val beats: List<BeatPlan> = emptyList())
 
 @Serializable
-data class ShiftBeat(val id: String, val name: String = "", val days: List<Int> = emptyList())
+data class ShiftBeat(val id: String, val name: String = "", val days: List<Int> = emptyList(), /** on it now (GET /team/shifts) */ val customers: Int = 0)
 
 /** Asked: move a customer to another beat (GET /my-beat/shifts); [status]: pending, approved or rejected. */
 @Serializable
 data class BeatShift(
     val id: String, val date: String = "", val party: DocParty, val from: ShiftBeat, val to: ShiftBeat, val reason: String = "", val note: String = "",
     val status: String = "pending", val startsOn: String? = null, val decideNote: String = "", val decidedAt: String? = null,
+    /** GET /team/shifts: who asked, and what the customer owes */
+    val by: String = "", val balance: String = "0",
 )

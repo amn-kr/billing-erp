@@ -10,8 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -75,16 +75,19 @@ import billingo.app.ui.parts.IconBtn
 import billingo.app.ui.parts.Icons
 import billingo.app.ui.parts.Kind
 import billingo.app.ui.parts.ListRow
+import billingo.app.ui.parts.LocalCan
 import billingo.app.ui.parts.Sheet
 import billingo.app.ui.parts.Spinner
 import billingo.app.ui.parts.T
 import billingo.app.ui.parts.load
+import billingo.app.ui.parts.mayEdit
 import billingo.app.ui.parts.raised
 import billingo.app.ui.print.InvoicePdf
 import billingo.app.ui.sale.BoxCol
 import billingo.app.ui.sale.Grp
 import billingo.app.ui.sale.Line
 import billingo.app.ui.sale.MenuRow
+import billingo.app.ui.sale.MenuRows
 import billingo.app.ui.sale.TL
 import billingo.app.ui.theme.Colours
 import billingo.app.ui.theme.Size
@@ -142,6 +145,7 @@ internal fun DocSum(a: Pair<String, String>, b: Pair<String, String>, bColour: C
 @Composable
 fun SaleBillsScreen(api: Api, onBack: () -> Unit, onOpen: (BillRow) -> Unit, onNew: () -> Unit) {
     val list = load { api.bills() }
+    val can = LocalCan.current
     val hi = hindi()
     val today = Format.todayIso()
     var query by rememberSaveable { mutableStateOf("") }
@@ -150,9 +154,9 @@ fun SaleBillsScreen(api: Api, onBack: () -> Unit, onOpen: (BillRow) -> Unit, onN
     val names = listOf(stringResource(R.string.p_all), stringResource(R.string.dl_due), stringResource(R.string.pp_paid), stringResource(R.string.b_cancelled))
     val counter = stringResource(R.string.sl_counter_name)
     Box(Modifier.fillMaxSize()) {
-        Frame(stringResource(R.string.m_sale_bills), onBack = onBack, foot = {
+        Frame(stringResource(R.string.m_sale_bills), onBack = onBack, foot = if (!can("sales.create")) null else ({
             Btn(stringResource(R.string.new_bill), onNew, Modifier.weight(1f), Kind.Blue, Icons.Plus)
-        }) {
+        })) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val all = list.data
                 if (all == null) { item { Waiting(list) }; return@LazyColumn }
@@ -307,12 +311,14 @@ fun BillScreen(
     }
 
     val d = doc.data
+    val can = LocalCan.current
+    val mine = mayEdit(id, version) { api.bills().firstOrNull { it.id == id }?.mine }
     Box(Modifier.fillMaxSize()) {
         Frame(
             d?.number ?: number, d?.date?.takeIf { it.isNotBlank() }?.let { Format.date(it, hi) }, onBack,
             right = { if (d != null && !d.cancelled) IconBtn(Icons.Dots, stringResource(R.string.more_options), { menu = true }) },
             foot = if (d == null || d.cancelled) null else ({
-                if (n(d.balance).signum() > 0 && d.party != null) Btn(stringResource(R.string.take_payment), { d.party?.id?.let(onTakePayment) }, Modifier.weight(1f), Kind.Soft, Icons.Rupee)
+                if (n(d.balance).signum() > 0 && d.party != null && can("receipts.create")) Btn(stringResource(R.string.take_payment), { d.party?.id?.let(onTakePayment) }, Modifier.weight(1f), Kind.Soft, Icons.Rupee)
                 Btn(stringResource(R.string.dv_share), { pdf("wa") }, Modifier.weight(1f), Kind.Green, Icons.Chat, busy = busy == "wa")
             }),
         ) {
@@ -375,13 +381,11 @@ fun BillScreen(
             BackHandler { menu = false }
             Dim({ menu = false }) {
                 Sheet(stringResource(R.string.more_options)) {
-                    Grp {
-                        MenuRow(Icons.Edit, stringResource(R.string.dv_edit), null) { menu = false; onEdit() }
-                        Line()
-                        MenuRow(Icons.Bill, stringResource(R.string.pdf_print), null) { menu = false; pdf("print") }
-                        Line()
-                        DangerRow(Icons.Close, stringResource(R.string.dv_cancel_bill)) { menu = false; ask = true }
-                    }
+                    MenuRows(
+                        (mine && can("sales.create")) to { MenuRow(Icons.Edit, stringResource(R.string.dv_edit), null) { menu = false; onEdit() } },
+                        true to { MenuRow(Icons.Bill, stringResource(R.string.pdf_print), null) { menu = false; pdf("print") } },
+                        can("sales.cancel") to { DangerRow(Icons.Close, stringResource(R.string.dv_cancel_bill)) { menu = false; ask = true } },
+                    )
                 }
             }
         }

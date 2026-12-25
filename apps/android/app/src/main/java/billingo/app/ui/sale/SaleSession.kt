@@ -119,6 +119,16 @@ class SaleSession(private val api: Api) {
         }
     }
 
+    /** Convert To Bill for a sale order (8.10b): a new bill with its items at the order's rates. */
+    fun fromSaleOrder(scope: CoroutineScope, features: List<String>, id: String) {
+        fresh(features, Opened.ConvertSaleOrder(id))
+        load(scope, features) { c ->
+            val (d, n) = SaleMaths.billFromOrder(c, api.saleOrder(id), Format.todayIso())
+            imported = n
+            draft = d
+        }
+    }
+
     /** New Purchase Bill (8.7b), maybe from a supplier, or New Purchase Order (8.7c). */
     fun startPurchase(scope: CoroutineScope, features: List<String>, partyId: String? = null, order: Boolean = false) {
         fresh(features, Opened.NewPurchase(partyId, order))
@@ -176,6 +186,7 @@ class SaleSession(private val api: Api) {
         data object NewChallan : Opened
         data class EditChallan(val id: String) : Opened
         data class ConvertChallan(val id: String) : Opened
+        data class ConvertSaleOrder(val id: String) : Opened
         data class NewPurchase(val partyId: String?, val order: Boolean) : Opened
         data class ConvertOrder(val id: String) : Opened
         data class EditPurchase(val id: String) : Opened
@@ -203,6 +214,7 @@ class SaleSession(private val api: Api) {
         Opened.NewChallan -> startChallan(scope, features)
         is Opened.EditChallan -> editChallan(scope, features, o.id)
         is Opened.ConvertChallan -> fromChallan(scope, features, o.id)
+        is Opened.ConvertSaleOrder -> fromSaleOrder(scope, features, o.id)
         is Opened.NewPurchase -> startPurchase(scope, features, o.partyId, o.order)
         is Opened.ConvertOrder -> fromOrder(scope, features, o.id)
         is Opened.EditPurchase -> editPurchase(scope, features, o.id)

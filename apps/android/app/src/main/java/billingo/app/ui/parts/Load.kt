@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import billingo.app.data.ApiError
+import billingo.app.data.Rights
 
 /** One screen's data from the server: loading, ready, or refused (with why). */
 class Loaded<T> {
@@ -48,4 +49,18 @@ fun <T> load(vararg key: Any?, version: Int = 0, get: suspend () -> T): Loaded<T
         try { l.data = get(); l.problem = null } catch (e: ApiError) { l.problem = e } finally { l.loading = false; l.seen = l.again }
     }
     return l
+}
+
+/** What the signed-in person may do; the pages leave out what the server would refuse. Set once, around every page. */
+val LocalCan = staticCompositionLocalOf { Rights.All }
+
+/**
+ * May this person change this document? Everyone their own; someone else's only with "Edit all". A document's
+ * page doesn't say whose it is, so [mine] asks the list, and only for a person who needs it.
+ */
+@Composable
+fun mayEdit(id: String, version: Int = 0, mine: suspend () -> Boolean?): Boolean {
+    val can = LocalCan.current
+    if (can("sales.edit_all")) return true
+    return load("mine", id, version = version) { mine() ?: false }.data == true
 }

@@ -190,6 +190,10 @@ object SaleMaths {
         val challan: Boolean = false,
         /** 8.6d: the challan a bill is made from (id, number): it is marked invoiced when the bill is saved */
         val fromChallan: Pair<String, String>? = null,
+        /** 8.10b: the sale order a bill is made from (id, number): it is marked billed when the bill is saved */
+        val fromOrder: Pair<String, String>? = null,
+        /** the rates include GST; a new bill made from a sale order keeps what the order had */
+        val incl: Boolean = true,
         /** 8.7b: a purchase bill on the same screen (design 7.4f); the rules are in PurMaths */
         val pur: PurMaths.Pur? = null,
     )
@@ -280,7 +284,7 @@ object SaleMaths {
     }
 
     fun bill(c: Ctx, d: Draft): BillMaths.Bill = BillMaths.Bill(
-        mode = c.mode, incl = d.edit?.incl ?: true, inter = BillMaths.isInterState(c.state, pos(c, d), party(c, d)?.gstType), roundOff = d.roundOff,
+        mode = c.mode, incl = d.edit?.incl ?: d.incl, inter = BillMaths.isInterState(c.state, pos(c, d), party(c, d)?.gstType), roundOff = d.roundOff,
         lines = d.lines.map { BillMaths.Line(num(it.qty), it.price, it.disc, if (c.mode == BillMaths.Mode.Gst) it.gst else BigDecimal.ZERO) },
         bdiscP = d.bdiscP.takeIf { it.isNotBlank() && num(it).signum() != 0 }?.let(::num),
         bdisc = d.bdisc.takeIf { it.isNotBlank() }?.let(::num),
@@ -334,7 +338,7 @@ object SaleMaths {
             put("kind", if (d.quote) "quotation" else "invoice"); put("number", ""); put("date", d.date); put("dueDate", due)
             put("mode", if (d.cash) "cash" else "credit"); put("partyId", p?.id?.let(::JsonPrimitive) ?: JsonNull)
             put("cashName", if (d.cash) e?.cashName ?: d.cashName else ""); put("cashPhone", if (d.cash) e?.cashPhone.orEmpty() else ""); put("billName", e?.billName.orEmpty()); put("placeOfSupply", pos(c, d))
-            put("pricesInclTax", e?.incl ?: true); put("roundOff", d.roundOff)
+            put("pricesInclTax", e?.incl ?: d.incl); put("roundOff", d.roundOff)
             val bp = d.bdiscP.takeIf { it.isNotBlank() && num(it).signum() != 0 }
             put("billDiscPct", bp?.let { JsonPrimitive(plain(num(it))) } ?: JsonNull)
             put("billDiscAmt", if (bp == null && num(d.bdisc).signum() != 0) JsonPrimitive(plain(num(d.bdisc))) else JsonNull)
@@ -368,7 +372,7 @@ object SaleMaths {
                 })
             })
             put("referrerId", d.referrerId?.let(::JsonPrimitive) ?: JsonNull)
-            put("fromQuotationIds", JsonArray(d.quotes.filter { it.id.isNotBlank() }.map { JsonPrimitive(it.id) })); put("fromChallanId", d.fromChallan?.first?.let(::JsonPrimitive) ?: JsonNull)
+            put("fromQuotationIds", JsonArray(d.quotes.filter { it.id.isNotBlank() }.map { JsonPrimitive(it.id) })); put("fromChallanId", d.fromChallan?.first?.let(::JsonPrimitive) ?: JsonNull); put("fromOrderId", d.fromOrder?.first?.let(::JsonPrimitive) ?: JsonNull)
             put("confirmOverLimit", "over_credit_limit" in d.confirmed)
             if ("expired_batch" in d.confirmed) put("confirmExpired", true)
             if ("above_mrp" in d.confirmed) put("confirmAboveMrp", true)
@@ -620,6 +624,28 @@ object SaleMaths {
             withCommission(c, d, l.copy(unit = unit, price = priceFor(c, i, party(c, d), unit), bp = null, qty = plain(num(dl.qty))))
         }
         return d.copy(lines = lines, transport = str("transport"), vehicle = str("vehicle"), fromChallan = v.id to v.number) to lines.size
+    }
+
+    /**
+     * Convert To Bill for a sale order (8.10b; the web's fillFrom 'order'): a new bill dated today for the
+     * order's customer, with its items at the order's rates and its note; saving it marks the order billed.
+     */
+    fun billFromOrder(c: Ctx, v: SaleDoc, today: String): Pair<Draft, Int> {
+        val p = v.party?.id?.let { id -> c.parties.firstOrNull { it.id == id } }
+        val d = Draft(
+            date = today, cash = p == null, partyId = p?.id, cashName = if (p == null) v.cashName.ifBlank { v.partyName } else "", referrerId = v.referrerId,
+            notes = v.notes.takeIf { it.isNotBlank() }, incl = v.pricesInclTax, fromOrder = v.id to v.number,
+        )
+        val lines = v.lines.mapNotNull { dl ->
+            val i = dl.itemId?.let { item(c, it) } ?: return@mapNotNull null
+            val l = newLine(c, d.copy(referrerId = null), i)
+            l.copy(
+                unit = if (dl.unit == i.unit || dl.unit == pack(i)?.first) dl.unit else l.unit, qty = plain(num(dl.qty)), price = num(dl.price), disc = num(dl.discPct),
+                gst = if (c.mode == BillMaths.Mode.Gst) num(dl.gstRate) else BigDecimal.ZERO,
+                bp = if (d.referrerId != null) dl.basePrice?.let(::num) else null, commOv = dl.commOverride?.takeIf { it !is JsonNull },
+            )
+        }
+        return d.copy(lines = lines) to lines.size
     }
 
     /** While a saved bill is changed, the stock it took counts as back in its batches (web batchWas). */
