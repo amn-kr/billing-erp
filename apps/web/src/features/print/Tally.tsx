@@ -1,6 +1,6 @@
 /**
  * "Tally" print layout (owner, 17 Dec 2026): the boxed Tax Invoice of Tally, in the app's own
- * theme (Inter, the chosen line colour). Seller, Consignee (Ship to) and Buyer (Bill to) on the
+ * theme (Arial like all paper, the chosen line colour). Seller, Consignee (Ship to) and Buyer (Bill to) on the
  * left, the order and dispatch boxes on the right, the item table with Rate (Incl. of Tax),
  * the taxes and Round Off inside the table, the HSN-wise tax table, the tax in words, the
  * Declaration and the signature.

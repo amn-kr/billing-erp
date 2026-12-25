@@ -22,7 +22,7 @@ fun Ink.width(s: String, px: Float, bold: Boolean) = width(s, px, if (bold) 700 
 
 sealed interface Op
 /** text with its baseline at [y]; [spacing] is extra space after each letter */
-data class TextOp(val s: String, val x: Float, val y: Float, val px: Float, val w: Int, val argb: Int, val spacing: Float = 0f) : Op
+data class TextOp(val s: String, val x: Float, val y: Float, val px: Float, val w: Int, val argb: Int, val spacing: Float = 0f, val italic: Boolean = false) : Op
 data class LineOp(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val argb: Int, val w: Float = 1f) : Op
 /** a rounded outline (the CANCELLED stamp) */
 data class FrameOp(val x: Float, val y: Float, val w: Float, val h: Float, val r: Float, val argb: Int, val stroke: Float) : Op
@@ -33,9 +33,11 @@ class Page(val w: Float, val h: Float) {
     val ops = mutableListOf<Op>()
 }
 
-/** Inter's line metrics (hhea), so the text sits in its line exactly as in the browser. */
-private const val ASC = 0.96875f
-private const val DESC = 0.2421875f
+/** Arimo's line metrics (hhea, the same as Arial's), so the text sits in its line exactly as in the browser. */
+private const val ASC = 0.9052734f
+private const val DESC = 0.2119141f
+/** the font's own line height (CSS "normal"): with its line gap */
+private const val NORMAL_LH = ASC + DESC + 0.0327148f
 private const val LH = 1.35f
 
 /** the web's paper text colour and the copy label's grey */
@@ -53,9 +55,9 @@ fun argbOf(hex: String): Int {
 }
 
 /** A laid-out piece of the paper: its height for its width, and how to draw it at a place. */
-private class Blk(val h: Float, val draw: (Page, Float, Float) -> Unit)
+internal class Blk(val h: Float, val draw: (Page, Float, Float) -> Unit)
 
-private class Lay(val ink: Ink, val fs: Float, val ratio: Float = LH) {
+internal class Lay(val ink: Ink, val fs: Float, val ratio: Float = LH) {
     val sm = fs * 0.92f
 
     fun lh(px: Float) = px * ratio
@@ -167,7 +169,9 @@ private fun shareWidths(min: List<Float>, max: List<Float>, w: Float): List<Floa
  */
 fun paperPages(d: PDoc, o: PrintOpts, biz: Biz, ink: Ink): List<Page> {
     val list = if (d.kind == "invoice") copiesOf(o) else listOf("")
-    return (list.ifEmpty { listOf("") }).flatMap { if (o.theme == "simple") simple(d, o, biz, ink, it) else classic(d, o, biz, ink, it) }
+    return (list.ifEmpty { listOf("") }).flatMap {
+        when (o.theme) { "simple" -> simple(d, o, biz, ink, it); "tally" -> tally(d, o, biz, ink, it); else -> classic(d, o, biz, ink, it) }
+    }
 }
 
 /** app.css table{font-size:13px}: every table on the web (the item table, the GST table) is 13 px, whatever the text size */
@@ -272,7 +276,7 @@ private fun classic(d: PDoc, o: PrintOpts, biz: Biz, ink: Ink, copy: String): Li
     // app.css table{font-size:13px}: the web's tables are 13 px whatever the text size (th / td inherit it)
     val tfs = TABLE_PX
     // table cells have the font's own line height (td: line-height normal), not the page's 1.35
-    val T = Lay(ink, tfs, ASC + DESC)
+    val T = Lay(ink, tfs, NORMAL_LH)
     val batchPx = tfs * 0.85f
     val cellText = d.lines.mapIndexed { i, l -> cols.map { it.v(l, i) } }
     val totalCells = cols.map { when (it.key) { "name" -> "Total"; "qty" -> PFmt.qty(qtyTotal.toPlainString()); "amount" -> m(amtTotal.toPlainString()); else -> "" } }
@@ -335,7 +339,7 @@ private fun classic(d: PDoc, o: PrintOpts, biz: Biz, ink: Ink, copy: String): Li
             val tw = shareWidths(tMin, tMin, lw)
             val tx = tw.runningFold(0f) { a, w -> a + w }
             // collapsed 1 px borders round every cell: n rows take n × (text + padding) + (n + 1) px
-            val rh = TABLE_PX * (ASC + DESC) + 6f
+            val rh = TABLE_PX * NORMAL_LH + 6f
             val n = data.size + 1
             left += 8f to Blk(n * rh + n + 1) { p, x, y ->
                 for (r in 0..n) L.line(p, x, y + r * (rh + 1) + 0.5f, x + lw, y + r * (rh + 1) + 0.5f, c)
@@ -542,7 +546,7 @@ private const val S_LOGO2 = 0xFF0D9488.toInt()
 private const val WHITE = 0xFFFFFFFF.toInt()
 /** the page's line height (body: 14px/1.45); inside tables the font's own ("normal") */
 private const val S_LH = 1.45f
-private const val S_TLH = ASC + DESC
+private const val S_TLH = NORMAL_LH
 
 private fun simple(d: PDoc, o: PrintOpts, biz: Biz, ink: Ink, copy: String): List<Page> {
     if (d.kind == "challan") return challanSimple(d, o, biz, ink)
