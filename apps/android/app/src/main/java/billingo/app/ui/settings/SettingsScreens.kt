@@ -152,7 +152,7 @@ fun SettingsScreen(
                 stringResource(R.string.set_g_safety),
                 manage to { Go(Icons.Lock, stringResource(R.string.set_pass)) { onOpen(Route.SetPasscode) } },
                 can("members.view") to { Go(Icons.User, stringResource(R.string.m_team)) { onOpen(Route.Team) } },
-                manage to { Go(Icons.Check, stringResource(R.string.set_drive), soon = true) },
+                manage to { Go(Icons.Check, stringResource(R.string.set_drive)) { onOpen(Route.SetBackup) } },
             )
             Part(
                 stringResource(R.string.set_g_soon),

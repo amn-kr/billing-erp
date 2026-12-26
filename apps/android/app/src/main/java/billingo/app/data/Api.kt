@@ -43,7 +43,7 @@ data class MeUser(val id: String, val name: String = "", val email: String, val 
 data class MeBusiness(val id: String, val name: String, val short: String? = null, val city: String? = null, val gstin: String? = null, val gstEnabled: Boolean = false, val plan: String = "trial", val features: List<String> = emptyList(), val itemOptions: kotlinx.serialization.json.JsonObject? = null)
 
 @Serializable
-data class Membership(val businessId: String, val businessName: String, val businessShort: String? = null, val city: String? = null, val gstin: String? = null, val role: String)
+data class Membership(val businessId: String, val businessName: String, val businessShort: String? = null, val businessCode: String? = null, val city: String? = null, val gstin: String? = null, val role: String)
 
 /** An invite waiting for this person's email; [name] as the owner typed it, may be empty. */
 @Serializable
@@ -175,6 +175,18 @@ class Api(private val base: String, private val store: Store, private val client
     suspend fun prices(): Prices = send("GET", "/prices", null, Prices.serializer())
     suspend fun settings(): ShopSettings = send("GET", "/settings", null, ShopSettings.serializer())
     suspend fun shop(): Shop = send("GET", "/businesses/current", null, Shop.serializer())
+
+    // 8.10: Google Drive Backup
+    suspend fun backup(): BackupStatus = send("GET", "/backup/status", null, BackupStatus.serializer())
+    /** where backups go: "drive", "local", "both" or null for nowhere */
+    suspend fun backupTo(dest: String?): BackupStatus = send("PUT", "/backup/destination", kotlinx.serialization.json.JsonObject(mapOf("dest" to kotlinx.serialization.json.JsonPrimitive(dest))), BackupStatus.serializer())
+    /** Google's sign-in page, to open in the phone's browser */
+    suspend fun connectDrive(): String = send("POST", "/backup/drive/connect", null, DriveLink.serializer()).url
+    suspend fun backupNow(): BackupSent = send("POST", "/backup/now", null, BackupSent.serializer())
+    /** opens the latest backup and compares it with the books; changes nothing */
+    suspend fun checkBackup(): BackupCheck = send("POST", "/backup/test-restore", buildJsonObject { put("from", "drive") }, BackupCheck.serializer())
+    /** the latest backup becomes new books; the current ones stay as they are */
+    suspend fun restoreBackup(): NewBooks = send("POST", "/backup/restore", buildJsonObject { put("from", "drive"); put("confirm", true) }, NewBooks.serializer())
 
     // 8.10: Settings
     /** some of the shop's switches changed; the others stay */
