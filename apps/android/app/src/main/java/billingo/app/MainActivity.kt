@@ -118,6 +118,7 @@ import billingo.app.ui.sale.CustomerScreen
 import billingo.app.ui.sale.SaleLineScreen
 import billingo.app.ui.sale.SaleScreen
 import billingo.app.ui.sale.SavedScreen
+import billingo.app.ui.settings.BackupScreen
 import billingo.app.ui.settings.BusinessScreen
 import billingo.app.ui.settings.DisplayScreen
 import billingo.app.ui.settings.ItemSettingsScreen
@@ -291,6 +292,7 @@ class MainActivity : AppCompatActivity() {
                                     Route.SetTax -> TaxScreen(m.server, m::keepGoing, { close() }, { m.open(Route.SetBusiness) }) { m.shopChanged() }
                                     Route.SetItems -> ItemSettingsScreen(m.server, features, s.me.business?.itemOptions, m::keepGoing, { close() }) { m.shopChanged() }
                                     Route.SetPrint -> PrintScreen(m.server, features, s.me.business?.itemOptions, m::keepGoing) { close() }
+                                    Route.SetBackup -> BackupScreen(m.server, { close() }, { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }, { m.shopChanged() }, m::openBooks)
                                     Route.SetBusiness -> BusinessScreen(m.server, { close() }) { m.shopChanged() }
                                     Route.SetPayment -> PaymentScreen(m.server) { close() }
                                     Route.SetDisplay -> DisplayScreen(m.server, features, m::keepGoing) { close() }

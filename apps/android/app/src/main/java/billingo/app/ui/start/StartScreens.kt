@@ -118,13 +118,14 @@ fun ChooseCompanyScreen(me: Me, busy: Boolean, problem: String?, onChoose: (Memb
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             T(stringResource(R.string.choose_sub, me.memberships.size), size = 13.sp, colour = Colours.Text2)
             if (problem != null) T(problem, colour = Colours.Red, size = 13.sp)
-            me.memberships.forEach { m -> CompanyRow(m, current = m.businessId == me.business?.id, enabled = !busy) { onChoose(m) } }
+            // books restored from a backup carry the same name: then the shop's code tells them apart
+            me.memberships.forEach { m -> CompanyRow(m, code = m.businessCode.takeIf { me.memberships.count { o -> o.businessName == m.businessName } > 1 }, current = m.businessId == me.business?.id, enabled = !busy) { onChoose(m) } }
         }
     }
 }
 
 @Composable
-private fun CompanyRow(m: Membership, current: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun CompanyRow(m: Membership, code: String?, current: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(Size.Radius)
     Row(
         Modifier
@@ -141,7 +142,7 @@ private fun CompanyRow(m: Membership, current: Boolean, enabled: Boolean, onClic
         ShopCircle(m.businessName)
         Column(Modifier.weight(1f)) {
             T(m.businessName, weight = FontWeight.SemiBold, oneLine = true)
-            T(if (m.gstin.isNullOrBlank()) stringResource(R.string.no_gst) else "GSTIN ${m.gstin}", size = 12.sp, colour = Colours.Text3)
+            T((if (code.isNullOrBlank()) "" else "$code | ") + if (m.gstin.isNullOrBlank()) stringResource(R.string.no_gst) else "GSTIN ${m.gstin}", size = 12.sp, colour = Colours.Text3)
         }
         Badge(role(m.role), BadgeKind.Info)
     }

@@ -8,17 +8,18 @@
  * Settings. The refresh token Google gives is kept locked in backup_destinations.secret (lockSecret);
  * it is never sent to the screens, written to the log or the audit log.
  */
-import { BadRequestException, Controller, Get, Injectable, Logger, Post, Query, Res, type OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Injectable, Logger, Post, Query, Req, Res, type OnModuleInit } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes } from 'node:crypto';
 import type { BackupDestination } from '@prisma/client';
-import type { Response as Reply } from 'express';
+import type { Request as Ask, Response as Reply } from 'express';
 import { BRAND } from '@billing/shared';
 import { appUrl, config } from '../../config';
 import { Ctx, Public, RequirePermission } from '../../common/decorators';
 import { DbService } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
 import type { RequestContext } from '../../common/context';
+import { isPhone } from '../auth/cookies';
 import { BackupService, PlaceError, type Sender } from './backup.service';
 import { lockSecret, openSecret, readHeader } from './crypto';
 
@@ -41,7 +42,7 @@ type Settings = { folder?: string; account?: string; folderId?: string; reconnec
 /** the Windows app's single-PC mode (its server is on the shop's PC) */
 const onThisPc = () => config().BACKUP_FOLDERS === 'on';
 
-/** The page the computer's web browser shows after Google sign-in, in single-PC mode. */
+/** The page the web browser shows after Google sign-in, in single-PC mode and for the phone app. */
 function backToApp(r: string): string {
   const [title, text] = r === 'connected'
     ? ['Google Drive is connected', `Backups now go to your Google Drive. Close this tab and go back to ${BRAND.name}.`]
@@ -51,7 +52,7 @@ function backToApp(r: string): string {
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f5fa;color:#151b2e;font:16px/1.55 "Segoe UI",system-ui,sans-serif}
-main{width:min(460px,calc(100vw - 32px));background:#fff;border:1px solid #e8eaf2;border-radius:14px;padding:28px}h1{font-size:20px;margin:0 0 8px}p{margin:0;color:#66708a}</style>
+main{box-sizing:border-box;width:min(460px,calc(100vw - 32px));background:#fff;border:1px solid #e8eaf2;border-radius:14px;padding:28px}h1{font-size:20px;margin:0 0 8px}p{margin:0;color:#66708a}</style>
 </head><body><main id="driveBack" data-result="${esc(r)}"><h1>${esc(title)}</h1><p>${esc(text)}</p></main></body></html>`;
 }
 
@@ -228,9 +229,9 @@ export class DriveController {
   /** Where to send the owner to sign in at Google (the screen opens it). */
   @RequirePermission('business.update')
   @Post('connect')
-  async connect(@Ctx() ctx: RequestContext) {
+  async connect(@Ctx() ctx: RequestContext, @Req() req: Ask) {
     if (!driveSetUp()) throw new BadRequestException({ message: 'Google Drive isn’t set up on this server yet.' });
-    const state = await this.jwt.signAsync({ b: ctx.businessId, u: ctx.userId, n: randomBytes(8).toString('hex') }, { secret: stateKey(), expiresIn: 15 * 60 });
+    const state = await this.jwt.signAsync({ b: ctx.businessId, u: ctx.userId, n: randomBytes(8).toString('hex'), ...(isPhone(req) ? { p: 1 } : {}) }, { secret: stateKey(), expiresIn: 15 * 60 });
     const q = new URLSearchParams({
       client_id: google().id!, redirect_uri: callbackUrl(), response_type: 'code', scope: DRIVE_SCOPE,
       access_type: 'offline', prompt: 'consent', include_granted_scopes: 'false', state,
@@ -242,14 +243,15 @@ export class DriveController {
    * Google sends the owner back here; then on to Settings with ?drive=connected / cancelled / failed.
    * In the Windows app's single-PC mode the sign-in happens in the computer's own web browser (Google
    * does not allow it inside apps), so that browser gets a short page saying to go back to the app,
-   * which sees the new state by itself.
+   * which sees the new state by itself. The phone app signs in through the phone's browser and gets the same page.
    */
   @Public()
   @Get('callback')
   async callback(@Query() q: Record<string, string | undefined>, @Res() res: Reply) {
-    const back = (r: string) => (onThisPc() ? res.status(200).type('html').send(backToApp(r)) : res.redirect(302, `${appUrl()}/settings?drive=${r}`));
-    let s: { b: string; u: string };
-    try { s = await this.jwt.verifyAsync(q.state ?? '', { secret: stateKey() }); } catch { return back('failed'); }
+    let phone = false;
+    const back = (r: string) => (onThisPc() || phone ? res.status(200).type('html').send(backToApp(r)) : res.redirect(302, `${appUrl()}/settings?drive=${r}`));
+    let s: { b: string; u: string; p?: number };
+    try { s = await this.jwt.verifyAsync(q.state ?? '', { secret: stateKey() }); phone = !!s.p; } catch { return back('failed'); }
     if (q.error || !q.code) return back(q.error === 'access_denied' ? 'cancelled' : 'failed');
     if (!driveSetUp()) return back('failed');
     try {

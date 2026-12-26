@@ -123,7 +123,7 @@ Every step from 8.3 on follows the same routine:
 | **8.10-1** | Settings list, Business Details, Payment Details, Display And Modules, Transactions with prefixes, Transaction Passcode. Language, Fingerprint Unlock and Check For Update moved here from the side menu | Built and approved by the owner, 26 Dec 2026 |
 | **8.10-2** | Taxes And GST, Item Settings. New Item and Edit Item, the Items page and the Price Manager follow them (hidden boxes, the default unit, the shop's own GST rates) | Built and approved by the owner 26 Dec 2026 |
 | **8.10-3** | Print And Invoice: layout, colour, paper, header, page parts, item columns, document names, totals, footer, copies, party statement. The preview (GST bill, without tax, last bill) is drawn by the same code as the PDF | Built and approved by the owner 26 Dec 2026 |
-| **8.10-4** | Google Drive Backup | Not started |
+| **8.10-4** | Google Drive Backup: connect through the phone's browser, how the backup goes, Backup Now, automatic backup on or off, Check Backup, Restore From Backup into new books | Built and approved by the owner 26 Dec 2026 |
 | **8.10-5** | Special states of 7.4j | Not started |
 
 Different from 7.4i on purpose: Business Details also has the State (the GSTIN is checked against it), Print Payment QR shows Soon (no bill prints it yet), and Transactions has the web's four switches. Everyone can open Settings; staff see only the language, the fingerprint and updates.
@@ -131,6 +131,8 @@ Different from 7.4i on purpose: Business Details also has the State (the GSTIN i
 Also different (8.10-2): Item Settings has the web's switches, not the design's (What Do You Sell, Qty Decimals, Barcode Scan and others don't exist on the web), and only the shop's owner sees it, as on the web. Show HSN/SAC Code, Show Place Of Supply, Additional Cess and TDS show Soon: the web only remembers them, and no bill or report uses them yet. The state is changed in Business Details, together with the GSTIN.
 
 Also different (8.10-3): the layouts are the web's Classic Boxed, Simple and Tally (not Modern and Compact), and the colours of the printed lines are the web's six, because the same choice prints on the computer. The dots that show them are ink on paper, like the preview, not colours of the app. There is no 3 Inch paper (thermal printing comes later) and no GSTIN switch: the GSTIN always prints on GST bills, as on the web. The web's other choices were added: page parts, item columns, document names, text sizes, margins.
+
+Also different (8.10-4): the design says a full copy at 2 AM; the server really sends every change within about a minute and a full copy once a day, so the page says that. "Matches Your Books" shows only after Check Backup has compared them. Restore always uses the latest backup, as on the web, not a list of backups. Choose Company shows the shop's code (BE-1006) when two companies have the same name, because restored books keep the old name. After Google's sign-in the phone's browser shows "go back to BillinGo" (a small server change, live after the next deployment).
 
 ### Step 8.10b: Staff (owner, 20 Dec 2026)
 

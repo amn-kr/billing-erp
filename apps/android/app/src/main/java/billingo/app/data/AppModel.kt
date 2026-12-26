@@ -133,6 +133,7 @@ sealed interface Route {
     data object SetTax : Route
     data object SetItems : Route
     data object SetPrint : Route
+    data object SetBackup : Route
 }
 
 /** Home's lists; null when the server refused one (no permission) or it hasn't come yet. */
@@ -383,6 +384,9 @@ class AppModel(private val api: Api, private val store: Store, private val finge
         api.switchCompany(m.businessId)
         enter(api.me(), choose = false)
     }
+
+    /** Settings › Google Drive Backup: opens the books just made from a backup. */
+    suspend fun openBooks(businessId: String) { api.switchCompany(businessId); enter(api.me(), choose = false) }
 
     /** Home's "Switch Company": the list again. */
     fun switchCompany() = act { screen = Screen.Choose(api.me(), fromHome = true) }

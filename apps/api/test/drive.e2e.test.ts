@@ -112,6 +112,21 @@ describe('connecting Google Drive', () => {
     expect((await status(o)).drive.connected).toBe(false);
   });
 
+  it('the phone app’s browser gets a page saying to go back to the app; a web page never does', async () => {
+    const o = await owner(app);
+    await http().put('/api/backup/destination').set(auth(o)).send({ dest: 'drive' }).expect(200);
+    const connect = async (h: Record<string, string>) => stateOf((await http().post('/api/backup/drive/connect').set(auth(o)).set(h).expect(201)).body.url as string);
+    const phone = await connect({ 'x-app-client': 'phone' });
+    const no = await http().get(`/api/backup/drive/callback?state=${encodeURIComponent(phone)}&error=access_denied`).expect(200);
+    expect(no.text).toContain('data-result="cancelled"');
+    const yes = await http().get(`/api/backup/drive/callback?state=${encodeURIComponent(phone)}&code=good-code`).expect(200);
+    expect(yes.text).toContain('data-result="connected"');
+    expect((await status(o)).drive.connected).toBe(true);
+    // a browser always sends its Origin
+    const web = await connect({ 'x-app-client': 'phone', origin: 'http://localhost:5173' });
+    await http().get(`/api/backup/drive/callback?state=${encodeURIComponent(web)}&code=good-code`).expect(302);
+  });
+
   it('only the owner may connect, and only when Drive is set up on the server', async () => {
     const o = await owner(app);
     const staff = await member(app, o, 'manager');
