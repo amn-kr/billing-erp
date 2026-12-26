@@ -1,5 +1,6 @@
 package billingo.app
 
+import androidx.lifecycle.viewModelScope
 import billingo.app.data.Api
 import billingo.app.data.AppModel
 import billingo.app.data.Me
@@ -11,6 +12,9 @@ import billingo.app.data.MyInvite
 import billingo.app.data.Screen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -66,9 +70,15 @@ class JoinTest {
         }
     }
 
-    @After fun stop() { server.shutdown(); Dispatchers.resetMain() }
+    /** Home goes on loading after a test has its answer: end that first, or it fails in the next test (seen on GitHub, not here). */
+    @After fun stop() {
+        runBlocking { models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
+        server.shutdown()
+        Dispatchers.resetMain()
+    }
 
-    private fun model() = AppModel(Api(server.url("/").toString(), store), store) { false }
+    private val models = mutableListOf<AppModel>()
+    private fun model() = AppModel(Api(server.url("/").toString(), store), store) { false }.also { models += it }
     private fun wait(what: String, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + 5000
         while (!ok()) { if (System.currentTimeMillis() > end) throw AssertionError("still waiting: $what"); Thread.sleep(10) }
