@@ -81,6 +81,7 @@ import billingo.app.ui.theme.Colours
 import billingo.app.ui.theme.Size
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -111,13 +112,13 @@ private fun Part(title: String?, vararg rows: Pair<Boolean, @Composable () -> Un
 }
 
 @Composable
-private fun Body(foot: Boolean = false, content: @Composable ColumnScope.() -> Unit) =
+internal fun Body(foot: Boolean = false, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxSize().clearOfBar(!foot).imePadding().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 
 @Composable
 fun SettingsScreen(
     version: String, update: Update, fingerprintAvailable: Boolean, fingerprintOn: Boolean,
-    onBack: () -> Unit, onLanguage: () -> Unit, onFingerprint: (Boolean) -> Unit, onCheckUpdate: () -> Unit, onDownload: (String) -> Unit, onOpen: (Route) -> Unit,
+    onBack: () -> Unit, onLanguage: () -> Unit, onFingerprint: (Boolean) -> Unit, onCheckUpdate: () -> Unit, onDownload: (String) -> Unit, onOpen: (Route) -> Unit, owner: Boolean = false,
 ) {
     val can = LocalCan.current
     val manage = can("settings.manage")
@@ -142,8 +143,9 @@ fun SettingsScreen(
             Part(
                 stringResource(R.string.set_g_bills),
                 manage to { Go(Icons.Book, stringResource(R.string.set_txn_long)) { onOpen(Route.SetTransactions) } },
-                manage to { Go(Icons.Percent, stringResource(R.string.set_tax), soon = true) },
-                manage to { Go(Icons.Box, stringResource(R.string.set_items), soon = true) },
+                manage to { Go(Icons.Percent, stringResource(R.string.set_tax)) { onOpen(Route.SetTax) } },
+                // as on the web: the shop's owner only, not a manager
+                (manage && owner) to { Go(Icons.Box, stringResource(R.string.set_items)) { onOpen(Route.SetItems) } },
                 manage to { Go(Icons.Share, stringResource(R.string.set_print), soon = true) },
             )
             Part(
@@ -218,7 +220,7 @@ fun BusinessScreen(api: Api, onBack: () -> Unit, onSaved: () -> Unit) {
 
 /* ───────── Payment Details ───────── */
 
-private fun ShopSettings.text(key: String) = (data[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
+internal fun ShopSettings.text(key: String) = (data[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
 @Composable
 fun PaymentScreen(api: Api, onBack: () -> Unit) {
@@ -245,34 +247,42 @@ fun PaymentScreen(api: Api, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SoonLine(text: String) = Row(Modifier.fillMaxWidth().heightIn(min = Size.Tap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun SoonLine(text: String) = Row(Modifier.fillMaxWidth().heightIn(min = Size.Tap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     T(text, Modifier.weight(1f), colour = Colours.Text2)
     Badge(stringResource(R.string.soon), BadgeKind.Grey)
 }
 
 /* ───────── Display And Modules, Transactions: switches that save on their own ───────── */
 
-/** The switches of a page: each shows its new side at once, is saved in the order tapped, and goes back when it was refused. */
-private class Switches(private val api: Api, private val ctx: Context, private val keep: (suspend () -> Unit) -> Unit) {
-    private val shown = mutableStateMapOf<String, Boolean>()
+/** The switches and choices of a page: each shows its new side at once, is saved in the order tapped, and goes back when it was refused. */
+internal class Switches(private val api: Api, private val ctx: Context, private val keep: (suspend () -> Unit) -> Unit) {
+    private val shown = mutableStateMapOf<String, JsonPrimitive>()
+    private val saved = mutableMapOf<String, JsonPrimitive>()
     private val order = Mutex()
-    fun on(s: ShopSettings, key: String, start: Boolean) = shown[key] ?: (s.data[key] as? JsonPrimitive)?.booleanOrNull ?: start
-    fun set(key: String, v: Boolean) {
-        shown[key] = v
+    private fun now(s: ShopSettings, key: String) = shown[key] ?: s.data[key] as? JsonPrimitive
+    fun on(s: ShopSettings, key: String, start: Boolean) = now(s, key)?.booleanOrNull ?: start
+    fun text(s: ShopSettings, key: String) = now(s, key)?.contentOrNull.orEmpty()
+    fun has(s: ShopSettings, key: String) = now(s, key)?.contentOrNull != null
+    fun set(key: String, v: Boolean) = put(key to JsonPrimitive(v))
+    fun put(vararg to: Pair<String, JsonPrimitive>) {
+        shown.putAll(to)
         keep {
             order.withLock {
-                try { api.saveSettings(buildJsonObject { put(key, v) }) } catch (e: ApiError) { if (shown[key] == v) shown[key] = !v; say(ctx, why(ctx, e)) }
+                try { api.saveSettings(JsonObject(to.toMap())); saved.putAll(to) } catch (e: ApiError) {
+                    for ((k, v) in to) if (shown[k] == v) saved[k].let { if (it == null) shown.remove(k) else shown[k] = it }
+                    say(ctx, why(ctx, e))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun rememberSwitches(api: Api, keep: (suspend () -> Unit) -> Unit): Switches { val ctx = LocalContext.current; return remember { Switches(api, ctx.applicationContext, keep) } }
+internal fun rememberSwitches(api: Api, keep: (suspend () -> Unit) -> Unit): Switches { val ctx = LocalContext.current; return remember { Switches(api, ctx.applicationContext, keep) } }
 
 /** A switch and, under it, what it does. */
 @Composable
-private fun Opt(text: String, hint: String?, on: Boolean, onChange: (Boolean) -> Unit) = Column(Modifier.fillMaxWidth()) {
+internal fun Opt(text: String, hint: String?, on: Boolean, onChange: (Boolean) -> Unit) = Column(Modifier.fillMaxWidth()) {
     SwitchRow(text, on, onChange)
     if (hint != null) Box(Modifier.padding(end = 54.dp, bottom = 6.dp)) { Hint(hint) }
 }

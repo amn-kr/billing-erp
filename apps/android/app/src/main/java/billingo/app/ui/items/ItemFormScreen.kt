@@ -63,25 +63,30 @@ import billingo.app.ui.parts.load
 import billingo.app.ui.start.words
 import billingo.app.ui.theme.Colours
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 
 /**
  * New Item / Edit Item (design 7.4c): Product or Service, Single or Variant (parent item and
  * series), name, brand, category, code (scan or Assign Code), unit, pack and loose; then Pricing,
  * Tax and Stock sections. New: Save & New and Save. Edit: Delete (or Make Inactive) and Save Changes.
- * [features]: the shop's Settings › Items switches (pack_loose, batch_no).
+ * [features] and [options]: the shop's Item Settings (what it uses, the default unit).
  */
 @Composable
-fun ItemFormScreen(api: Api, id: String?, startCode: String, features: List<String>, onBack: () -> Unit, onSaved: (id: String, name: String) -> Unit, onGone: () -> Unit) {
+fun ItemFormScreen(api: Api, id: String?, startCode: String, features: List<String>, options: JsonObject?, onBack: () -> Unit, onSaved: (id: String, name: String) -> Unit, onGone: () -> Unit) {
     val ctx = LocalContext.current
     val hi = LocalConfiguration.current.locales[0].language == "hi"
     val scope = rememberCoroutineScope()
     val today = Format.todayIso()
     val packOn = "pack_loose" in features
     val batchOn = "batch_no" in features
+    val brandOn = ItemSwitches.on(features, "brand")
+    // a variant is told apart by its brand and series
+    val canVary = brandOn && ItemSwitches.on(features, "series")
     val before = if (id != null) load(id) { api.item(id) } else null
     val cat = load { api.catalogue() }
+    val set = load { api.settings() }
     val nextCode = if (id == null) load { api.nextItemCode() } else null
-    var f by rememberSaveable(stateSaver = ItemForm.saver) { mutableStateOf(ItemForm(code = startCode)) }
+    var f by rememberSaveable(stateSaver = ItemForm.saver) { mutableStateOf(ItemForm(code = startCode, unit = ItemSwitches.unit(options))) }
     var filled by rememberSaveable { mutableStateOf(id == null) }
     LaunchedEffect(before?.data) { val d = before?.data; if (d != null && !filled) { f = ItemForm.of(d); filled = true } }
 
@@ -141,7 +146,7 @@ fun ItemFormScreen(api: Api, id: String?, startCode: String, features: List<Stri
             Column(Modifier.weight(1f).imePadding().verticalScroll(scroll).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) { Seg2(stringResource(R.string.if_product) to null, stringResource(R.string.if_service) to null, if (f.service) 1 else 0) { f = f.copy(service = it == 1, variant = if (it == 1) false else f.variant) } }
-                    if (!f.service) Box(Modifier.weight(1f)) { Seg2(stringResource(R.string.if_single) to null, stringResource(R.string.if_variant) to null, if (f.variant) 1 else 0) { f = f.copy(variant = it == 1) } }
+                    if (!f.service && (canVary || f.variant)) Box(Modifier.weight(1f)) { Seg2(stringResource(R.string.if_single) to null, stringResource(R.string.if_variant) to null, if (f.variant) 1 else 0) { f = f.copy(variant = it == 1) } }
                 }
                 if (f.variant) {
                     Column {
@@ -156,7 +161,7 @@ fun ItemFormScreen(api: Api, id: String?, startCode: String, features: List<Stri
                         keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                         error = if (missing == ItemForm.Missing.Name) stringResource(R.string.if_name_err) else errorFor("name"))
                 }
-                if (!f.service) Column {
+                if (!f.service && (brandOn || f.variant)) Column {
                     ChoiceField(stringResource(R.string.if_brand), f.brand.ifBlank { stringResource(R.string.if_none) }) { sheet = "brand" }
                     LinkButton(stringResource(R.string.if_add_brand), { sheet = "newBrand" })
                 }
@@ -164,7 +169,7 @@ fun ItemFormScreen(api: Api, id: String?, startCode: String, features: List<Stri
                     T(stringResource(R.string.if_will_be, f.fullName), size = 12.sp, colour = Colours.Text3)
                     errorFor("name")?.let { T(it, size = 12.sp, colour = Colours.Red) }
                 }
-                Column {
+                if (ItemSwitches.on(features, "category")) Column {
                     ChoiceField(stringResource(R.string.if_category), f.category.ifBlank { stringResource(R.string.if_no_category) }) { sheet = "category" }
                     LinkButton(stringResource(R.string.if_add_category), { sheet = "newCategory" })
                 }
@@ -198,7 +203,7 @@ fun ItemFormScreen(api: Api, id: String?, startCode: String, features: List<Stri
                     }
                 }
                 Section(stringResource(R.string.if_sec_tax), 1 in open, { open = if (1 in open) open - 1 else open + 1 }) {
-                    ChoiceField(stringResource(R.string.if_gst), if (f.gst == 0) stringResource(R.string.if_gst_none) else "GST ${f.gst}%") { sheet = "gst" }
+                    ChoiceField(stringResource(R.string.if_gst), if (f.gst == "0") stringResource(R.string.if_gst_none) else "GST ${f.gst}%") { sheet = "gst" }
                     Field("HSN / SAC", f.hsn, { f = f.copy(hsn = it.filter(Char::isDigit).take(8)) }, placeholder = stringResource(R.string.if_hsn_ph), keyboard = KeyboardOptions(keyboardType = KeyboardType.Number), error = errorFor("hsn"))
                 }
                 if (!f.service) Section(stringResource(R.string.if_sec_stock), 2 in open, { open = if (2 in open) open - 2 else open + 2 }) {
@@ -215,7 +220,7 @@ fun ItemFormScreen(api: Api, id: String?, startCode: String, features: List<Stri
                         Field(stringResource(R.string.aj_batch), f.batchNo, { f = f.copy(batchNo = it) }, placeholder = stringResource(R.string.aj_batch_ph), error = errorFor("openingBatchNo"))
                         DateField(stringResource(R.string.if_expiry), f.expiry, hi, stringResource(R.string.pf_choose_date)) { f = f.copy(expiry = it) }
                     }
-                    Field(stringResource(R.string.if_location), f.location, { f = f.copy(location = it) }, placeholder = stringResource(R.string.if_location_ph))
+                    if (ItemSwitches.on(features, "location")) Field(stringResource(R.string.if_location), f.location, { f = f.copy(location = it) }, placeholder = stringResource(R.string.if_location_ph))
                 }
                 val shown = setOf("name", "code", "sale", "purchase", "mrp", "wholesale", "wholesaleMinQty", "hsn", "openingQty", "openingRate", "minStock", "packSize", "openingBatchNo")
                 problem?.takeIf { it.field == null || it.field !in shown }?.let { T(words(it) ?: "", colour = Colours.Red, size = 13.sp) }
@@ -263,7 +268,10 @@ fun ItemFormScreen(api: Api, id: String?, startCode: String, features: List<Stri
                     f = if (sheet == "unit") f.copy(unit = codes[it]) else f.copy(packUnit = codes[it]); sheet = ""
                 }
             }
-            "gst" -> ChoiceSheet(stringResource(R.string.if_gst), ItemForm.GST_RATES.map { if (it == 0) ctx.getString(R.string.if_gst_none) else "GST $it%" }, ItemForm.GST_RATES.indexOf(f.gst), { sheet = "" }) { f = f.copy(gst = ItemForm.GST_RATES[it]); sheet = "" }
+            "gst" -> {
+                val rates = ItemForm.gstRates(set.data?.taxes.orEmpty(), f.gst)
+                ChoiceSheet(stringResource(R.string.if_gst), rates.map { if (it == "0") ctx.getString(R.string.if_gst_none) else "GST $it%" }, rates.indexOf(f.gst), { sheet = "" }) { f = f.copy(gst = rates[it]); sheet = "" }
+            }
             "scan" -> ScanScreen({ sheet = "" }) { code -> f = f.copy(code = code); sheet = "" }
             "delete" -> {
                 val d = before?.data

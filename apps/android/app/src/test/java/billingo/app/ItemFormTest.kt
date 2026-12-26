@@ -1,6 +1,7 @@
 package billingo.app
 
 import billingo.app.data.ItemDetail
+import billingo.app.data.TaxRate
 import billingo.app.ui.items.ItemForm
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.int
@@ -17,7 +18,7 @@ class ItemFormTest {
     private val today = "2026-11-19"
 
     @Test fun `a new product with opening stock`() {
-        val j = ItemForm(name = " LED Bulb 9W ", brand = "Philips", unit = "PCS", sale = "85", purchase = "70", gst = 18, hsn = "8539", openingQty = "120", minStock = "20").toJson(false, packOn = false, batchOn = false, today = today)
+        val j = ItemForm(name = " LED Bulb 9W ", brand = "Philips", unit = "PCS", sale = "85", purchase = "70", gst = "18", hsn = "8539", openingQty = "120", minStock = "20").toJson(false, packOn = false, batchOn = false, today = today)
         assertEquals("LED Bulb 9W", j["name"]!!.jsonPrimitive.content)
         assertEquals("goods", j["kind"]!!.jsonPrimitive.content)
         assertEquals(18, j["gstRate"]!!.jsonPrimitive.int)
@@ -71,6 +72,11 @@ class ItemFormTest {
         assertEquals("Modular Switch 16A · Havells Coral", f.fullName)
         assertEquals("110", f.sale)
         assertEquals("10", f.minStock)
-        assertEquals(18, f.gst)
+        assertEquals("18", f.gst)
+        // a rate with a part keeps it (it used to become 0), and the shop's own rates are offered
+        val gold = ItemForm.of(d.copy(gstRate = "0.25"))
+        assertEquals("0.25", gold.toJson(true, packOn = false, batchOn = false, today = today)["gstRate"]!!.jsonPrimitive.content)
+        val taxes = listOf(TaxRate("a", rate = "18.00"), TaxRate("b", rate = "3"), TaxRate("c", kind = "TCS", rate = "1"), TaxRate("d", rate = "0"))
+        assertEquals(listOf("0", "0.25", "3", "18"), ItemForm.gstRates(taxes, gold.gst))
     }
 }

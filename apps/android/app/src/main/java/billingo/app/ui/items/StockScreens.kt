@@ -117,9 +117,10 @@ private fun RowGroup(rows: List<Pair<ImageVector, String>>, onTap: (Int) -> Unit
     }
 }
 
-/** Items › More (design 7.4c): the other item screens. Importing from Excel stays on the computer (owner). */
+/** Items › More (design 7.4c): the other item screens. Importing from Excel stays on the computer (owner). [brands]: the shop uses brands (Item Settings). */
 @Composable
-fun ItemsMoreSheet(onClose: () -> Unit, onPick: (Int) -> Unit) {
+fun ItemsMoreSheet(brands: Boolean, onClose: () -> Unit, onPick: (Int) -> Unit) {
+    val hidden = 2
     Dim(onClose) {
         Sheet(stringResource(R.string.im_title)) {
             RowGroup(
@@ -130,9 +131,8 @@ fun ItemsMoreSheet(onClose: () -> Unit, onPick: (Int) -> Unit) {
                     Icons.Filter to stringResource(R.string.im_adjs),
                     Icons.Cart to stringResource(R.string.im_godowns),
                     Icons.Share to stringResource(R.string.im_rate),
-                ),
-                onPick,
-            )
+                ).filterIndexed { n, _ -> brands || n != hidden },
+            ) { n -> onPick(if (brands || n < hidden) n else n + 1) }
             T(stringResource(R.string.im_excel), size = 12.sp, colour = Colours.Text3)
         }
     }
@@ -172,7 +172,7 @@ private fun TickRow(name: String, sub: String, ticked: Boolean, onTick: (() -> U
  * preview. The PIN is kept only while this screen is open.
  */
 @Composable
-fun PriceManagerScreen(api: Api, onBack: () -> Unit, onLater: () -> Unit) {
+fun PriceManagerScreen(api: Api, features: List<String>, onBack: () -> Unit, onLater: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val list = load { api.itemsFull() }
@@ -211,7 +211,7 @@ fun PriceManagerScreen(api: Api, onBack: () -> Unit, onLater: () -> Unit) {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
                         Field(null, query, { query = it }, Modifier.weight(1f), placeholder = stringResource(R.string.pm_search), leading = Icons.Search)
-                        Box(Modifier.padding(bottom = 3.dp)) {
+                        if (ItemSwitches.on(features, "brand")) Box(Modifier.padding(bottom = 3.dp)) {
                             IconBtn(Icons.Filter, if (brand.isEmpty()) stringResource(R.string.pm_brand) else brand, { sheet = "brand" }, if (brand.isEmpty()) Kind.Line else Kind.Soft)
                         }
                     }

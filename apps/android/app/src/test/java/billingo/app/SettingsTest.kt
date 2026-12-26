@@ -5,6 +5,7 @@ import billingo.app.data.ApiError
 import billingo.app.data.MemoryStore
 import billingo.app.data.NoPrefix
 import billingo.app.data.Shop
+import billingo.app.ui.items.ItemSwitches
 import billingo.app.ui.settings.SettingsMaths
 import billingo.app.ui.settings.SettingsMaths.BizProblem
 import billingo.app.ui.settings.SettingsMaths.CodeProblem
@@ -65,6 +66,38 @@ class SettingsTest {
         assertEquals(CodeProblem.Digits, SettingsMaths.codeProblem("123", "123"))
         assertEquals(CodeProblem.Again, SettingsMaths.codeProblem("1234", "1235"))
         assertNull(SettingsMaths.codeProblem("123456", "123456"))
+    }
+
+    @Test fun `tax rates - from 0 to 100, two decimals`() {
+        assertEquals("18", SettingsMaths.taxRate("18.00")); assertEquals("0.25", SettingsMaths.taxRate(" 0.25 ")); assertEquals("0", SettingsMaths.taxRate("0")); assertEquals("100", SettingsMaths.taxRate("100"))
+        for (bad in listOf("", "100.01", "-1", "1.234", "abc", ".")) assertNull(bad, SettingsMaths.taxRate(bad))
+        assertEquals("9", SettingsMaths.half("18")); assertEquals("0.125", SettingsMaths.half("0.25")); assertEquals("0", SettingsMaths.half("0"))
+        assertEquals("AB", SettingsMaths.codePrefix("a1 b-"))
+    }
+
+    /** the same results as toggleFeature and toggleItemField in packages/shared/src/features.ts */
+    @Test fun `item switches - what goes together`() {
+        assertEquals(listOf("batch_no", "exp_date"), ItemSwitches.toggle(emptyList(), "exp_date", true))
+        assertEquals("batch_no", ItemSwitches.also(emptyList(), "exp_date", true))
+        val batch = listOf("batch_no", "exp_date", "mfg_date")
+        assertEquals(listOf("exp_date", "mfg_date"), ItemSwitches.neededBy(batch, "batch_no"))
+        assertEquals(batch, ItemSwitches.toggle(batch, "batch_no", false))
+        assertEquals(listOf("batch_no", "mfg_date"), ItemSwitches.toggle(batch, "exp_date", false))
+        // Brand takes Series away; Series brings Brand back; Brand alone comes back alone
+        assertEquals(listOf("no_brand", "no_series"), ItemSwitches.toggle(emptyList(), "brand", false))
+        assertEquals(emptyList<String>(), ItemSwitches.toggle(listOf("no_brand", "no_series"), "series", true))
+        assertEquals(listOf("no_series"), ItemSwitches.toggle(listOf("no_brand", "no_series"), "brand", true))
+        assertEquals(listOf("mrp", "no_category"), ItemSwitches.toggle(listOf("mrp"), "category", false))
+        assertTrue(ItemSwitches.on(emptyList(), "category")); assertFalse(ItemSwitches.on(emptyList(), "mrp"))
+    }
+
+    @Test fun `item options - only what differs from the usual is kept`() {
+        val a = ItemSwitches.withLabel(null, "batch", " Lot ")
+        assertEquals("""{"labels":{"batch":"Lot"}}""", a.toString()); assertEquals("Lot", ItemSwitches.label(a, "batch")); assertEquals("Expiry", ItemSwitches.label(a, "exp"))
+        val b = ItemSwitches.withOption(a, "defaultUnit", "BOX")
+        assertEquals("BOX", ItemSwitches.unit(b)); assertEquals("Lot", ItemSwitches.label(b, "batch"))
+        assertEquals("""{"labels":{}}""", ItemSwitches.withOption(ItemSwitches.withLabel(b, "batch", ""), "defaultUnit", "PCS").toString())
+        assertEquals("""{"labels":{},"expFormat":"mm/yy"}""", ItemSwitches.withOption(null, "expFormat", "mm/yy").toString())
     }
 
     private fun json(code: Int, body: String) = MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body)

@@ -106,7 +106,7 @@ private fun StockBadge(i: ItemFull) = when (ItemMaths.status(i)) {
  * show only those), search, brand and stock filters; items of one group under one line.
  */
 @Composable
-fun ItemsScreen(api: Api, onBack: () -> Unit, onItem: (ItemFull) -> Unit, onAdd: (code: String) -> Unit, onMore: (Int) -> Unit) {
+fun ItemsScreen(api: Api, features: List<String>, onBack: () -> Unit, onItem: (ItemFull) -> Unit, onAdd: (code: String) -> Unit, onMore: (Int) -> Unit) {
     val can = LocalCan.current
     val cost = can("purchases.view")
     val manage = can("masters.manage")
@@ -141,7 +141,7 @@ fun ItemsScreen(api: Api, onBack: () -> Unit, onItem: (ItemFull) -> Unit, onAdd:
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
                         Field(null, query, { query = it }, Modifier.weight(1.3f), placeholder = stringResource(R.string.p_search), leading = Icons.Search, keyboard = KeyboardOptions(imeAction = ImeAction.Search))
-                        Box(Modifier.padding(bottom = 3.dp)) {
+                        if (ItemSwitches.on(features, "brand")) Box(Modifier.padding(bottom = 3.dp)) {
                             IconBtn(Icons.Filter, if (brand.isEmpty()) stringResource(R.string.i_brand) else brand, { sheet = "brand" }, if (brand.isEmpty()) Kind.Line else Kind.Soft)
                         }
                         Box(Modifier.weight(1f)) { ChoiceField(null, stNames[st]) { sheet = "status" } }
@@ -165,7 +165,7 @@ fun ItemsScreen(api: Api, onBack: () -> Unit, onItem: (ItemFull) -> Unit, onAdd:
         if (sheet.isNotEmpty()) BackHandler { sheet = "" }
         when (sheet) {
             "status" -> ChoiceSheet(stringResource(R.string.i_status), stNames, st, { sheet = "" }) { st = it; sheet = "" }
-            "more" -> ItemsMoreSheet({ sheet = "" }) { sheet = ""; onMore(it) }
+            "more" -> ItemsMoreSheet(ItemSwitches.on(features, "brand"), { sheet = "" }) { sheet = ""; onMore(it) }
             "brand" -> {
                 val brands = listOf(stringResource(R.string.i_all_brands)) + (list.data.orEmpty().map { it.brand }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() })
                 ChoiceSheet(stringResource(R.string.i_brand), brands, if (brand.isEmpty()) 0 else brands.indexOfFirst { it.equals(brand, true) }, { sheet = "" }) { brand = if (it == 0) "" else brands[it]; sheet = "" }
