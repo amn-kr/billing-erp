@@ -120,9 +120,11 @@ import billingo.app.ui.sale.SaleScreen
 import billingo.app.ui.sale.SavedScreen
 import billingo.app.ui.settings.BusinessScreen
 import billingo.app.ui.settings.DisplayScreen
+import billingo.app.ui.settings.ItemSettingsScreen
 import billingo.app.ui.settings.PasscodeScreen
 import billingo.app.ui.settings.PaymentScreen
 import billingo.app.ui.settings.SettingsScreen
+import billingo.app.ui.settings.TaxScreen
 import billingo.app.ui.settings.TransactionsScreen
 import billingo.app.ui.signin.DemoSheet
 import billingo.app.ui.signin.SignInScreen
@@ -283,18 +285,20 @@ class MainActivity : AppCompatActivity() {
                                     )
                                     Route.Settings -> SettingsScreen(
                                         BuildConfig.VERSION_NAME, m.update, fingerprintReady(), m.fingerprintOn, { close() }, { languageOpen = true }, m::setFingerprint,
-                                        { m.checkUpdate(BuildConfig.VERSION_NAME) }, { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }, { r -> m.open(r) },
+                                        { m.checkUpdate(BuildConfig.VERSION_NAME) }, { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }, { r -> m.open(r) }, owner = s.me.role == "owner",
                                     )
+                                    Route.SetTax -> TaxScreen(m.server, m::keepGoing, { close() }, { m.open(Route.SetBusiness) }) { m.shopChanged() }
+                                    Route.SetItems -> ItemSettingsScreen(m.server, features, s.me.business?.itemOptions, m::keepGoing, { close() }) { m.shopChanged() }
                                     Route.SetBusiness -> BusinessScreen(m.server, { close() }) { m.shopChanged() }
                                     Route.SetPayment -> PaymentScreen(m.server) { close() }
                                     Route.SetDisplay -> DisplayScreen(m.server, features, m::keepGoing) { close() }
                                     Route.SetTransactions -> TransactionsScreen(m.server, m::keepGoing) { close() }
                                     Route.SetPasscode -> PasscodeScreen(m.server, s.me.role == "owner") { close() }
-                                    Route.Items -> ItemsScreen(m.server, { close() }, { i -> m.open(Route.Item(i.id, i.name)) }, { code -> m.open(Route.ItemForm(null, code)) }) { n ->
+                                    Route.Items -> ItemsScreen(m.server, features, { close() }, { i -> m.open(Route.Item(i.id, i.name)) }, { code -> m.open(Route.ItemForm(null, code)) }) { n ->
                                         // Items › More: Price Manager, Bulk Active / Inactive, Brands And Series, Stock Adjustments, Godowns; the rate list comes with the PDF (8.5)
                                         when (n) { 0 -> m.open(Route.Prices); 1 -> m.open(Route.BulkActive); 2 -> m.open(Route.Brands); 3 -> m.open(Route.Adjustments); 4 -> m.open(Route.Godowns); else -> later() }
                                     }
-                                    Route.Prices -> PriceManagerScreen(m.server, { close() }, later)
+                                    Route.Prices -> PriceManagerScreen(m.server, features, { close() }, later)
                                     Route.BulkActive -> BulkActiveScreen(m.server, { close() }) { m.loadHome() }
                                     Route.Brands -> BrandsScreen(m.server) { close() }
                                     Route.Adjustments -> AdjustmentsScreen(m.server, { close() }, { id, name -> m.open(Route.Item(id, name)) }) { id -> m.open(Route.Adjust(id)) }
@@ -302,7 +306,7 @@ class MainActivity : AppCompatActivity() {
                                     Route.Transfer -> TransferScreen(m.server, { close() }) { close(); m.loadHome() }
                                     is Route.Item -> ItemScreen(m.server, top.id, top.name, { close() }, { m.open(Route.Adjust(top.id)) }, { m.open(Route.ItemForm(top.id)) }, later) { m.newSale(features, itemId = top.id) }
                                     is Route.ItemForm -> ItemFormScreen(
-                                        m.server, top.id, top.code, s.me.business?.features.orEmpty(), { close() },
+                                        m.server, top.id, top.code, features, s.me.business?.itemOptions, { close() },
                                         onSaved = { id, name -> swap(Route.Item(id, name)); m.loadHome() },
                                         onGone = { top.id?.let(m::leaveItem); m.loadHome() },
                                     )

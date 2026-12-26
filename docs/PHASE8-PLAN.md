@@ -121,12 +121,14 @@ Every step from 8.3 on follows the same routine:
 | Part | What | Status |
 |---|---|---|
 | **8.10-1** | Settings list, Business Details, Payment Details, Display And Modules, Transactions with prefixes, Transaction Passcode. Language, Fingerprint Unlock and Check For Update moved here from the side menu | Built and approved by the owner, 26 Dec 2026 |
-| **8.10-2** | Taxes And GST, Item Settings | Not started |
+| **8.10-2** | Taxes And GST, Item Settings. New Item and Edit Item, the Items page and the Price Manager follow them (hidden boxes, the default unit, the shop's own GST rates) | Built and approved by the owner 26 Dec 2026 |
 | **8.10-3** | Print And Invoice, with a preview | Not started |
 | **8.10-4** | Google Drive Backup | Not started |
 | **8.10-5** | Special states of 7.4j | Not started |
 
 Different from 7.4i on purpose: Business Details also has the State (the GSTIN is checked against it), Print Payment QR shows Soon (no bill prints it yet), and Transactions has the web's four switches. Everyone can open Settings; staff see only the language, the fingerprint and updates.
+
+Also different (8.10-2): Item Settings has the web's switches, not the design's (What Do You Sell, Qty Decimals, Barcode Scan and others don't exist on the web), and only the shop's owner sees it, as on the web. Show HSN/SAC Code, Show Place Of Supply, Additional Cess and TDS show Soon: the web only remembers them, and no bill or report uses them yet. The state is changed in Business Details, together with the GSTIN.
 
 ### Step 8.10b: Staff (owner, 20 Dec 2026)
 

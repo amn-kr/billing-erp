@@ -5,7 +5,11 @@ import kotlinx.serialization.json.JsonObject
 
 /** A price list (GET /price-lists): the default one is the item's sale price; others serve party groups. */
 @Serializable
-data class PriceList(val id: String, val name: String, val isDefault: Boolean = false, val active: Boolean = true, val groups: List<String> = emptyList())
+data class PriceList(
+    val id: String, val name: String, val isDefault: Boolean = false, val active: Boolean = true, val groups: List<String> = emptyList(),
+    /** how its prices are made: base = the sale price, disc = % off it, mark = the purchase price + % */
+    val rule: String = "base", val value: String = "0", val roundTo: String = "0",
+)
 
 @Serializable
 data class ListPrice(val price: String = "0", val fixed: Boolean = false)
@@ -17,8 +21,9 @@ data class PricedItem(val id: String, val lists: Map<String, ListPrice> = emptyM
 @Serializable
 data class Prices(val items: List<PricedItem> = emptyList())
 
+/** [used]: how many items carry this GST rate (then it can't be deleted). */
 @Serializable
-data class TaxRate(val id: String, val kind: String = "GST", val rate: String = "0")
+data class TaxRate(val id: String, val kind: String = "GST", val rate: String = "0", val name: String = "", val note: String = "", val isOld: Boolean = false, val used: Int = 0)
 
 /** The shop's settings (GET /settings): GST on or off, and the rest as the web keeps it. */
 @Serializable

@@ -179,6 +179,16 @@ class Api(private val base: String, private val store: Store, private val client
     // 8.10: Settings
     /** some of the shop's switches changed; the others stay */
     suspend fun saveSettings(data: JsonObject) { send<Unit>("PATCH", "/settings", buildJsonObject { put("data", data) }, null) }
+    suspend fun saveGst(on: Boolean) { send<Unit>("PATCH", "/settings", buildJsonObject { put("gstEnabled", on) }, null) }
+    suspend fun addTax(kind: String, name: String, rate: String): TaxList =
+        send("POST", "/settings/taxes", buildJsonObject { put("kind", kind); put("name", name); put("rate", rate) }, TaxList.serializer())
+    suspend fun removeTax(id: String): TaxList = send("POST", "/settings/taxes/$id/remove", buildJsonObject {}, TaxList.serializer())
+    /** Item Settings: the whole list of what is on; the owner only */
+    suspend fun saveFeatures(on: List<String>): FeatureList =
+        send("PUT", "/settings/features", buildJsonObject { put("enabled", JsonArray(on.map(::JsonPrimitive))) }, FeatureList.serializer())
+    /** the labels, date formats and default unit, whole */
+    suspend fun saveItemOptions(o: JsonObject) { send<Unit>("PUT", "/settings/item-options", o, null) }
+    suspend fun usePriceList(id: String, on: Boolean) { send<Unit>("PATCH", "/price-lists/$id", buildJsonObject { put("active", on) }, null) }
     suspend fun saveShop(changes: JsonObject) { send<Unit>("PATCH", "/businesses/current", changes, null) }
     suspend fun prefixes(): Prefixes = send("GET", "/settings/prefixes", null, Prefixes.serializer())
     suspend fun addPrefix(docType: String, prefix: String): Prefixes =

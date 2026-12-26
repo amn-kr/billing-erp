@@ -6,6 +6,7 @@ import billingo.app.ui.print.STATES
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.math.BigDecimal
 
 /** The checks of the Settings pages (step 8.10, part 1), the same as the web's; the server checks again. */
 object SettingsMaths {
@@ -85,6 +86,16 @@ object SettingsMaths {
         val hit = have.firstOrNull { it.id != exceptId && clash(it.prefix, p) } ?: return null
         return if (hit.prefix.equals(p, ignoreCase = true)) PrefixProblem.Same(hit.prefix) else PrefixProblem.Clash(hit.prefix)
     }
+
+    // ── Taxes And GST (apps/web/src/features/settings/TaxTab.tsx)
+    /** "9" of 18, "0.125" of 0.25 */
+    fun half(rate: String): String = pct((rate.toBigDecimalOrNull() ?: BigDecimal.ZERO).divide(BigDecimal(2)))
+    fun pct(v: BigDecimal): String = if (v.signum() == 0) "0" else v.stripTrailingZeros().toPlainString()
+    /** What was typed as a rate, or null: 0 to 100, at most two decimals. */
+    fun taxRate(typed: String): String? = typed.trim().takeIf { Regex("^[0-9]{1,3}([.][0-9]{1,2})?$").matches(it) }?.toBigDecimal()?.takeIf { it <= BigDecimal(100) }?.let(::pct)
+
+    // ── Item Settings (packages/shared/src/masters.ts › ITEM_PREFIX)
+    fun codePrefix(typed: String) = typed.uppercase(java.util.Locale.ROOT).filter { it in 'A'..'Z' }.take(6)
 
     // ── Transaction Passcode (apps/web/src/features/settings/passcode.tsx)
     enum class CodeProblem { Digits, Again }

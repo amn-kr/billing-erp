@@ -1,6 +1,7 @@
 package billingo.app.ui.items
 
 import billingo.app.data.ItemDetail
+import billingo.app.data.TaxRate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -35,7 +36,8 @@ data class ItemForm(
     val mrp: String = "",
     val wholesale: String = "",
     val wholesaleQty: String = "",
-    val gst: Int = 18,
+    /** the GST rate as text, "18" or "0.25" */
+    val gst: String = "18",
     val hsn: String = "",
     val openingQty: String = "",
     val openingRate: String = "",
@@ -45,7 +47,12 @@ data class ItemForm(
     val location: String = "",
 ) {
     companion object {
-        val GST_RATES = listOf(0, 5, 12, 18, 28)
+        /** The shop's own rates (Taxes And GST), and the item's when it is not one of them. */
+        fun gstRates(taxes: List<TaxRate>, now: String): List<String> =
+            (taxes.filter { it.kind == "GST" }.map { rate(it.rate) }.ifEmpty { listOf("0", "5", "12", "18", "28") } + now).distinct().sortedBy(::BigDecimal)
+
+        /** "18.00" as "18", "0.25" as it is */
+        fun rate(v: String): String = (v.toBigDecimalOrNull() ?: BigDecimal.ZERO).let { if (it.signum() == 0) "0" else it.stripTrailingZeros().toPlainString() }
 
         val saver = androidx.compose.runtime.saveable.Saver<ItemForm, String>(
             save = { Json.encodeToString(serializer(), it) },
@@ -75,7 +82,7 @@ data class ItemForm(
                 mrp = plain(d.mrp),
                 wholesale = plain(d.wholesale),
                 wholesaleQty = plain(d.wholesaleMinQty),
-                gst = d.gstRate.toBigDecimalOrNull()?.toInt() ?: 0,
+                gst = rate(d.gstRate),
                 hsn = d.hsn,
                 minStock = plain(d.minStock),
                 location = d.location,
@@ -123,7 +130,7 @@ data class ItemForm(
         put("brand", if (goods) brand else "")
         put("series", if (variant) series.trim() else "")
         if (variant) put("group", parent.trim())
-        put("gstRate", gst)
+        put("gstRate", JsonPrimitive(BigDecimal(gst)))
         put("sale", money(sale))
         put("purchase", money(purchase))
         put("mrp", money(mrp))

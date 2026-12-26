@@ -16,3 +16,11 @@ data class PrefixType(val docType: String, val label: String = "", val prefixes:
 /** GET /settings/prefixes: every kind of document with its prefixes. */
 @Serializable
 data class Prefixes(val business: String = "", val types: List<PrefixType> = emptyList())
+
+/** The tax list after a rate was added or taken away. */
+@Serializable
+data class TaxList(val taxes: List<TaxRate> = emptyList())
+
+/** What the shop uses, after a switch of Item Settings was saved. */
+@Serializable
+data class FeatureList(val features: List<String> = emptyList())
