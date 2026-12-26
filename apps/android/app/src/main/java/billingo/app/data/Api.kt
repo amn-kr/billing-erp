@@ -175,6 +175,26 @@ class Api(private val base: String, private val store: Store, private val client
     suspend fun prices(): Prices = send("GET", "/prices", null, Prices.serializer())
     suspend fun settings(): ShopSettings = send("GET", "/settings", null, ShopSettings.serializer())
     suspend fun shop(): Shop = send("GET", "/businesses/current", null, Shop.serializer())
+
+    // 8.10: Settings
+    /** some of the shop's switches changed; the others stay */
+    suspend fun saveSettings(data: JsonObject) { send<Unit>("PATCH", "/settings", buildJsonObject { put("data", data) }, null) }
+    suspend fun saveShop(changes: JsonObject) { send<Unit>("PATCH", "/businesses/current", changes, null) }
+    suspend fun prefixes(): Prefixes = send("GET", "/settings/prefixes", null, Prefixes.serializer())
+    suspend fun addPrefix(docType: String, prefix: String): Prefixes =
+        send("POST", "/settings/prefixes", buildJsonObject { put("docType", docType); put("prefix", prefix); put("active", true) }, Prefixes.serializer())
+    suspend fun changePrefix(id: String, prefix: String): Prefixes = send("PATCH", "/settings/prefixes/$id", buildJsonObject { put("prefix", prefix) }, Prefixes.serializer())
+    suspend fun usePrefix(id: String): Prefixes = send("PATCH", "/settings/prefixes/$id", buildJsonObject { put("active", true) }, Prefixes.serializer())
+    suspend fun deletePrefix(id: String): Prefixes = send("DELETE", "/settings/prefixes/$id", null, Prefixes.serializer())
+    suspend fun passcodeState(): PasscodeState = send("GET", "/settings/passcode", null, PasscodeState.serializer())
+    /** [code]: only the first time, when none was chosen yet */
+    suspend fun passcodeOn(code: String? = null): PasscodeState = send("POST", "/settings/passcode/on", buildJsonObject { if (code != null) put("passcode", code) }, PasscodeState.serializer())
+    suspend fun passcodeOff(code: String): PasscodeState = send("POST", "/settings/passcode/off", buildJsonObject { put("passcode", code) }, PasscodeState.serializer())
+    suspend fun changePasscode(current: String, code: String): PasscodeState =
+        send("POST", "/settings/passcode/change", buildJsonObject { put("current", current); put("passcode", code) }, PasscodeState.serializer())
+    /** Forgot Passcode: the owner's account password in place of the old one */
+    suspend fun resetPasscode(password: String, code: String): PasscodeState =
+        send("POST", "/settings/passcode/reset", buildJsonObject { put("password", password); put("passcode", code) }, PasscodeState.serializer())
     suspend fun nextSaleNumber(date: String, kind: String = "invoice"): NextNumber = send("GET", "/sales/next-number?kind=$kind&date=$date", null, NextNumber.serializer())
     /** Save a bill. [key] stays the same for the same bill, so sending it twice (weak internet) makes one bill. */
     suspend fun saveSale(body: JsonObject, key: String): SaleSaved = send("POST", "/sales", body, SaleSaved.serializer(), key = key)

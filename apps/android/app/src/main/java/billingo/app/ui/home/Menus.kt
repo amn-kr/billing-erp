@@ -131,25 +131,17 @@ private object NoWidth : LayoutModifier {
 /**
  * The side menu ("Shop Card", owner, 20 Dec 2026): the shop on navy with Change Company, then every
  * part of the app as on the web, and Settings and Sign Out fixed at the foot. It is as wide as its
- * longest line, from 60% to 86% of the phone. Tapping outside closes it (owner, 17 Nov 2026). Under the
- * list, for now: the version, Check For Update and Fingerprint Unlock (they move to Settings in 8.10).
+ * longest line, from 60% to 86% of the phone. Tapping outside closes it (owner, 17 Nov 2026).
  */
 @Composable
 fun SideMenu(
     company: String,
     role: String,
     canChange: Boolean,
-    version: String,
-    update: Update,
     onClose: () -> Unit,
     onChangeCompany: () -> Unit,
     onGo: (Go) -> Unit,
     onSignOut: () -> Unit,
-    onCheckUpdate: () -> Unit,
-    onDownload: (String) -> Unit,
-    fingerprintAvailable: Boolean,
-    fingerprintOn: Boolean,
-    onFingerprint: (Boolean) -> Unit,
 ) {
     val can = LocalCan.current
     val phone = LocalConfiguration.current.screenWidthDp
@@ -197,12 +189,6 @@ fun SideMenu(
                 line(Icons.Chart, Go.Reports)
                 line(Icons.Percent, Go.Gst) { Badge(stringResource(R.string.soon), BadgeKind.Grey) }
                 MenuGroup(Icons.User, stringResource(R.string.m_team_setup), MenuPlan.lines(MenuPlan.TEAM, can), onGo)
-                Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Colours.Border))
-                // for now here; they move to Settings in 8.10 (design 7.4i)
-                if (fingerprintAvailable) Box(Modifier.padding(horizontal = 12.dp).then(NoWidth)) {
-                    SwitchRow(stringResource(R.string.fingerprint_unlock), fingerprintOn, onFingerprint)
-                }
-                Box(Modifier.then(NoWidth)) { VersionFoot(version, update, onCheckUpdate, onDownload) }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Colours.Border))
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -215,7 +201,7 @@ fun SideMenu(
 
 /** "BillinGo v1.0.0" and a half-size Check For Update pill (design 7.4i, owner 18 Nov 2026). */
 @Composable
-private fun VersionFoot(version: String, update: Update, onCheck: () -> Unit, onDownload: (String) -> Unit) {
+internal fun VersionFoot(version: String, update: Update, onCheck: () -> Unit, onDownload: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         T(stringResource(R.string.version_line, version), size = 12.sp, colour = Colours.Text3, numbers = true)
         when (update) {

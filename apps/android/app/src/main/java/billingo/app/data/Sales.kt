@@ -37,6 +37,9 @@ data class Shop(
     val pin: String? = null,
     val gstin: String? = null,
     val email: String? = null,
+    // 8.10: Business Details
+    val shortName: String? = null,
+    val ownerName: String? = null,
 )
 
 @Serializable
