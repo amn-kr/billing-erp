@@ -57,6 +57,7 @@ import billingo.app.data.ApiError
 import billingo.app.data.Contacts
 import billingo.app.data.PartyFull
 import billingo.app.data.PhoneContact
+import billingo.app.ui.parts.Notices
 import billingo.app.ui.parts.Btn
 import billingo.app.ui.parts.CheckRow
 import billingo.app.ui.parts.ChoiceField
@@ -173,6 +174,7 @@ fun PartyFormScreen(api: Api, id: String?, onBack: () -> Unit, onSaved: (id: Str
             Box(Modifier.background(Colours.Card).statusBarsPadding()) {
                 Header(stringResource(if (id == null) R.string.pf_new else R.string.pf_edit), left = { IconBtn(Icons.Close, stringResource(R.string.close), onBack) })
             }
+            Notices()
             if (id != null && !filled) { Box(Modifier.padding(12.dp)) { Loading() }; return@Column }
             Column(
                 Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(12.dp),

@@ -3,6 +3,7 @@ import { formatIstDateTime, type Permission } from '@billing/shared';
 import { DbService, type Tx } from '../../common/db.service';
 import type { RequestContext } from '../../common/context';
 import { editDiffs, notAnEdit, refsOf, sentences, type Names } from './edit-history';
+import { ASK_OWNER } from '../../common/access';
 
 /** One box of the window: an edit, newest first. */
 export interface HistoryEntry { id: string; at: string; when: string; user: string; lines: string[]; details: boolean }
@@ -40,7 +41,7 @@ export class HistoryService {
     const doc = DOCS[type];
     if (!doc) throw new NotFoundException({ message: 'That kind of document has no history.' });
     if (!ctx.businessId) throw new ForbiddenException({ message: 'Set up or choose a shop first.' });
-    if (!ctx.permissions.includes(doc.perm)) throw new ForbiddenException({ message: 'Your role does not allow this. Ask the shop owner.' });
+    if (!ctx.permissions.includes(doc.perm)) throw new ForbiddenException({ message: 'Your role does not allow this. Ask the shop owner.', code: ASK_OWNER });
     return this.db.scoped({ businessId: ctx.businessId, userId: ctx.userId, email: ctx.email }, async (tx) => {
       // row-level security already keeps other shops' records out; an id from another shop is simply not found
       const found = UUID.test(id) ? await doc.find(tx, id) : null;

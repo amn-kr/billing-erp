@@ -9,6 +9,7 @@ import { hash, verify } from '@node-rs/argon2';
 import { DbService, type Tx } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
 import type { RequestContext } from '../../common/context';
+import { ASK_OWNER } from '../../common/access';
 
 const ARGON = { memoryCost: 19456, timeCost: 2, parallelism: 1 };
 const TRIES = 5;
@@ -124,7 +125,7 @@ export class PasscodeService {
 
   /** Forgot passcode: only the shop owner, with their own account password. Wrong passwords count as wrong tries. */
   async reset(ctx: RequestContext, password: string, next: string): Promise<PasscodeState> {
-    if (ctx.role !== 'owner') throw new ForbiddenException({ message: 'Only the shop owner can set a new passcode this way.' });
+    if (ctx.role !== 'owner') throw new ForbiddenException({ message: 'Only the shop owner can set a new passcode this way.', code: ASK_OWNER });
     const user = await this.db.user.findUnique({ where: { id: ctx.userId }, select: { passwordHash: true } });
     await this.check(ctx, password, { use: 'forgot' }, async (pw) => !!user && (await verify(user.passwordHash, pw).catch(() => false)));
     return this.replace(ctx, next, 'reset with account password');

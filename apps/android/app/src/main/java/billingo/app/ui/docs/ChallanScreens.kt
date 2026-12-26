@@ -52,6 +52,7 @@ import billingo.app.data.ChallanRow
 import billingo.app.ui.items.ItemMaths
 import billingo.app.ui.parties.Frame
 import billingo.app.ui.parties.Waiting
+import billingo.app.ui.parts.Notices
 import billingo.app.ui.parts.Badge
 import billingo.app.ui.parts.BadgeKind
 import billingo.app.ui.parts.Btn
@@ -318,6 +319,7 @@ fun ChallanFormScreen(s: SaleSession, onClose: () -> Unit, onCustomer: () -> Uni
             Box(Modifier.background(Colours.Card).statusBarsPadding()) {
                 Header(stringResource(if (d?.edit != null) R.string.ch_edit else R.string.ch_new_title), left = { IconBtn(Icons.Close, stringResource(R.string.close), close) })
             }
+            Notices()
             if (c == null || d == null) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val p = s.problem

@@ -66,6 +66,10 @@ fun words(e: ApiError?): String? = when {
     e == null -> null
     e.status == 0 -> stringResource(R.string.no_internet)
     e.code == Api.ASLEEP -> stringResource(R.string.server_asleep)
+    e.code == "removed" -> stringResource(R.string.st_removed)
+    e.code == "suspended" -> stringResource(R.string.st_paused)
+    e.code == "moved_to_pc" -> stringResource(R.string.st_view_text)
+    e.status >= 500 -> stringResource(R.string.st_wrong_line)
     e.code == AppModel.NEED_EMAIL -> stringResource(R.string.need_email)
     e.code == AppModel.NEED_PASSWORD -> stringResource(R.string.need_password)
     e.code == AppModel.OWNER_ACCOUNT -> stringResource(R.string.owner_account)
