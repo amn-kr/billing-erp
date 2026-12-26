@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import billingo.app.R
 import billingo.app.data.Api
@@ -172,12 +173,14 @@ private fun listWords(p: PriceList): String {
     return if (p.groups.isEmpty()) rule else rule + " · " + stringResource(R.string.set_pl_groups, p.groups.joinToString(", "))
 }
 
-/** One word to type and save. [code]: capital letters only. */
+/** Something to type and save. [code]: capital letters only; [lines]: more than one for a longer text. */
 @Composable
-private fun WordSheet(title: String, hint: String, now: String, usual: String, code: Boolean, onClose: () -> Unit, onSave: (String) -> Unit) {
+internal fun WordSheet(title: String, hint: String?, now: String, usual: String, code: Boolean, onClose: () -> Unit, max: Int = 20, lines: Int = 1, onSave: (String) -> Unit) {
     var v by remember { mutableStateOf(now) }
+    // a longer text saved on the computer is never cut here
+    val most = maxOf(max, now.length)
     FormSheet(title, stringResource(R.string.pf_save), onClose, { onSave(v.trim()) }, false) {
-        Field(null, v, { v = if (code) SettingsMaths.codePrefix(it) else it.take(20) }, placeholder = usual, keyboard = if (code) CodeKeys else KeyboardOptions(imeAction = ImeAction.Done))
-        Hint(hint)
+        Field(null, v, { v = if (code) SettingsMaths.codePrefix(it) else it.take(most) }, placeholder = usual, lines = lines, keyboard = if (code) CodeKeys else KeyboardOptions(capitalization = if (lines > 1) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, imeAction = if (lines > 1) ImeAction.Default else ImeAction.Done))
+        if (hint != null) Hint(hint)
     }
 }

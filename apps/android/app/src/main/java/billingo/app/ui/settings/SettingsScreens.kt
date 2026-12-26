@@ -92,7 +92,7 @@ import kotlinx.serialization.json.put
 
 /** A line of the settings list (.srow): icon, words, what is chosen now, and the arrow; [soon]: not on the phone yet. */
 @Composable
-private fun Go(icon: ImageVector, text: String, value: String = "", soon: Boolean = false, onTap: () -> Unit = {}) = Row(
+internal fun Go(icon: ImageVector, text: String, value: String = "", soon: Boolean = false, onTap: () -> Unit = {}) = Row(
     Modifier.fillMaxWidth().heightIn(min = 52.dp).then(if (soon) Modifier else Modifier.clickable(role = Role.Button, onClick = onTap)).padding(horizontal = 12.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
 ) {
@@ -130,7 +130,7 @@ fun SettingsScreen(
                 fingerprintAvailable to {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Fingerprint, contentDescription = null, tint = Colours.Text2, modifier = Modifier.size(20.dp))
-                        SwitchRow(stringResource(R.string.fingerprint_unlock), fingerprintOn, onFingerprint)
+                        SwitchRow(stringResource(R.string.fingerprint_unlock), fingerprintOn, onChange = onFingerprint)
                     }
                 },
             )
@@ -146,7 +146,7 @@ fun SettingsScreen(
                 manage to { Go(Icons.Percent, stringResource(R.string.set_tax)) { onOpen(Route.SetTax) } },
                 // as on the web: the shop's owner only, not a manager
                 (manage && owner) to { Go(Icons.Box, stringResource(R.string.set_items)) { onOpen(Route.SetItems) } },
-                manage to { Go(Icons.Share, stringResource(R.string.set_print), soon = true) },
+                manage to { Go(Icons.Share, stringResource(R.string.set_print)) { onOpen(Route.SetPrint) } },
             )
             Part(
                 stringResource(R.string.set_g_safety),
@@ -283,7 +283,7 @@ internal fun rememberSwitches(api: Api, keep: (suspend () -> Unit) -> Unit): Swi
 /** A switch and, under it, what it does. */
 @Composable
 internal fun Opt(text: String, hint: String?, on: Boolean, onChange: (Boolean) -> Unit) = Column(Modifier.fillMaxWidth()) {
-    SwitchRow(text, on, onChange)
+    SwitchRow(text, on, onChange = onChange)
     if (hint != null) Box(Modifier.padding(end = 54.dp, bottom = 6.dp)) { Hint(hint) }
 }
 
