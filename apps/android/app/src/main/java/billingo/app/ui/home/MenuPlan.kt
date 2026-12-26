@@ -31,7 +31,8 @@ enum class Go(val word: Int, vararg val need: String) {
     Team(R.string.m_team, "members.view"),
     Payroll(R.string.m_payroll, "payroll.manage"),
     BeatSetup(R.string.m_beat_setup, "team.view"),
-    Settings(R.string.m_settings, "settings.manage", "members.view"),
+    /** everyone: the language, the fingerprint and updates are there; the shop's own settings show only to who may change them */
+    Settings(R.string.m_settings, "business.view"),
 }
 
 /** The tiles of Create New (+), in the design's order. */

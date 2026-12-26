@@ -118,6 +118,12 @@ import billingo.app.ui.sale.CustomerScreen
 import billingo.app.ui.sale.SaleLineScreen
 import billingo.app.ui.sale.SaleScreen
 import billingo.app.ui.sale.SavedScreen
+import billingo.app.ui.settings.BusinessScreen
+import billingo.app.ui.settings.DisplayScreen
+import billingo.app.ui.settings.PasscodeScreen
+import billingo.app.ui.settings.PaymentScreen
+import billingo.app.ui.settings.SettingsScreen
+import billingo.app.ui.settings.TransactionsScreen
 import billingo.app.ui.signin.DemoSheet
 import billingo.app.ui.signin.SignInScreen
 import billingo.app.ui.start.ChooseCompanyScreen
@@ -275,6 +281,15 @@ class MainActivity : AppCompatActivity() {
                                         onReceipt = { id, no -> m.open(Route.Receipt(id, no)) },
                                         onDebit = { id, no -> m.open(Route.DebitNote(id, no)) },
                                     )
+                                    Route.Settings -> SettingsScreen(
+                                        BuildConfig.VERSION_NAME, m.update, fingerprintReady(), m.fingerprintOn, { close() }, { languageOpen = true }, m::setFingerprint,
+                                        { m.checkUpdate(BuildConfig.VERSION_NAME) }, { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }, { r -> m.open(r) },
+                                    )
+                                    Route.SetBusiness -> BusinessScreen(m.server, { close() }) { m.shopChanged() }
+                                    Route.SetPayment -> PaymentScreen(m.server) { close() }
+                                    Route.SetDisplay -> DisplayScreen(m.server, features, m::keepGoing) { close() }
+                                    Route.SetTransactions -> TransactionsScreen(m.server, m::keepGoing) { close() }
+                                    Route.SetPasscode -> PasscodeScreen(m.server, s.me.role == "owner") { close() }
                                     Route.Items -> ItemsScreen(m.server, { close() }, { i -> m.open(Route.Item(i.id, i.name)) }, { code -> m.open(Route.ItemForm(null, code)) }) { n ->
                                         // Items › More: Price Manager, Bulk Active / Inactive, Brands And Series, Stock Adjustments, Godowns; the rate list comes with the PDF (8.5)
                                         when (n) { 0 -> m.open(Route.Prices); 1 -> m.open(Route.BulkActive); 2 -> m.open(Route.Brands); 3 -> m.open(Route.Adjustments); 4 -> m.open(Route.Godowns); else -> later() }
@@ -599,12 +614,10 @@ class MainActivity : AppCompatActivity() {
                                     company = s.me.business?.name ?: "",
                                     role = s.me.role?.let { role(it) }.orEmpty(),
                                     canChange = s.me.memberships.size > 1,
-                                    version = BuildConfig.VERSION_NAME,
-                                    update = m.update,
                                     onClose = { menuOpen = false },
                                     onChangeCompany = { menuOpen = false; m.switchCompany() },
                                     onGo = { g ->
-                                        if (g == Go.Gst) gst() else if (g == Go.Settings) later() else {
+                                        if (g == Go.Gst) gst() else {
                                             menuOpen = false
                                             m.open(when (g) {
                                                 Go.Items -> Route.Items; Go.Prices -> Route.Prices; Go.Adjustments -> Route.Adjustments; Go.Godowns -> Route.Godowns
@@ -613,16 +626,12 @@ class MainActivity : AppCompatActivity() {
                                                 Go.PurchaseOrders -> Route.PurchaseOrders; Go.PurchaseBills -> Route.PurchaseBills; Go.PaymentsMade -> Route.PaymentsMade; Go.DebitNotes -> Route.DebitNotes
                                                 Go.Expenses -> Route.Expenses; Go.Banks -> Route.Accounts; Go.Cash -> Route.Account(); Go.Cheques -> Route.Cheques; Go.Reports -> Route.Reports
                                                 Go.TeamOverview -> Route.TeamOverview; Go.Team -> Route.Team; Go.Payroll -> Route.Payroll(); Go.BeatSetup -> Route.BeatSetup()
-                                                Go.Parties, Go.Gst, Go.Settings -> Route.Parties()
+                                                Go.Settings -> Route.Settings
+                                                Go.Parties, Go.Gst -> Route.Parties()
                                             })
                                         }
                                     },
                                     onSignOut = { menuOpen = false; signOutOpen = true },
-                                    onCheckUpdate = { m.checkUpdate(BuildConfig.VERSION_NAME) },
-                                    onDownload = { url -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) },
-                                    fingerprintAvailable = fingerprintReady(),
-                                    fingerprintOn = m.fingerprintOn,
-                                    onFingerprint = m::setFingerprint,
                                 )
                             }
                             Pop(createOpen) {

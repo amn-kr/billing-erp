@@ -49,7 +49,9 @@ class TeamTest {
         assertEquals(emptyList<Go>(), MenuPlan.lines(MenuPlan.BANKING, billing))
         assertEquals(emptyList<Go>(), MenuPlan.lines(MenuPlan.TEAM, billing))
         assertEquals(listOf(Go.Items), MenuPlan.lines(MenuPlan.STOCK, billing))
-        assertFalse(MenuPlan.shows(Go.Reports, billing)); assertFalse(MenuPlan.shows(Go.Gst, billing)); assertFalse(MenuPlan.shows(Go.Settings, billing))
+        assertFalse(MenuPlan.shows(Go.Reports, billing)); assertFalse(MenuPlan.shows(Go.Gst, billing))
+        // the language, the fingerprint and updates are in Settings, so everyone opens it
+        assertTrue(MenuPlan.shows(Go.Settings, billing))
         assertTrue(MenuPlan.customersOnly(billing))
         val tiles = MenuPlan.tiles(billing)
         assertTrue(Make.SaleOrder in tiles); assertTrue(Make.PaymentIn in tiles)

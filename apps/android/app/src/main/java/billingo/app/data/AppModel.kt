@@ -123,6 +123,13 @@ sealed interface Route {
     data class BeatSetup(val tab: Int = 0) : Route
     data class BeatForm(val id: String? = null) : Route
     data object AddToBeat : Route
+    // 8.10: Settings and its pages
+    data object Settings : Route
+    data object SetBusiness : Route
+    data object SetPayment : Route
+    data object SetDisplay : Route
+    data object SetTransactions : Route
+    data object SetPasscode : Route
 }
 
 /** Home's lists; null when the server refused one (no permission) or it hasn't come yet. */
@@ -380,7 +387,21 @@ class AppModel(private val api: Api, private val store: Store, private val finge
     /** Back from Choose Company to Home (when it was opened from Home). */
     fun backHome(me: Me) { screen = Screen.Home(me) }
 
-    /** Fingerprint Unlock, saved on the phone (it moves to Settings in 8.10). */
+    /** The shop's name or details changed in Settings: Home and the side menu show the new ones; the open pages stay. */
+    fun shopChanged() {
+        val was = (screen as? Screen.Home)?.me?.business?.id
+        viewModelScope.launch {
+            val me = try { api.me() } catch (_: ApiError) { return@launch }
+            if (was == null || (screen as? Screen.Home)?.me?.business?.id != was || me.business?.id != was) return@launch
+            store.companyName = me.business.name
+            screen = Screen.Home(me)
+        }
+    }
+
+    /** Settings › a switch or a save goes on after its page is closed. */
+    fun keepGoing(work: suspend () -> Unit) { viewModelScope.launch { work() } }
+
+    /** Fingerprint Unlock (Settings), saved on the phone. */
     var fingerprintOn by mutableStateOf(store.fingerprint)
         private set
 

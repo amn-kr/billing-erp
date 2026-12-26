@@ -116,6 +116,18 @@ Every step from 8.3 on follows the same routine:
 
 ---
 
+### Step 8.10: Settings, in parts
+
+| Part | What | Status |
+|---|---|---|
+| **8.10-1** | Settings list, Business Details, Payment Details, Display And Modules, Transactions with prefixes, Transaction Passcode. Language, Fingerprint Unlock and Check For Update moved here from the side menu | Built and approved by the owner, 26 Dec 2026 |
+| **8.10-2** | Taxes And GST, Item Settings | Not started |
+| **8.10-3** | Print And Invoice, with a preview | Not started |
+| **8.10-4** | Google Drive Backup | Not started |
+| **8.10-5** | Special states of 7.4j | Not started |
+
+Different from 7.4i on purpose: Business Details also has the State (the GSTIN is checked against it), Print Payment QR shows Soon (no bill prints it yet), and Transactions has the web's four switches. Everyone can open Settings; staff see only the language, the fingerprint and updates.
+
 ### Step 8.10b: Staff (owner, 20 Dec 2026)
 
 The web's staff work was merged on 21 Dec 2026 (PR #202). The phone follows it. The server does the checking; the phone only hides what a role can't use.
