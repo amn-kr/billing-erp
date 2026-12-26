@@ -69,6 +69,13 @@ fun words(e: ApiError?): String? = when {
     e.code == AppModel.NEED_EMAIL -> stringResource(R.string.need_email)
     e.code == AppModel.NEED_PASSWORD -> stringResource(R.string.need_password)
     e.code == AppModel.OWNER_ACCOUNT -> stringResource(R.string.owner_account)
+    e.code == AppModel.NEED_TEMPORARY -> stringResource(R.string.np_need_temporary)
+    e.code == AppModel.WRONG_TEMPORARY -> stringResource(R.string.np_wrong_temporary)
+    e.code == AppModel.STILL_TEMPORARY -> stringResource(R.string.np_still_temporary)
+    e.code == AppModel.SHORT_PASSWORD -> stringResource(R.string.np_short)
+    e.code == AppModel.NOT_THE_SAME -> stringResource(R.string.np_not_same)
+    e.code == AppModel.NEED_NAME -> stringResource(R.string.join_need_name)
+    e.code == AppModel.INVITE_GONE -> stringResource(R.string.join_gone)
     else -> e.message
 }
 
@@ -131,11 +138,7 @@ private fun CompanyRow(m: Membership, current: Boolean, enabled: Boolean, onClic
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // .av: the shop's initials in a soft blue circle
-        Box(
-            Modifier.size(40.dp).background(Brush.linearGradient(listOf(Colours.LightBlue, Colours.Selected)), CircleShape).border(1.dp, Colours.Selected, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) { T(initials(m.businessName), weight = FontWeight.Bold, size = 14.sp, colour = Colours.Blue) }
+        ShopCircle(m.businessName)
         Column(Modifier.weight(1f)) {
             T(m.businessName, weight = FontWeight.SemiBold, oneLine = true)
             T(if (m.gstin.isNullOrBlank()) stringResource(R.string.no_gst) else "GSTIN ${m.gstin}", size = 12.sp, colour = Colours.Text3)
@@ -143,6 +146,13 @@ private fun CompanyRow(m: Membership, current: Boolean, enabled: Boolean, onClic
         Badge(role(m.role), BadgeKind.Info)
     }
 }
+
+/** .av: the shop's initials in a soft blue circle */
+@Composable
+internal fun ShopCircle(name: String) = Box(
+    Modifier.size(40.dp).background(Brush.linearGradient(listOf(Colours.LightBlue, Colours.Selected)), CircleShape).border(1.dp, Colours.Selected, CircleShape),
+    contentAlignment = Alignment.Center,
+) { T(initials(name), weight = FontWeight.Bold, size = 14.sp, colour = Colours.Blue) }
 
 /** "Sharma Electricals & Hardware" → "SE" */
 fun initials(name: String): String =

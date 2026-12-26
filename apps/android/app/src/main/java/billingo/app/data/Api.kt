@@ -45,6 +45,10 @@ data class MeBusiness(val id: String, val name: String, val short: String? = nul
 @Serializable
 data class Membership(val businessId: String, val businessName: String, val businessShort: String? = null, val city: String? = null, val gstin: String? = null, val role: String)
 
+/** An invite waiting for this person's email; [name] as the owner typed it, may be empty. */
+@Serializable
+data class MyInvite(val id: String, val businessName: String, val role: String, val name: String = "")
+
 @Serializable
 data class Party(val id: String, val name: String, val kind: String = "customer", val balance: String = "0", val phone: String = "")
 
@@ -80,7 +84,7 @@ data class Item(
 data class AppVersion(val latest: String? = null, val date: String? = null, val download: String? = null, val notes: String = "", val minimum: String? = null)
 
 @Serializable
-data class Me(val user: MeUser, val business: MeBusiness? = null, val role: String? = null, val memberships: List<Membership> = emptyList(), /** what this person may do, see [Rights] */ val permissions: List<String> = emptyList())
+data class Me(val user: MeUser, val business: MeBusiness? = null, val role: String? = null, val memberships: List<Membership> = emptyList(), /** what this person may do, see [Rights] */ val permissions: List<String> = emptyList(), val invites: List<MyInvite> = emptyList())
 
 /**
  * The phone's calls to the server (step 8.2c). It says it is the phone (`x-app-client: phone`), so
@@ -348,6 +352,15 @@ class Api(private val base: String, private val store: Store, private val client
     /** Work in another company: new tokens for it. */
     suspend fun switchCompany(businessId: String): Tokens =
         keep(send("POST", "/businesses/switch", buildJsonObject { put("businessId", businessId) }, Tokens.serializer()))
+
+    /** Choose A New Password, after the temporary one from the shop owner. The other devices are signed out. */
+    suspend fun changePassword(current: String, password: String) {
+        send<Unit>("POST", "/auth/change-password", buildJsonObject { put("current", current); put("password", password) }, null)
+    }
+
+    /** Join Shop: takes the invite; the new tokens are for that shop. */
+    suspend fun acceptInvite(id: String, name: String): Tokens =
+        keep(send("POST", "/invites/$id/accept", buildJsonObject { put("name", name) }, Tokens.serializer()))
 
     /** Sign out on the server too, then forget everything on the phone. */
     suspend fun logout() {

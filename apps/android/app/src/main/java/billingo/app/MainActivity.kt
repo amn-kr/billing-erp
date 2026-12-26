@@ -121,6 +121,8 @@ import billingo.app.ui.sale.SavedScreen
 import billingo.app.ui.signin.DemoSheet
 import billingo.app.ui.signin.SignInScreen
 import billingo.app.ui.start.ChooseCompanyScreen
+import billingo.app.ui.start.JoinScreen
+import billingo.app.ui.start.NewPasswordScreen
 import billingo.app.ui.start.LockScreen
 import billingo.app.ui.start.StartingScreen
 import billingo.app.ui.start.role
@@ -244,6 +246,8 @@ class MainActivity : AppCompatActivity() {
                             onDemo = { demoOpen = true },
                             onSecret = if (BuildConfig.DEBUG) ({ blocks = true }) else null,
                         )
+                        is Screen.NewPassword -> NewPasswordScreen(s.ask, m.busy, problem, m::newPassword, { m.signOut() }, { languageOpen = true })
+                        is Screen.Join -> JoinScreen(s.me, s.invite, m.busy, problem, m::join, m::notNow, { m.signOut() }, { languageOpen = true })
                         is Screen.Choose -> ChooseCompanyScreen(s.me, m.busy, problem, m::choose, if (s.fromHome) ({ m.backHome(s.me) }) else null)
                         is Screen.Lock -> {
                             LockScreen(s.company, ::unlock, ::unlock) { m.signOut() }
