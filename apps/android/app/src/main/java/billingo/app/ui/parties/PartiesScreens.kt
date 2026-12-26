@@ -45,6 +45,8 @@ import billingo.app.data.Api
 import billingo.app.data.PartyFull
 import billingo.app.data.PartyTx
 import billingo.app.data.Statement
+import billingo.app.ui.parts.Notices
+import billingo.app.ui.start.SomethingWrong
 import billingo.app.ui.parts.AmountWithWord
 import billingo.app.ui.parts.Badge
 import billingo.app.ui.parts.BadgeKind
@@ -93,6 +95,7 @@ internal fun Frame(title: String, sub: String? = null, onBack: () -> Unit, right
         Box(Modifier.background(Colours.Card).statusBarsPadding()) {
             Header(title, sub, left = { IconBtn(Icons.Back, stringResource(R.string.back), onBack) }, right = right)
         }
+        Notices()
         Box(Modifier.weight(1f)) { body() }
         if (foot != null) FootBar(foot)
     }
@@ -102,7 +105,9 @@ internal fun Frame(title: String, sub: String? = null, onBack: () -> Unit, right
 @Composable
 internal fun <T> Waiting(l: Loaded<T>) {
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (l.problem != null) {
+        val p = l.problem
+        if (p != null && p.status >= 500) SomethingWrong(p, l::reload)
+        else if (p != null) {
             T(words(l.problem) ?: "", colour = Colours.Red)
             Btn(stringResource(R.string.try_again), l::reload, Modifier.fillMaxWidth(), Kind.Line)
         } else Loading()

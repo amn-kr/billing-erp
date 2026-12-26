@@ -68,6 +68,7 @@ import billingo.app.ui.items.ScanScreen
 import billingo.app.ui.items.qtyUnit
 import billingo.app.ui.parties.DateField
 import billingo.app.ui.parties.Waiting
+import billingo.app.ui.parts.Notices
 import billingo.app.ui.parts.CodeKeys
 import billingo.app.ui.parts.Badge
 import billingo.app.ui.parts.BadgeKind
@@ -295,6 +296,7 @@ fun SaleScreen(
                     if (d?.pur == null) IconBtn(Icons.Dots, stringResource(R.string.sl_more), { if (c != null && d != null) sheet = "menu" })
                 }
             }
+            Notices()
             if (c == null || d == null) {
                 Box(Modifier.weight(1f)) {
                     val p = s.problem
@@ -709,6 +711,7 @@ fun CustomerScreen(s: SaleSession, onBack: () -> Unit, onNewParty: () -> Unit) {
         Box(Modifier.background(Colours.Card).statusBarsPadding()) {
             Header(stringResource(if (d?.pur != null) R.string.pu_choose else R.string.sl_choose_customer), left = { IconBtn(Icons.Back, stringResource(R.string.back), onBack) })
         }
+        Notices()
         if (c == null || d == null) { Loading(); return@Column }
         val key = q.lowercase().replace(" ", "")
         val shown = c.parties.filter { p -> key.isEmpty() || p.name.lowercase().replace(" ", "").contains(key) || p.phone.replace(" ", "").contains(key) }
@@ -821,6 +824,7 @@ fun SaleLineScreen(s: SaleSession, index: Int, startItem: String?, onBack: () ->
             Box(Modifier.background(Colours.Card).statusBarsPadding()) {
                 Header(stringResource(if (editing) R.string.sl_edit_item else R.string.sl_add_item), left = { IconBtn(Icons.Back, stringResource(R.string.back), onBack) })
             }
+            Notices()
             if (c == null || d == null) { Loading(); return@Column }
             val l = line
             val item = l?.let { SaleMaths.item(c, it.itemId) }

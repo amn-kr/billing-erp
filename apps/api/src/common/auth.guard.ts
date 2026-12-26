@@ -7,6 +7,7 @@ import { DbService } from './db.service';
 import { IS_PUBLIC, PERMISSION, WITH_TEMP_PASSWORD } from './decorators';
 import type { RequestContext } from './context';
 import { OWNER_ROUTE } from '../owner/owner.guard';
+import { ASK_OWNER } from './access';
 
 /** A shop suspended in the owner panel. */
 export const SHOP_PAUSED = 'This shop’s account is paused. Please contact support.';
@@ -92,7 +93,7 @@ export class AuthGuard implements CanActivate {
     if (any) {
       if (!claims.bid) throw new ForbiddenException({ message: 'Set up or choose a shop first.' });
       const need = any.find((p) => permissions.includes(p));
-      if (!need) throw new ForbiddenException({ message: 'Your role does not allow this. Ask the shop owner.' });
+      if (!need) throw new ForbiddenException({ message: 'Your role does not allow this. Ask the shop owner.', code: ASK_OWNER });
       // moved to a PC: every change to the shop is refused; looking (and the few reads sent as POST) still work
       if (movedToPcAt && !READS.has(req.method) && !need.endsWith('.view')) throw new ForbiddenException({ message: movedToPcMessage(movedToPcAt), code: 'moved_to_pc' });
     }

@@ -33,6 +33,8 @@ import billingo.app.data.Item
 import billingo.app.data.Me
 import billingo.app.data.Party
 import billingo.app.data.SaleRow
+import billingo.app.ui.parts.LocalAround
+import billingo.app.ui.start.role
 import billingo.app.ui.parts.AmountWithWord
 import billingo.app.ui.parts.Badge
 import billingo.app.ui.parts.BadgeKind
@@ -130,6 +132,7 @@ fun HomeScreen(
     val today = Format.todayIso()
     val pull = rememberPullToRefreshState()
     val can = LocalCan.current
+    val around = LocalAround.current
     val cost = can("purchases.view")
 
     Column(Modifier.fillMaxSize().background(Colours.Page)) {
@@ -150,8 +153,10 @@ fun HomeScreen(
             },
         ) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (offline) item { Banner(BannerKind.Offline, stringResource(R.string.offline_title), stringResource(R.string.offline_text)) }
+                if (offline) item { Banner(BannerKind.Offline, stringResource(R.string.offline_title), stringResource(R.string.offline_text), stringResource(R.string.st_retry), around.onRetry) }
                 else if (waking) item { Banner(BannerKind.Waking, stringResource(R.string.waking_title), stringResource(R.string.waking_text)) }
+                if (around.viewOnly) item { Banner(BannerKind.ViewOnly, stringResource(R.string.st_view), stringResource(R.string.st_view_text)) }
+                me.role?.takeIf { it != "owner" }?.let { r -> item { Banner(BannerKind.Staff, stringResource(R.string.st_staff, me.user.name, role(r)), stringResource(R.string.st_staff_text)) } }
                 item { Summary(data.parties, cost, onParties) }
                 item { Tabs(listOf(stringResource(R.string.tab_parties), stringResource(R.string.tab_bills), stringResource(R.string.tab_items)), tab) { tab = it } }
                 when (tab) {

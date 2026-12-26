@@ -41,6 +41,7 @@ import billingo.app.ui.parties.DateField
 import billingo.app.ui.parties.NewGroupSheet
 import billingo.app.ui.parties.Section
 import billingo.app.ui.parties.Seg2
+import billingo.app.ui.parts.Notices
 import billingo.app.ui.parts.CodeKeys
 import billingo.app.ui.parts.Btn
 import billingo.app.ui.parts.ChoiceField
@@ -142,6 +143,7 @@ fun ItemFormScreen(api: Api, id: String?, startCode: String, features: List<Stri
             Box(Modifier.background(Colours.Card).statusBarsPadding()) {
                 Header(stringResource(if (id == null) R.string.if_new else R.string.if_edit), left = { IconBtn(Icons.Close, stringResource(R.string.close), onBack) })
             }
+            Notices()
             if (id != null && !filled) { Box(Modifier.padding(12.dp)) { Loading() }; return@Column }
             Column(Modifier.weight(1f).imePadding().verticalScroll(scroll).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

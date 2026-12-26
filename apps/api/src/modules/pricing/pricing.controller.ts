@@ -5,6 +5,7 @@ import { Ctx, RequirePermission } from '../../common/decorators';
 import { ZodPipe } from '../../common/zod.pipe';
 import type { RequestContext } from '../../common/context';
 import { PricingService } from './pricing.service';
+import { ASK_OWNER } from '../../common/access';
 
 const listCreate = priceListSchema.extend({ pin: pinSchema });
 const listUpdate = priceListSchema.partial().extend({ active: z.boolean().optional() });
@@ -32,7 +33,7 @@ export class PricingController {
   @Patch('price-lists/:id')
   update(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(listUpdate)) body: z.infer<typeof listUpdate>) {
     // Settings › Items is the shop owner's page, the only place that turns a list on or off
-    if (ctx.role !== 'owner') throw new ForbiddenException({ message: 'Only the shop owner can change this.' });
+    if (ctx.role !== 'owner') throw new ForbiddenException({ message: 'Only the shop owner can change this.', code: ASK_OWNER });
     return this.pricing.updateList(ctx, id, body);
   }
 
