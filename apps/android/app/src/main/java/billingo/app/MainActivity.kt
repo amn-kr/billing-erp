@@ -123,6 +123,7 @@ import billingo.app.ui.settings.DisplayScreen
 import billingo.app.ui.settings.ItemSettingsScreen
 import billingo.app.ui.settings.PasscodeScreen
 import billingo.app.ui.settings.PaymentScreen
+import billingo.app.ui.settings.PrintScreen
 import billingo.app.ui.settings.SettingsScreen
 import billingo.app.ui.settings.TaxScreen
 import billingo.app.ui.settings.TransactionsScreen
@@ -289,6 +290,7 @@ class MainActivity : AppCompatActivity() {
                                     )
                                     Route.SetTax -> TaxScreen(m.server, m::keepGoing, { close() }, { m.open(Route.SetBusiness) }) { m.shopChanged() }
                                     Route.SetItems -> ItemSettingsScreen(m.server, features, s.me.business?.itemOptions, m::keepGoing, { close() }) { m.shopChanged() }
+                                    Route.SetPrint -> PrintScreen(m.server, features, s.me.business?.itemOptions, m::keepGoing) { close() }
                                     Route.SetBusiness -> BusinessScreen(m.server, { close() }) { m.shopChanged() }
                                     Route.SetPayment -> PaymentScreen(m.server) { close() }
                                     Route.SetDisplay -> DisplayScreen(m.server, features, m::keepGoing) { close() }

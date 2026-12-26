@@ -132,6 +132,7 @@ sealed interface Route {
     data object SetPasscode : Route
     data object SetTax : Route
     data object SetItems : Route
+    data object SetPrint : Route
 }
 
 /** Home's lists; null when the server refused one (no permission) or it hasn't come yet. */

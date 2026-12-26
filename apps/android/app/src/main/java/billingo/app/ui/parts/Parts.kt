@@ -270,6 +270,8 @@ fun Field(
     showLabel: String = "",
     hideLabel: String = "",
     readOnly: Boolean = false,
+    /** more than one: a taller box, where Enter starts a new line */
+    lines: Int = 1,
 ) {
     val focus = remember { MutableInteractionSource() }
     val focused by focus.collectIsFocusedAsState()
@@ -294,12 +296,13 @@ fun Field(
         ) {
             if (leading != null) Icon(leading, contentDescription = null, tint = Colours.Text3, modifier = Modifier.size(20.dp))
             if (prefix != null) T(prefix, colour = Colours.Text2, weight = FontWeight.SemiBold)
-            Box(Modifier.weight(1f).padding(end = if ((password && showLabel.isNotEmpty()) || trailing != null) 0.dp else 10.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.weight(1f).padding(end = if ((password && showLabel.isNotEmpty()) || trailing != null) 0.dp else 10.dp, top = if (lines > 1) 10.dp else 0.dp, bottom = if (lines > 1) 10.dp else 0.dp), contentAlignment = if (lines > 1) Alignment.TopStart else Alignment.CenterStart) {
                 if (value.isEmpty() && placeholder.isNotEmpty()) T(placeholder, colour = Colours.Text3, oneLine = true)
                 BasicTextField(
                     value = value,
                     onValueChange = onChange,
-                    singleLine = true,
+                    singleLine = lines == 1,
+                    minLines = lines,
                     readOnly = readOnly,
                     interactionSource = focus,
                     keyboardOptions = keyboard,

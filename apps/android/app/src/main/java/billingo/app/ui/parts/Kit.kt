@@ -233,9 +233,9 @@ fun Spinner(colour: Color, size: androidx.compose.ui.unit.Dp = 18.dp) {
     }
 }
 
-/** A switch with its words (.tg + .sw2): blue when on, the white knob slides. */
+/** A switch with its words (.tg + .sw2): blue when on, the white knob slides. [beside]: a small button just before the switch. */
 @Composable
-fun SwitchRow(text: String, on: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(text: String, on: Boolean, beside: (@Composable () -> Unit)? = null, onChange: (Boolean) -> Unit) {
     val knob by animateDpAsState(if (on) 21.dp else 3.dp, label = "knob")
     Row(
         Modifier.fillMaxWidth().heightIn(min = Size.Tap).clickable(role = Role.Switch) { onChange(!on) }.semantics { contentDescription = text },
@@ -243,6 +243,7 @@ fun SwitchRow(text: String, on: Boolean, onChange: (Boolean) -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         T(text, Modifier.weight(1f).padding(end = 8.dp))
+        beside?.invoke()
         Box(Modifier.width(46.dp).height(28.dp).background(if (on) Colours.Blue else Colours.Border, RoundedCornerShape(999.dp))) {
             Box(
                 Modifier
