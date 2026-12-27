@@ -9,7 +9,7 @@ import { AuditService } from '../../common/audit.service';
 import { NumberingService } from '../../common/numbering.service';
 import { LedgerService, type PostLine } from '../../common/ledger.service';
 import type { RequestContext } from '../../common/context';
-import { refuseIfNotMine } from '../../common/access';
+import { ASK_OWNER, refuseIfNotMine } from '../../common/access';
 import { day, isoOf } from '../../common/lookups';
 import { invoiceBalances, openDues, unusedAmounts } from './dues';
 import { writeAtSale } from './at-sale';
@@ -108,7 +108,7 @@ export class SalesService {
   nextNumber(ctx: RequestContext, kind: string, date?: string) {
     const docType = { invoice: 'invoice', quotation: 'quotation', challan: 'challan', credit_note: 'credit_note', receipt: 'receipt', order: 'sale_order' }[kind];
     if (!docType) throw new BadRequestException({ message: 'Unknown document type.' });
-    if (kind !== 'order' && kind !== 'receipt' && !can(ctx.permissions, 'sales.view')) throw new ForbiddenException({ message: 'Your role does not allow this.' });
+    if (kind !== 'order' && kind !== 'receipt' && !can(ctx.permissions, 'sales.view')) throw new ForbiddenException({ message: 'Your role does not allow this.', code: ASK_OWNER });
     return this.db.scoped(this.scope(ctx), async (tx) => ({ number: await this.numbers.peek(tx, ctx.businessId!, ctx.userId, docType, date ?? todayIst()) }));
   }
 
@@ -489,7 +489,7 @@ async function refuseIfPaymentLess(tx: Tx, docId: string, sent: { mode: string; 
   const old = await tx.payment.findMany({ where: { sourceId: docId, atSale: true, cancelledAt: null }, select: { splits: true } });
   const sum = (rows: { mode: string; amount: string }[], mode: string) => rows.filter((r) => r.mode === mode).reduce((a, r) => a.plus(money(r.amount)), money(0));
   const was = old.flatMap((p) => (Array.isArray(p.splits) ? (p.splits as { mode: string; amount: string }[]) : []));
-  if (was.some((w) => sum(sent, w.mode).lt(sum(was, w.mode)))) throw new ForbiddenException({ message: 'The payment already taken on this bill can’t be changed. Ask the shop owner.' });
+  if (was.some((w) => sum(sent, w.mode).lt(sum(was, w.mode)))) throw new ForbiddenException({ message: 'The payment already taken on this bill can’t be changed. Ask the shop owner.', code: ASK_OWNER });
 }
 
 /** Why a quotation or challan already turned into an invoice can't be edited, and what to do instead. */

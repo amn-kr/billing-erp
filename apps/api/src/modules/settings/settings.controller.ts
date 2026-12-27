@@ -7,6 +7,7 @@ import { ZodPipe } from '../../common/zod.pipe';
 import { DbService } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
 import type { RequestContext } from '../../common/context';
+import { ASK_OWNER } from '../../common/access';
 
 /**
  * Shop settings (Settings screens). The prototype's many switches are kept as
@@ -95,7 +96,7 @@ export class SettingsController {
   @Patch()
   update(@Ctx() ctx: RequestContext, @Body(new ZodPipe(settingsSchema)) body: z.infer<typeof settingsSchema>) {
     // Settings › Items is the shop owner's page
-    if (body.data && 'itemPrefix' in body.data && ctx.role !== 'owner') throw new ForbiddenException({ message: 'Only the shop owner can change the item code prefix.' });
+    if (body.data && 'itemPrefix' in body.data && ctx.role !== 'owner') throw new ForbiddenException({ message: 'Only the shop owner can change the item code prefix.', code: ASK_OWNER });
     return this.db.scoped({ businessId: ctx.businessId, userId: ctx.userId, email: ctx.email }, async (tx) => {
       const before = await tx.businessSettings.findUniqueOrThrow({ where: { businessId: ctx.businessId! } });
       const after = await tx.businessSettings.update({

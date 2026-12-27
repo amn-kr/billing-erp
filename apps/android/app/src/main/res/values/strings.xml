@@ -2555,4 +2555,40 @@
     <string name="set_bk_open">Open The New Books</string>
     <string name="set_bk_stay">Stay In These Books</string>
     <string name="set_bk_lost">The connection was lost, so we don’t know if the new books were made. Look in Switch Company before trying again.</string>
+
+    <!-- 8.10-5: special states (design 7.4j) -->
+    <string name="st_retry">Retry</string>
+    <string name="st_still_off">Still no internet.</string>
+    <string name="st_view">View Only</string>
+    <string name="st_view_text">This shop’s books are on a PC now. Changes are made there.</string>
+    <string name="st_staff">Signed In As %1$s (%2$s)</string>
+    <string name="st_staff_text">Some actions need the owner.</string>
+    <string name="st_ok">OK</string>
+    <string name="st_pc">This Shop Is On A PC Now</string>
+    <string name="st_pc_text">The books moved to the Windows app on a PC. On the phone you can view and share, but not change anything.</string>
+    <string name="st_ask">Ask The Owner</string>
+    <string name="st_ask_text">Your role can’t do this. Ask the shop owner to do it from their phone.</string>
+    <string name="st_lost">Could Not Save</string>
+    <string name="st_lost_text">The server did not answer. What you typed is still here. Try Again saves it once, never twice.</string>
+    <string name="st_back">Go Back</string>
+    <string name="st_out">You Were Signed Out</string>
+    <string name="st_out_reset">The owner reset your password. Sign in again with the new password they gave you.</string>
+    <string name="st_out_text">Please sign in again. If the owner reset your password, use the new one they gave you.</string>
+    <string name="st_update">Update Needed</string>
+    <string name="st_update_text">This version of the app is too old to talk to the server safely. Download the new one. Your data stays as it is.</string>
+    <string name="st_update_get">Download Update</string>
+    <string name="st_trial">Your Free Trial Has Ended</string>
+    <string name="st_trial_text">Your books are safe. You can still open and view them, share PDFs and take a backup.</string>
+    <string name="st_trial_view">View Bills And Reports</string>
+    <string name="st_trial_share">Share PDFs</string>
+    <string name="st_trial_backup">Google Drive Backup</string>
+    <string name="st_trial_open">View My Books</string>
+    <string name="st_wrong">Something Went Wrong</string>
+    <string name="st_wrong_text">The app could not open this screen. Your saved bills are safe.</string>
+    <string name="st_wrong_line">Something went wrong on the server. Please try again.</string>
+    <string name="st_wrong_code">Error Code %1$s | %2$s</string>
+    <string name="st_home">Go To Home</string>
+    <string name="st_report">Send Report</string>
+    <string name="st_removed">You no longer have access to this shop. Ask the shop owner.</string>
+    <string name="st_paused">This shop’s account is paused.</string>
 </resources>

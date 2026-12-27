@@ -1,5 +1,13 @@
 package billingo.app.ui.parts
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import billingo.app.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.currentCompositeKeyHash
@@ -53,6 +61,21 @@ fun <T> load(vararg key: Any?, version: Int = 0, get: suspend () -> T): Loaded<T
 
 /** What the signed-in person may do; the pages leave out what the server would refuse. Set once, around every page. */
 val LocalCan = staticCompositionLocalOf { Rights.All }
+
+/** What is true around every page (design 7.4j): shown as banners under the page's title. */
+data class Around(val offline: Boolean = false, val viewOnly: Boolean = false, val onRetry: () -> Unit = {}, val onHome: () -> Unit = {})
+val LocalAround = staticCompositionLocalOf { Around() }
+
+/** No Internet and View Only, under the title of every page above Home. */
+@Composable
+fun Notices() {
+    val a = LocalAround.current
+    if (!a.offline && !a.viewOnly) return
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (a.offline) Banner(BannerKind.Offline, stringResource(R.string.offline_title), stringResource(R.string.offline_text), stringResource(R.string.st_retry), a.onRetry)
+        if (a.viewOnly) Banner(BannerKind.ViewOnly, stringResource(R.string.st_view), stringResource(R.string.st_view_text))
+    }
+}
 
 /**
  * May this person change this document? Everyone their own; someone else's only with "Edit all". A document's

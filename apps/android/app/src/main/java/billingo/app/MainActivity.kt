@@ -105,6 +105,8 @@ import billingo.app.ui.parties.PartyFormScreen
 import billingo.app.ui.parties.PartyScreen
 import billingo.app.ui.parties.StatementScreen
 import billingo.app.ui.parts.Loaded
+import billingo.app.ui.parts.Around
+import billingo.app.ui.parts.LocalAround
 import billingo.app.ui.parts.LocalCan
 import billingo.app.ui.parts.LocalKept
 import billingo.app.ui.parts.Page
@@ -134,7 +136,11 @@ import billingo.app.ui.start.ChooseCompanyScreen
 import billingo.app.ui.start.JoinScreen
 import billingo.app.ui.start.NewPasswordScreen
 import billingo.app.ui.start.LockScreen
+import billingo.app.ui.start.NoticeBox
+import billingo.app.ui.start.SignedOutScreen
 import billingo.app.ui.start.StartingScreen
+import billingo.app.ui.start.TrialEndedScreen
+import billingo.app.ui.start.UpdateNeededScreen
 import billingo.app.ui.start.role
 import billingo.app.ui.start.words
 import billingo.app.ui.team.AddToBeatScreen
@@ -162,7 +168,7 @@ class MainActivity : AppCompatActivity() {
         api = Api(BuildConfig.API_URL, store)
         ViewModelProvider(this, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = AppModel(api, store, ::fingerprintReady) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = AppModel(api, store, BuildConfig.VERSION_NAME, ::fingerprintReady) as T
         })[AppModel::class.java]
     }
 
@@ -176,6 +182,12 @@ class MainActivity : AppCompatActivity() {
         override fun onLost(network: Network) { runOnUiThread { online = false } }
     }
     private fun hasNetwork(): Boolean = getSystemService(ConnectivityManager::class.java).activeNetwork != null
+
+    /** Retry on the No Internet banner */
+    private fun lookAgain() {
+        online = hasNetwork()
+        if (online) { model.loadHome(); model.docsChanged() } else Toast.makeText(this, R.string.st_still_off, Toast.LENGTH_SHORT).show()
+    }
 
     /** The phone has a fingerprint (or face) or a screen lock set up. */
     private fun fingerprintReady(): Boolean =
@@ -218,7 +230,7 @@ class MainActivity : AppCompatActivity() {
                 var menuOpen by rememberSaveable { mutableStateOf(false) }
                 var createOpen by rememberSaveable { mutableStateOf(false) }
                 var signOutOpen by rememberSaveable { mutableStateOf(false) }
-                val waking by api.slow.collectAsState()
+                val waking by m.server.slow.collectAsState()
                 val holder = rememberSaveableStateHolder()
                 val kept = remember { mutableMapOf<String, MutableMap<Any, Loaded<*>>>() }
                 val hindi = resources.configuration.locales[0].language == "hi"
@@ -242,10 +254,12 @@ class MainActivity : AppCompatActivity() {
                     CompositionLocalProvider(
                         LocalKept provides if (p.screen is Screen.Home) kept.getOrPut(p.key) { mutableMapOf() } else null,
                         LocalCan provides ((p.screen as? Screen.Home)?.let { Rights.of(it.me) } ?: Rights.All),
+                        LocalAround provides Around(!online, m.viewOnly, onRetry = ::lookAgain, onHome = { m.stack.clear(); m.loadHome() }),
                     ) {
                     Box(Modifier.fillMaxSize().still(now.key != p.key)) {
                     when (val s = p.screen) {
                         is Screen.Starting -> StartingScreen(s.problem, m::resume, { m.signOut() })
+                        is Screen.SignedOut -> SignedOutScreen(s.reset, m::toSignIn)
                         Screen.SignIn -> SignInScreen(
                             version = BuildConfig.VERSION_NAME,
                             busy = m.busy,
@@ -672,6 +686,15 @@ class MainActivity : AppCompatActivity() {
                     }
                     Pop(demoOpen) {
                         DemoSheet({ demoOpen = false }) { role -> demoOpen = false; m.demo(role) }
+                    }
+                    if (m.trialEnded && m.screen is Screen.Home) {
+                        BackHandler { m.viewBooks() }
+                        TrialEndedScreen(m::viewBooks)
+                    }
+                    m.notice?.let { NoticeBox(it, m::answer) }
+                    m.mustUpdate?.let { url ->
+                        BackHandler { finish() }
+                        UpdateNeededScreen { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                     }
                     Pop(languageOpen) {
                         LanguageSheet(hindi, { languageOpen = false }) { code -> languageOpen = false; setLanguage(code) }

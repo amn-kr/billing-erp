@@ -6,6 +6,7 @@ import type { RequestContext } from '../../common/context';
 import { day } from '../../common/lookups';
 import { isDemoStaff } from '../auth/demo';
 import { issueTempPassword } from './temp-password';
+import { ASK_OWNER } from '../../common/access';
 
 const INVITE_DAYS = 14;
 
@@ -91,7 +92,7 @@ export class MembersService {
 
   /** Invite, Cancel invite, Change role, Remove and Reset password: the shop owner only (owner's decision, 25 Oct and 18 Dec 2026), not a manager. */
   private ownerOnly(ctx: RequestContext, what: string) {
-    if (ctx.role !== 'owner') throw new ForbiddenException({ message: `Only the shop owner can ${what}.` });
+    if (ctx.role !== 'owner') throw new ForbiddenException({ message: `Only the shop owner can ${what}.`, code: ASK_OWNER });
   }
 
   invite(ctx: RequestContext, input: InviteInput) {

@@ -7,6 +7,7 @@ import { ZodPipe } from '../../common/zod.pipe';
 import { DbService } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
 import type { RequestContext } from '../../common/context';
+import { ASK_OWNER } from '../../common/access';
 
 /** The whole list of features the owner wants on, so a list missing what a feature needs can be refused. */
 const featuresSchema = z.object({ enabled: z.array(z.string().max(40)).max(50) }).strict();
@@ -21,7 +22,7 @@ export class FeaturesController {
 
   @Put('features')
   save(@Ctx() ctx: RequestContext, @Body(new ZodPipe(featuresSchema)) body: z.infer<typeof featuresSchema>) {
-    if (ctx.role !== 'owner') throw new ForbiddenException({ message: 'Only the shop owner can change features.' });
+    if (ctx.role !== 'owner') throw new ForbiddenException({ message: 'Only the shop owner can change features.', code: ASK_OWNER });
     const problem = featureListProblem(body.enabled);
     if (problem) throw new BadRequestException({ message: problem });
     const wanted = enabledFeatures(body.enabled);
@@ -42,7 +43,7 @@ export class FeaturesController {
   /** The labels, date formats and default unit: the whole set, so a label cleared goes back to the usual word. */
   @Put('item-options')
   saveOptions(@Ctx() ctx: RequestContext, @Body(new ZodPipe(itemOptionsSchema)) body: ItemOptions) {
-    if (ctx.role !== 'owner') throw new ForbiddenException({ message: 'Only the shop owner can change item settings.' });
+    if (ctx.role !== 'owner') throw new ForbiddenException({ message: 'Only the shop owner can change item settings.', code: ASK_OWNER });
     return this.db.scoped({ businessId: ctx.businessId, userId: ctx.userId, email: ctx.email }, async (tx) => {
       const s = await tx.businessSettings.findUniqueOrThrow({ where: { businessId: ctx.businessId! } });
       const before = readItemOptions(s.itemOptions);

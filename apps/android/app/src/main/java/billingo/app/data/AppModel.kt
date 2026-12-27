@@ -12,6 +12,8 @@ sealed interface Screen {
     /** opening: renewing the sign-in; [problem] when the server can't be reached */
     data class Starting(val problem: ApiError? = null) : Screen
     data object SignIn : Screen
+    /** the sign-in ended by itself (design 7.4j); [reset]: because the owner reset this person's password */
+    data class SignedOut(val reset: Boolean) : Screen
     /** signed in with a temporary password: their own comes first; [ask] for the temporary one too, when the phone doesn't know it */
     data class NewPassword(val ask: Boolean) : Screen
     /** an invite is waiting for this person */
@@ -144,6 +146,25 @@ data class HomeData(
     val problem: ApiError? = null,
 )
 
+/** A message over whatever page is open (design 7.4j). */
+sealed interface Notice {
+    /** the shop's books are on a PC: nothing can be changed here */
+    data object OnPc : Notice
+    /** only the shop owner may do this */
+    data object AskOwner : Notice
+    /** a save got no answer; what was typed is still on the page */
+    data object NotSaved : Notice
+}
+
+/** The pages where something is made or changed: closed while the shop's books are on a PC. */
+fun changes(r: Route): Boolean = when (r) {
+    is Route.PartyForm, is Route.Adjust, is Route.ItemForm, Route.BulkActive, Route.Transfer, Route.Sale, is Route.BrandQuote, Route.ChallanForm,
+    is Route.Receive, is Route.CreditForm, is Route.DebitForm, is Route.Pay, is Route.ExpenseForm, is Route.AccountForm, is Route.SaleOrderForm,
+    Route.Invite, is Route.PaySalary, is Route.Advance, is Route.StaffForm, is Route.BeatForm, Route.AddToBeat -> true
+    is Route.Quotes -> r.pick
+    else -> false
+}
+
 /** Check For Update: what the last check found. */
 sealed interface Update {
     data object Idle : Update
@@ -157,7 +178,7 @@ sealed interface Update {
  * The app's sign-in journey (design 7.4a: Sign In → Choose Company → Home; next time the
  * fingerprint, when it is on). The server stays the boss: the phone keeps only the sign-in token.
  */
-class AppModel(private val api: Api, private val store: Store, private val fingerprintReady: () -> Boolean) : ViewModel() {
+class AppModel(private val api: Api, private val store: Store, /** this app's version, for "Update Needed"; empty: not asked */ private val version: String = "", private val fingerprintReady: () -> Boolean) : ViewModel() {
     var screen by mutableStateOf<Screen>(Screen.Starting())
         private set
     /** a sign-in or company switch in progress */
@@ -177,7 +198,7 @@ class AppModel(private val api: Api, private val store: Store, private val finge
 
     /** the screens open above Home, the top one last */
     val stack = androidx.compose.runtime.mutableStateListOf<Route>()
-    fun open(r: Route) { stack.add(r) }
+    fun open(r: Route) { if (viewOnly && changes(r)) notice = Notice.OnPc else stack.add(r) }
     fun back(): Boolean = if (stack.isEmpty()) false else { stack.removeAt(stack.lastIndex); true }
 
     /** the top screen replaced by another (a new party, once saved, opens its page) */
@@ -263,7 +284,76 @@ class AppModel(private val api: Api, private val store: Store, private val finge
         private set
     fun chooseNavy(on: Boolean) { store.navy = on; navy = on }
 
-    init { open() }
+    /** the message over the open page, if any */
+    var notice by mutableStateOf<Notice?>(null)
+        private set
+    private var sendAgain: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
+
+    /** OK, Go Back or Try Again on the message */
+    fun answer(again: Boolean = false) { notice = null; sendAgain?.complete(again); sendAgain = null }
+
+    /** the server said the books are on a PC after this page was opened */
+    private var movedNow by mutableStateOf(false)
+    val viewOnly: Boolean get() = movedNow || (screen as? Screen.Home)?.me?.business?.movedToPcOn != null
+
+    /** Your Free Trial Has Ended: shown once each time the app opens, to those who may choose a plan (as the web's bar) */
+    var trialEnded by mutableStateOf(false)
+        private set
+    private var trialSeen = false
+    fun viewBooks() { trialEnded = false }
+
+    /** Update Needed: where to download the new version, when this one is too old for the server */
+    var mustUpdate by mutableStateOf<String?>(null)
+        private set
+
+    private fun checkOldest() {
+        if (version.isEmpty()) return
+        viewModelScope.launch {
+            val v = try { api.appVersion() } catch (_: ApiError) { return@launch }
+            mustUpdate = if (tooOld(version, v)) v.download else null
+        }
+    }
+
+    private fun refused(e: ApiError, write: Boolean) {
+        if (screen !is Screen.Home) return
+        when (e.code) {
+            "moved_to_pc" -> { movedNow = true; notice = Notice.OnPc }
+            "ask_owner" -> if (write) notice = Notice.AskOwner
+            // the owner reset the password: the old sign-in opens nothing any more
+            "change_password" -> signedOut(reset = true)
+            // no longer in this shop, or the shop is paused: why, and Try Again
+            "removed", "suspended" -> { leave(); screen = Screen.Starting(e) }
+        }
+    }
+
+    private fun signedOut(reset: Boolean) {
+        if (screen !is Screen.Home) return
+        api.forget()
+        leave()
+        fingerprintOn = false
+        screen = Screen.SignedOut(reset)
+    }
+
+    private fun leave() { answer(); stack.clear(); salesman = null; trialEnded = false }
+
+    /** Sign In on You Were Signed Out */
+    fun toSignIn() { problem = null; screen = Screen.SignIn }
+
+    init {
+        api.onRefused = ::refused
+        api.onSignedOut = { signedOut(reset = false) }
+        api.onNotSaved = {
+            if (screen !is Screen.Home) false else {
+                sendAgain?.complete(false)
+                val d = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                sendAgain = d
+                notice = Notice.NotSaved
+                d.await()
+            }
+        }
+        open()
+        checkOldest()
+    }
 
     /** Load Home's parties, bills and items, each on its own so one refusal doesn't hide the rest. */
     fun loadHome() {
@@ -305,7 +395,7 @@ class AppModel(private val api: Api, private val store: Store, private val finge
         screen = Screen.Starting()
         viewModelScope.launch {
             try {
-                if (!api.renew()) { screen = Screen.SignIn; return@launch }
+                if (!api.renew()) { fingerprintOn = false; screen = Screen.SignedOut(reset = false); return@launch }
                 enter(api.me(), choose = false)
             } catch (e: ApiError) {
                 screen = Screen.Starting(e)
@@ -434,7 +524,9 @@ class AppModel(private val api: Api, private val store: Store, private val finge
 
     private fun show(me: Me, next: Screen) {
         screen = next
+        movedNow = false
         if (screen is Screen.Home) {
+            if (me.business?.plan == "expired" && !trialSeen && Rights.of(me)("settings.manage")) { trialSeen = true; trialEnded = true }
             home = HomeData(); stack.clear()
             salesman = if (me.role == "field_salesman") billingo.app.ui.salesman.SmSession(api, viewModelScope, me.business?.features.orEmpty(), store) else null
             loadHome()
@@ -478,6 +570,9 @@ class AppModel(private val api: Api, private val store: Store, private val finge
         fun afterInvite(me: Me, choose: Boolean): Screen = if (choose && me.memberships.size > 1) Screen.Choose(me) else Screen.Home(me)
     }
 }
+
+/** Older than the oldest version the server still talks to, and there is a newer one to download. */
+fun tooOld(current: String, v: AppVersion): Boolean = v.minimum != null && v.download != null && newer(v.minimum, current)
 
 /** "1.0.10" is newer than "1.0.9": compared as numbers. */
 fun newer(a: String, b: String): Boolean {

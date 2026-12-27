@@ -40,7 +40,7 @@ data class Tokens(val accessToken: String, val expiresIn: Int = 900, val refresh
 data class MeUser(val id: String, val name: String = "", val email: String, val mustChangePassword: Boolean = false)
 
 @Serializable
-data class MeBusiness(val id: String, val name: String, val short: String? = null, val city: String? = null, val gstin: String? = null, val gstEnabled: Boolean = false, val plan: String = "trial", val features: List<String> = emptyList(), val itemOptions: kotlinx.serialization.json.JsonObject? = null)
+data class MeBusiness(val id: String, val name: String, val short: String? = null, val city: String? = null, val gstin: String? = null, val gstEnabled: Boolean = false, val plan: String = "trial", val features: List<String> = emptyList(), val itemOptions: kotlinx.serialization.json.JsonObject? = null, /** the books live on a PC since then: view only here */ val movedToPcOn: String? = null)
 
 @Serializable
 data class Membership(val businessId: String, val businessName: String, val businessShort: String? = null, val businessCode: String? = null, val city: String? = null, val gstin: String? = null, val role: String)
@@ -404,6 +404,19 @@ class Api(private val base: String, private val store: Store, private val client
     suspend fun acceptInvite(id: String, name: String): Tokens =
         keep(send("POST", "/invites/$id/accept", buildJsonObject { put("name", name) }, Tokens.serializer()))
 
+    /** a refusal that is about the person or the shop, not about one page (step 8.10-5); [write]: it was a save */
+    var onRefused: (e: ApiError, write: Boolean) -> Unit = { _, _ -> }
+    /** the saved sign-in no longer works */
+    var onSignedOut: () -> Unit = {}
+    /**
+     * A new document's save got no answer. True: send it again, with the same one-time key, so it is one
+     * document and never two.
+     */
+    var onNotSaved: (suspend () -> Boolean)? = null
+
+    /** Forget the sign-in without telling the server (it has ended there already). */
+    fun forget() { access = null; store.clearSignIn() }
+
     /** Sign out on the server too, then forget everything on the phone. */
     suspend fun logout() {
         val rt = store.refreshToken
@@ -454,6 +467,22 @@ class Api(private val base: String, private val store: Store, private val client
         /** wait for a sleeping server; false for signing out, which must be quick */
         wake: Boolean = true,
     ): T {
+        while (true) {
+            try {
+                return once(method, path, body, answer, auth, refresh, again, key, passcode, wake)
+            } catch (e: ApiError) {
+                val lost = e.status == 0 || (e.status >= 500 && e.code != BAD_ANSWER) || e.code == ASLEEP
+                if (key != null && lost && onNotSaved?.invoke() == true) continue
+                if (auth) onRefused(e, method != "GET")
+                throw e
+            }
+        }
+    }
+
+    private suspend fun <T> once(
+        method: String, path: String, body: JsonElement?, answer: KSerializer<T>?, auth: Boolean,
+        refresh: String?, again: Boolean, key: String?, passcode: String?, wake: Boolean,
+    ): T {
         val r = withSlowWatch { untilAwake(wake) { withContext(Dispatchers.IO) {
             val b = Request.Builder().url(base.trimEnd('/') + "/api" + path)
                 .header("x-app-client", "phone")
@@ -471,10 +500,18 @@ class Api(private val base: String, private val store: Store, private val client
             }
         } } }
         val (code, text) = r
-        if (code == 401 && auth && again && store.refreshToken != null && renew()) return send(method, path, body, answer, auth, refresh, again = false, key = key, passcode = passcode, wake = wake)
+        if (code == 401 && auth && again && store.refreshToken != null) {
+            if (renew()) return once(method, path, body, answer, auth, refresh, again = false, key = key, passcode = passcode, wake = wake)
+            onSignedOut()
+        }
         if (code !in 200..299) throw problem(code, text)
         @Suppress("UNCHECKED_CAST")
-        return if (answer == null || text.isBlank()) Unit as T else JSON.decodeFromString(answer, text)
+        return try {
+            if (answer == null || text.isBlank()) Unit as T else JSON.decodeFromString(answer, text)
+        } catch (_: kotlinx.serialization.SerializationException) {
+            // an answer this app can't read must not close the app
+            throw ApiError(500, "Something went wrong.", BAD_ANSWER)
+        }
     }
 
     /**
@@ -525,6 +562,8 @@ class Api(private val base: String, private val store: Store, private val client
         const val SLOW_MS = 4_000L
         /** the hosting did not wake the sleeping server, even after [WAKE_WAITS] */
         const val ASLEEP = "asleep"
+        /** the server answered, but not in words this app knows */
+        const val BAD_ANSWER = "bad_answer"
         /** pauses between tries while the hosting refuses to wake the server: about two minutes in all, not in a hurry */
         val WAKE_WAITS = listOf(5_000L, 10_000L, 15_000L, 20_000L, 20_000L, 25_000L, 25_000L)
         val JSON = Json { ignoreUnknownKeys = true; explicitNulls = false }

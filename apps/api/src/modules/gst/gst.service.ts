@@ -5,6 +5,7 @@ import { DbService, type Tx } from '../../common/db.service';
 import { AuditService } from '../../common/audit.service';
 import type { RequestContext } from '../../common/context';
 import { day, isoOf } from '../../common/lookups';
+import { ASK_OWNER } from '../../common/access';
 
 /** fix: the return would be wrong or refused. look: may be right, worth a look. */
 export interface GstProblem {
@@ -219,7 +220,7 @@ export class GstService {
 
   /** Returns are filed up to the end of `month` or its quarter (null = none): documents dated till then are locked. Owner only. */
   setFiled(ctx: RequestContext, month: string | null) {
-    if (ctx.role !== 'owner') throw new ForbiddenException({ message: 'Only the shop owner can mark a GST return as filed or reopen it.' });
+    if (ctx.role !== 'owner') throw new ForbiddenException({ message: 'Only the shop owner can mark a GST return as filed or reopen it.', code: ASK_OWNER });
     return this.db.scoped(this.scope(ctx), async (tx) => {
       const before = await tx.businessSettings.findUniqueOrThrow({ where: { businessId: ctx.businessId! } });
       // quarterly returns: the whole quarter the month is in
