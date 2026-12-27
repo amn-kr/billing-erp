@@ -22,6 +22,7 @@
     "support:reset": "node -r @swc-node/register scripts/support-reset.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@billing/importer": "workspace:*",
     "@billing/shared": "workspace:*",
     "@nestjs/common": "10.4.22",
@@ -34,7 +35,8 @@
     "cookie-parser": "1.4.7",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
-    "zod": "3.25.76"
+    "zod": "3.25.76",
+    "zod-to-json-schema": "3.24.6"
   },
   "devDependencies": {
     "@nestjs/testing": "10.4.22",
@@ -47,7 +49,6 @@
     "prisma": "6.19.3",
     "supertest": "7.1.4",
     "unplugin-swc": "1.5.7",
-    "vitest": "4.1.11",
-    "zod-to-json-schema": "3.24.6"
+    "vitest": "4.1.11"
   }
 }

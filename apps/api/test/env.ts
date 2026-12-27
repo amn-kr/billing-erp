@@ -10,5 +10,7 @@ export function applyTestEnv(): void {
     WEB_ORIGINS: 'http://localhost:5173',
     DEMO_ENABLED: 'true',
     TRIAL_DAYS: '14',
+    // never a real key: bill-scan.e2e.test.ts sets its own, for a pretend Claude
+    BILL_SCAN_API_KEY: '',
   });
 }

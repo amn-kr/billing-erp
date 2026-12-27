@@ -151,6 +151,16 @@ Merged on 21 Dec 2026 with the staff roles (PR #202). On 20 Dec 2026 the pages g
 - **Differs from the prototype on purpose:** it has none of these.
 - **Ideas from other field-sales apps, not built:** location at the visit, shop photo, travel allowance, incentive by slab, working without internet. These belong to the phone app.
 
+## Purchase bill from a photo or PDF (owner, 27 Dec 2026)
+Built, not switched on: it needs the owner's Claude API key (`docs/DEPLOY.md`). **Not tried on real bills yet**; how well it reads
+handwriting is not known. Web and Windows screens only (a "This PC only" shop has no key, so the button is hidden there); the phone app has no button yet.
+- New purchase bill › **Fill from photo or PDF** (up to 5 photos, or a PDF). The form is the preview; nothing is saved until Save.
+- Supplier found by GSTIN, phone or name; items by name or code. Different sizes (9W, 12W) never match. Nothing is added by itself:
+  an unknown supplier or item is picked or added by the person, and the window starts with the bill's name, GSTIN, HSN and GST.
+- Whatever is unclear is marked with an amber border. The app adds up the bill itself and says how far it is from the printed total.
+  Saving with marks left, or with a different total, asks first.
+- **Not right? Read again** uses the stronger model. Limits: per shop and month (owner panel can change it), and one for all shops together.
+
 ## On hold (waiting for a later phase or an owner decision)
 | Item | Waiting for |
 |---|---|

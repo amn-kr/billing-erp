@@ -51,7 +51,7 @@ export interface EditParty {
 const shown = (v: string | null | undefined) => (v && Number(v) ? String(Number(v)) : '');
 
 /** edit: Edit party for this party; onDelete: its Delete button (the Parties page asks and deletes). */
-export function AddPartyDialog({ open, onClose, onSaved, edit, onDelete }: { open: boolean; onClose: () => void; onSaved: (id: string) => void; edit?: EditParty | null; onDelete?: () => void }) {
+export function AddPartyDialog({ open, onClose, onSaved, edit, start, onDelete }: { open: boolean; /** a new party starts with these (a supplier read from a bill) */ start?: { name: string; gstin: string; phone: string }; onClose: () => void; onSaved: (id: string) => void; edit?: EditParty | null; onDelete?: () => void }) {
   const cur = useCur();
   // someone who only adds customers: a party you owe money is a supplier
   const supOk = useCan()('masters.manage');
@@ -97,6 +97,7 @@ export function AddPartyDialog({ open, onClose, onSaved, edit, onDelete }: { ope
     if (!open) return;
     reset();
     if (edit) fill(edit);
+    else if (start) setF((x) => ({ ...x, name: start.name, phone: start.phone, gstin: start.gstin, state: start.gstin.slice(0, 2) }));
     setTimeout(() => nameRef.current?.focus(), 0);
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     document.addEventListener('keydown', esc);

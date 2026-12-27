@@ -398,16 +398,17 @@ export class BackupService {
     upgradeSeries(books);
     const biz = [...(books.get('businesses')?.values() ?? [])][0];
     if (!biz) throw new BadRequestException({ message: 'This backup has no business details.' });
-    const { cur, me, name } = oldId
+    const { cur, me, name, scans } = oldId
       ? await this.db.scoped(scopeOf(ctx), async (tx) => ({
         cur: await tx.business.findUniqueOrThrow({ where: { id: oldId } }),
         me: await tx.membership.findFirst({ where: { businessId: oldId, userId: ctx.userId } }),
         name: '',
+        scans: await tx.billScanCount.findMany({ where: { businessId: oldId } }),
       }))
-      : { cur: null, me: null, name: (await this.db.scoped({ businessId: newId, userId: ctx.userId, email: ctx.email }, (tx) => tx.user.findUnique({ where: { id: ctx.userId } })))?.name ?? '' };
+      : { cur: null, me: null, scans: [], name: (await this.db.scoped({ businessId: newId, userId: ctx.userId, email: ctx.email }, (tx) => tx.user.findUnique({ where: { id: ctx.userId } })))?.name ?? '' };
     const plan = cur
-      ? { plan_status: cur.planStatus, trial_ends_on: dateOnly(cur.trialEndsOn), paid_until: cur.paidUntil ? dateOnly(cur.paidUntil) : null }
-      : { plan_status: 'trial', trial_ends_on: addDays(todayIst(), config().TRIAL_DAYS), paid_until: null };
+      ? { plan_status: cur.planStatus, trial_ends_on: dateOnly(cur.trialEndsOn), paid_until: cur.paidUntil ? dateOnly(cur.paidUntil) : null, bill_scan_limit: cur.billScanLimit }
+      : { plan_status: 'trial', trial_ends_on: addDays(todayIst(), config().TRIAL_DAYS), paid_until: null, bill_scan_limit: null };
     const upTo = b.lastAt ?? fullCopyAt.toISOString();
     const created = await this.db.scoped({ businessId: newId, userId: ctx.userId, email: ctx.email }, async (tx) => {
       const [row] = await tx.$queryRaw<{ code: string }[]>`SELECT 'BE-' || nextval('business_code_seq') AS code`;
@@ -419,6 +420,8 @@ export class BackupService {
       }]);
       const owner = await tx.role.findFirstOrThrow({ where: { businessId: null, key: 'owner' } });
       await tx.membership.create({ data: { businessId: newId, userId: ctx.userId, roleId: owner.id, displayName: me?.displayName ?? name, createdBy: ctx.userId } });
+      // so do the bills read this month
+      if (scans.length) await tx.billScanCount.createMany({ data: scans.map((x) => ({ ...x, businessId: newId })) });
       for (const t of b.tables) {
         if (t.name === 'businesses' || (NOT_RESTORED as readonly string[]).includes(t.name)) continue;
         const rows = [...(books.get(t.name)?.values() ?? [])];

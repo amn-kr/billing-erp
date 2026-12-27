@@ -138,6 +138,29 @@ they are built into the app. Same project as above (do steps 1–4 and 6 first i
 4. The next Windows installer built by GitHub carries them. Until then the Windows app's "Connect Google Drive"
    says Drive isn't set up; pen drive backups work without it.
 
+## Reading purchase bills from a photo or PDF (one-time setup, owner; paid)
+On a new purchase bill, **Fill from photo or PDF** sends the supplier's bill to Claude (Anthropic) and fills the form. The person
+checks it and presses Save. **Every reading is paid from the software owner's Claude account.** Until the key below is set, the
+button is hidden and nothing can be spent.
+1. platform.claude.com › sign up (this is separate from claude.ai) › **Billing** › add a card and buy credit (5 US dollars is the least).
+   Leave **auto-reload off**: then Claude can never charge more than the credit bought.
+2. **API keys** › **Create key**, name `Billing ERP`. Copy it once; never paste it into chat, email or GitHub.
+3. Render › `billing-erp-api` › **Environment** › add `BILL_SCAN_API_KEY` = the key › **Save Changes**.
+
+| Setting | What it does | If left out |
+|---|---|---|
+| `BILL_SCAN_MONTHLY_USD` | The most all shops together may cost in a month, in US dollars. Reading then stops until next month | 5 |
+| `BILL_SCAN_PAID_LIMIT` | Bills one shop on a paid plan may read in a month | 100 |
+| `BILL_SCAN_TRIAL_LIMIT` | Bills one shop in the free trial may read in a month | 10 |
+
+- One shop's limit can be changed in the owner panel: the customer's drawer › **Bill reading**. It also shows this month's count.
+- The first reading uses Claude Haiku 5.5; **Not right? Read again** uses Claude Sonnet 5.6, which costs many times more, and counts as one more bill.
+- The highest possible cost of a reading is set aside before it starts and corrected afterwards, so the monthly limit is never passed.
+  With a very low limit, reading can therefore stop a little early (one "Read again" sets aside 0.28 dollars).
+- The demo shop can't read bills. A shop whose plan has ended can't either.
+- To switch it off at once: delete `BILL_SCAN_API_KEY` in Render, or disable the key in the Claude Console.
+- The files are not stored or logged. The server keeps only two numbers: bills read per shop and month, and the month's total cost.
+
 ### For developers
 A migration that writes shop rows without a shop chosen lifts `FORCE ROW LEVEL SECURITY` on the tables it fills;
 it must lift it on `change_log` too, or the trigger's insert is refused. A new shop table gets the trigger like this

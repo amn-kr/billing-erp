@@ -62,6 +62,8 @@ import { SalesService } from './modules/sales/sales.service';
 import { ReceiptsService } from './modules/sales/receipts.service';
 import { OrdersService } from './modules/sales/orders.service';
 import { ReceiptRequestsService } from './modules/sales/receipt-requests.service';
+import { BillScanController } from './modules/bill-scan/bill-scan.controller';
+import { BillScanService } from './modules/bill-scan/bill-scan.service';
 import { TeamController } from './modules/team/team.controller';
 import { PayrollService } from './modules/team/payroll.service';
 import { BeatsService } from './modules/team/beats.service';
@@ -85,7 +87,7 @@ import { PhoneTokenInterceptor } from './modules/auth/cookies';
     }),
   ],
   controllers: [AuthController, MeController, BusinessesController, MembersController, AuditController, HistoryController, HealthController, LiveController, AppVersionController, ImportsController,
-    PartiesController, ItemsController, BrandsController, StockController, BatchesController, PricingController, SettingsController, PrefixesController, PasscodeController, FeaturesController, CommissionController, SalesController, QuotesController, PurchasesController, BankingController, ExpensesController, TeamController, ReportsController, GstController, BackupController, DriveController, FolderController, CloudController, ...OWNER_CONTROLLERS],
+    PartiesController, ItemsController, BrandsController, StockController, BatchesController, PricingController, SettingsController, PrefixesController, PasscodeController, FeaturesController, CommissionController, SalesController, QuotesController, PurchasesController, BillScanController, BankingController, ExpensesController, TeamController, ReportsController, GstController, BackupController, DriveController, FolderController, CloudController, ...OWNER_CONTROLLERS],
   providers: [
     DbService,
     GstService,
@@ -122,6 +124,7 @@ import { PhoneTokenInterceptor } from './modules/auth/cookies';
     PayrollService,
     BeatsService,
     PurchasesService,
+    BillScanService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     PasscodeService,

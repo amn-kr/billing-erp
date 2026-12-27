@@ -152,3 +152,21 @@ test('activate a paid plan with a payment; the shop sees “Paid”; extend a tr
   await p.click('#ext');
   await expect(p.locator('#toast')).toContainText('extended to');
 });
+
+test('bills a shop may read from a photo: the count, its own limit, and back to the usual one', async ({ browser, request }) => {
+  await panelAccount(request);
+  const shop = await freshShop(request);
+  const p = await newPage(browser, 1280);
+  await signInPanel(p);
+  await p.fill('#q', shop.email);
+  await p.locator('#rows tr[data-id]').click();
+  await expect(p.locator('#scUsed')).toHaveText('0 of 10');
+  await p.fill('#scLim', '25');
+  await p.click('#scSave');
+  await expect(p.locator('#toast')).toContainText('can read 25 bills a month');
+  await expect(p.locator('#scUsed')).toHaveText('0 of 25');
+  if (process.env.SCAN_PICTURE) { await p.locator('#scSave').scrollIntoViewIfNeeded(); await p.screenshot({ path: process.env.SCAN_PICTURE.replace('.png', '-owner.png') }); }
+  await p.fill('#scLim', '');
+  await p.click('#scSave');
+  await expect(p.locator('#scUsed')).toHaveText('0 of 10');
+});
