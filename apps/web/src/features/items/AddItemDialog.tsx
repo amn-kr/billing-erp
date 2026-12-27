@@ -72,7 +72,7 @@ interface UnitWin { base: string; sec: string; pick: string; typed: string; err:
  * (a bill being made) the button reads "Use that item" and hands the existing item to onSaved instead.
  * edit: Edit item for this item; onDelete: its Delete button (the Items page asks and deletes).
  */
-export function AddItemDialog({ open, onClose, onSaved, onOpenItem, edit, onDelete }: { open: boolean; onClose: () => void; onSaved: (id: string, svc: boolean, group?: string) => void; onOpenItem?: (id: string) => void; edit?: EditItem | null; onDelete?: () => void }) {
+export function AddItemDialog({ open, onClose, onSaved, onOpenItem, edit, start, onDelete }: { open: boolean; /** a new item starts with these (an item read from a bill) */ start?: { name: string; hsn: string; unit?: string; gst?: string }; onClose: () => void; onSaved: (id: string, svc: boolean, group?: string) => void; onOpenItem?: (id: string) => void; edit?: EditItem | null; onDelete?: () => void }) {
   const cur = useCur();
   const settings = useSettings().data;
   const qc = useQueryClient();
@@ -113,7 +113,7 @@ export function AddItemDialog({ open, onClose, onSaved, onOpenItem, edit, onDele
   useEffect(() => {
     if (!open) return;
     setSvc(edit?.kind === 'service'); setVary(!!edit?.group);
-    reset(edit ? formOf(edit) : undefined);
+    reset(edit ? formOf(edit) : start);
     setTimeout(() => nameRef.current?.focus(), 0);
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;

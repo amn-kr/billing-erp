@@ -40,7 +40,7 @@ Web · Windows (works offline) · Android and iPhone (coming)
 
 ## Latest
 
-_Last updated: 26 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
+_Last updated: 27 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 
 | | |
 |---|---|
@@ -68,6 +68,7 @@ _Last updated: 26 Dec 2026. Details: [`docs/STATUS.md`](docs/STATUS.md)._
 
 ### Purchases
 - Purchase bills, orders, debit notes, payments made
+- Fill a purchase bill from a photo or PDF of the supplier's bill, check it, then save (built 27 Dec 2026; off until the owner's Claude API key is set; not tried on real bills yet)
 - Stock before → after, price changes, last purchase rate per supplier, dues, converting an order to a bill
 
 ### Parties
@@ -250,6 +251,8 @@ The API reads `apps/api/.env` (copy of `apps/api/.env.example`). **Never commit 
 | `DEMO_ENABLED`, `DEMO_EMAIL`, `DEMO_PASSWORD` | "Open the demo shop" on the sign-in page (web and phone; the phone asks Login As) | On locally, `false` in production |
 | `BACKUP_MASTER_KEY` | Locks every backup file. At least 32 random characters. Keep a copy somewhere safe; empty switches backups off | Empty |
 | `DB_SPACE_LIMIT_MB` | Database size limit, for the "space" warning | `500` (Neon free plan) |
+| `BILL_SCAN_API_KEY` | Claude API key for filling a purchase bill from a photo or PDF; each reading is paid from its account (see [`docs/DEPLOY.md`](docs/DEPLOY.md)) | Empty switches it off |
+| `BILL_SCAN_MONTHLY_USD`, `BILL_SCAN_PAID_LIMIT`, `BILL_SCAN_TRIAL_LIMIT` | Its limits: all shops' cost per month in US dollars, and bills per shop and month on a paid plan and in the trial | `5`, `100`, `10` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Drive backups (see [`docs/DEPLOY.md`](docs/DEPLOY.md)) | Empty switches Drive off |
 
 Other places that use settings:

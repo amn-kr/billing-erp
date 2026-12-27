@@ -75,6 +75,8 @@ model Business {
   suspendedAt DateTime? @map("suspended_at") @db.Timestamptz(6)
   /// The books were taken down to a "This PC only" PC (Bring my online books to this PC): online they are view-only from then on.
   movedToPcAt DateTime? @map("moved_to_pc_at") @db.Timestamptz(6)
+  /// bills read from a photo or PDF allowed per month, set in the owner panel; empty = the usual limit for the plan
+  billScanLimit Int?    @map("bill_scan_limit")
   createdBy   String    @map("created_by") @db.Uuid
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -85,6 +87,7 @@ model Business {
   priceLock             PriceLock?
   txnPasscode           TxnPasscode?
   requestKeys           RequestKey[]
+  billScanCounts        BillScanCount[]
   cashBankAccounts      CashBankAccount[]
   salesDocuments        SalesDocument[]
   salesDocumentLines    SalesDocumentLine[]
@@ -447,6 +450,26 @@ model RequestKey {
   @@id([businessId, key])
   @@index([businessId, createdAt])
   @@map("request_keys")
+}
+
+/// Bills a shop read from a photo or PDF in a month (2026-12, India).
+model BillScanCount {
+  businessId String @map("business_id") @db.Uuid
+  month      String
+  used       Int    @default(0)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@id([businessId, month])
+  @@map("bill_scan_counts")
+}
+
+/// What all shops' bill readings cost in a month, in millionths of a US dollar. Holds nothing about any shop.
+model BillScanSpend {
+  month    String @id
+  microUsd BigInt @default(0) @map("micro_usd")
+
+  @@map("bill_scan_spend")
 }
 
 model FinancialYear {

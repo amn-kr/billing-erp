@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { addDays, money, planEndsOn, todayIst, toDb, type OwnerCustomer, type OwnerCustomerDetail, type OwnerCustomers, type OwnerPayment, type OwnerPlanInput, type ShopStatus } from '@billing/shared';
+import { addDays, money, planEndsOn, todayIst, toDb, type OwnerCustomer, type OwnerCustomerDetail, type OwnerCustomers, type OwnerPayment, type OwnerPlanInput, type OwnerScanLimitInput, type ShopStatus } from '@billing/shared';
 import { planToday } from '../config';
 import { DbService, type Tx } from '../common/db.service';
+import { scanLimit } from '../modules/bill-scan/bill-scan.service';
 import { OwnerAuditService } from './owner-audit.service';
 import type { OwnerContext } from './owner.guard';
 
@@ -9,7 +10,7 @@ const isoOf = (d: Date) => d.toISOString().slice(0, 10);
 const day = (iso: string) => new Date(iso + 'T00:00:00Z');
 
 /** Only these columns of a shop ever leave the database for the panel. */
-const SHOP = { id: true, code: true, name: true, phone: true, email: true, ownerId: true, planStatus: true, trialEndsOn: true, paidUntil: true, status: true, createdAt: true } as const;
+const SHOP = { id: true, code: true, name: true, phone: true, email: true, ownerId: true, planStatus: true, trialEndsOn: true, paidUntil: true, status: true, billScanLimit: true, createdAt: true } as const;
 
 /**
  * The panel's customers: each shop's name, contact, type, plan and status. Runs with the panel's database
@@ -56,7 +57,7 @@ export class OwnerCustomersService {
   detail(o: OwnerContext, id: string): Promise<OwnerCustomerDetail> {
     return this.scoped(o, async (tx) => {
       const b = await this.shop(tx, id);
-      return { customer: this.row(b, await this.ownersOf(tx, [b])), payments: await this.payments(tx, id) };
+      return this.full(tx, b);
     });
   }
 
@@ -87,7 +88,7 @@ export class OwnerCustomersService {
         before: { plan: b.planStatus, paidUntil: b.paidUntil ? isoOf(b.paidUntil) : null },
         after: { plan: 'paid', startsOn: input.startsOn, paidUntil: endsOn, months: input.months, amount, paidBy: input.paidBy, reference },
       }, tx);
-      return { customer: this.row(after, await this.ownersOf(tx, [after])), payments: await this.payments(tx, id) };
+      return this.full(tx, after);
     });
   }
 
@@ -102,8 +103,29 @@ export class OwnerCustomersService {
       const trialEndsOn = addDays(from, 7);
       const after = await tx.business.update({ where: { id }, data: { trialEndsOn: day(trialEndsOn) }, select: SHOP });
       await this.audit.log({ adminId: o.adminId, action: 'trial_extended', businessId: id, entity: 'business', entityId: id, before: { trialEndsOn: isoOf(b.trialEndsOn) }, after: { trialEndsOn }, ip: o.ip }, tx);
-      return { customer: this.row(after, await this.ownersOf(tx, [after])), payments: await this.payments(tx, id) };
+      return this.full(tx, after);
     });
+  }
+
+  /** How many bills the shop may read from a photo or PDF in a month; null = the usual limit for its plan. */
+  setScanLimit(o: OwnerContext, id: string, input: OwnerScanLimitInput): Promise<OwnerCustomerDetail> {
+    return this.scoped(o, async (tx) => {
+      const b = await this.shop(tx, id);
+      if (b.billScanLimit === input.limit) return this.full(tx, b);
+      const after = await tx.business.update({ where: { id }, data: { billScanLimit: input.limit }, select: SHOP });
+      await this.audit.log({ adminId: o.adminId, action: 'bill_scan_limit', businessId: id, entity: 'business', entityId: id, before: { limit: b.billScanLimit }, after: { limit: input.limit }, ip: o.ip }, tx);
+      return this.full(tx, after);
+    });
+  }
+
+  /** the drawer's reply */
+  private async full(tx: Tx, b: Awaited<ReturnType<OwnerCustomersService['shop']>>): Promise<OwnerCustomerDetail> {
+    const n = await tx.billScanCount.findUnique({ where: { businessId_month: { businessId: b.id, month: planToday().slice(0, 7) } } });
+    return {
+      customer: this.row(b, await this.ownersOf(tx, [b])),
+      payments: await this.payments(tx, b.id),
+      scans: { used: n?.used ?? 0, limit: scanLimit(b), own: b.billScanLimit },
+    };
   }
 
   private async shop(tx: Tx, id: string) {

@@ -73,6 +73,18 @@ const schema = z.object({
    * Render yourself, use it once, then delete it. Without it, or once an owner account exists, setup is closed.
    */
   OWNER_SETUP_CODE: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(12, 'OWNER_SETUP_CODE must be at least 12 characters').optional()),
+  /**
+   * Fill a purchase bill from a photo or PDF: the software owner's Claude API key (Claude Console › API keys).
+   * Every reading is paid from that account. Empty: the feature is off and its button is hidden. Never logged.
+   */
+  BILL_SCAN_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  /** Tests only: a pretend Claude. */
+  BILL_SCAN_API_URL: z.string().url().default('https://api.anthropic.com'),
+  /** The most all shops' readings together may cost in a month, in US dollars; then reading stops until the next month. */
+  BILL_SCAN_MONTHLY_USD: z.coerce.number().min(0).max(10_000).default(5),
+  /** Bills a shop may read in a month: on a paid plan, and in the free trial. The owner panel can change it for one shop. */
+  BILL_SCAN_PAID_LIMIT: z.coerce.number().int().min(0).default(100),
+  BILL_SCAN_TRIAL_LIMIT: z.coerce.number().int().min(0).default(10),
   /** Browser tests only (ignored unless NODE_ENV=test): the date the plan's days left are counted from, matching the tests' frozen clock. */
   TEST_TODAY: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });

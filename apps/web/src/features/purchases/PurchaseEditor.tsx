@@ -9,7 +9,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { DN_REASONS, PU_MODES, amountInWords, batchDateText, formatQty, isBankMode, isInterState, money, parseBatchDate, purchaseTotals, type PurchaseInput } from '@billing/shared';
+import { DN_REASONS, PU_MODES, amountInWords, batchDateText, formatQty, isBankMode, isInterState, money, parseBatchDate, purchaseTotals, unitCode, type PurchaseInput, type ScannedBill, type ScanHeadField, type ScanLineField } from '@billing/shared';
 import { bankFor, bankOf, useBankPick } from '../banking/BankPick';
 import { api, ApiError } from '../../lib/api';
 import { dmy, inr, inr2f } from '../../lib/format';
@@ -35,6 +35,7 @@ import { PE_T, PU_KEYS, usePurchases, type PKind, type PurchaseDoc } from './mod
 import { editAsk, withPasscode } from '../settings/passcode';
 import { useBatchView, useFeature, useItemFields, useItemWord } from '../../lib/features';
 import { BatchCells, type LineBatch } from './BatchRow';
+import { ScanButton, ScanCard, useBillScan } from './BillScan';
 import { SlModal, type SlModalProps } from '../sales/SlModal';
 import { ui } from '../../styles/uiSize';
 
@@ -47,7 +48,9 @@ const fmtPhone = (p: string) => `+91 ${p.slice(0, 5)} ${p.slice(5)}`;
 const LIST: Record<PKind, string> = { bill: '/purchase-bills', order: '/purchase-orders', debit_note: '/debit-notes' };
 const NO_LBL: Record<PKind, string> = { bill: 'Bill no.', order: 'Order no.', debit_note: 'Debit note no.' };
 
-interface PLine extends Partial<LineBatch> { id: string; name: string; hsn: string; qty: string | number; unit: string; rate: string | number; disc: string | number; gst: number }
+interface PLine extends Partial<LineBatch> { id: string; name: string; hsn: string; qty: string | number; unit: string; rate: string | number; disc: string | number; gst: number;
+  /** read from a photo or PDF: the unit printed there, and what still has to be checked */
+  scan?: { unit: string }; chk?: ScanLineField[] }
 /** acct: the bank account picked for UPI / bank transfer ('' = the default bank) */
 interface PPay { mode: string; amt: string | number; ref: string; acct?: string }
 interface PE {
@@ -60,8 +63,12 @@ interface PE {
   /** editing a saved one: its id, the quantity of each item it had (already in stock), what payments made and
    * debit notes settle on it, and what it still owed when opened (in the supplier's balance) */
   editId: string | null; was: Record<string, number>; settled: number; owedWas: number;
+  /** filled from a photo or PDF: the supplier and total printed there, and what still has to be checked */
+  scan: { name: string; gstin: string; phone: string; total: number } | null; chk: ScanHeadField[];
 }
 const peLine = (): PLine => ({ id: '', name: '', hsn: '', qty: 1, unit: '', rate: 0, disc: 0, gst: 18 });
+/** units every shop starts with */
+const NEW_UNITS = ['PCS', 'BOX', 'KG', 'MTR', 'COIL', 'BAG', 'LTR', 'SET', 'PAIR'];
 const n = (v: string | number | undefined) => Number(v) || 0;
 
 function newPE(kind: PKind, no: string): PE {
@@ -70,7 +77,7 @@ function newPE(kind: PKind, no: string): PE {
     kind, no, autoNo: true, ref: '', refDate: '', date: d, due: d, exp: addDaysIso(d, 5), party: null, against: '', reason: 'Damaged goods', incl: false, roundOff: true,
     pays: [{ mode: 'Bank transfer', amt: 0, ref: '' }], updPrice: kind === 'bill', fromOrderId: null, notes: kind === 'order' ? 'Please deliver within the expected date.' : '',
     lines: [peLine()], bdisc: 0, bdiscP: '', chTr: 0, chLab: 0, chGst: false, rcm: false, ewb: '', transport: '', vehicle: '', delivDate: '', desc: '', attach: [], err: '',
-    editId: null, was: {}, settled: 0, owedWas: 0,
+    editId: null, was: {}, settled: 0, owedWas: 0, scan: null, chk: [],
   };
 }
 
@@ -185,7 +192,8 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
     if (!s.autoNo || !v || v === s.no) return;
     const same = nnWas.current === k;
     nnWas.current = k;
-    if (s.no && same && entered(s)) showToast(`${NO_LBL[k]} is now ${v} — ${s.no} was just used by another entry.`);
+    // while this screen saves, the number moves because of its own save
+    if (s.no && same && !busy && entered(s)) showToast(`${NO_LBL[k]} is now ${v} — ${s.no} was just used by another entry.`);
     up((x) => { x.no = v; });
   }, [nn.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -193,7 +201,7 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
   useEffect(() => { setTimeout(() => (document.querySelector<HTMLElement>(init.party ? '#peRows .pe-item' : '#peParty'))?.focus(), 30); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
   const [ptxt, setPtxt] = useState(init.party?.name ?? '');
-  const pickParty = (q: EParty) => { setPtxt(q.name); up((x) => { x.party = q; x.due = addDaysIso(x.date, q.days || 0); }); };
+  const pickParty = (q: EParty) => { setPtxt(q.name); up((x) => { x.party = q; x.due = addDaysIso(x.date, q.days || 0); x.chk = x.chk.filter((f) => f !== 'supplier'); }); };
   const partyPick = (v: unknown) => {
     if (v === '__add') { c.hide(); setAddParty((document.getElementById('peParty') as HTMLInputElement | null)?.value ?? ''); return; }
     pickParty(v as EParty); c.hide();
@@ -215,13 +223,48 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
     if (v === '__add') { c.hide(); setAddItem({ q: s.lines[i]?.name ?? '', i }); return; }
     const it = v as EItem;
     // Settings › Items › MRP and Pack: an item sold by the pack is bought by the pack; with the feature off, loose at the loose rate
-    up((x) => { Object.assign(x.lines[i]!, { id: it.id, name: it.name, hsn: it.hsn || '', unit: it.pack && packOn ? it.pack.unit : it.unit, rate: it.pack && !packOn ? r2((it.purch || 0) / it.pack.size) : it.purch || 0, gst: G ? it.gst || 0 : 0, batchNo: '', mfg: '', expiry: '', batchId: '', mrp: it.mrp ? String(it.mrp) : '' }); if (i === x.lines.length - 1) x.lines.push(peLine()); });
+    // a line read from a bill keeps the bill's own rate, discount and GST
+    if (s.lines[i]?.scan) up((x) => { const l = x.lines[i]!; x.lines[i] = scanLine({ name: l.name, hsn: l.hsn, unit: l.scan!.unit, gstRate: String(l.gst), check: (l.chk ?? []).filter((f) => f !== 'name' && f !== 'unit') }, it, l); if (i === x.lines.length - 1) x.lines.push(peLine()); });
+    else up((x) => { Object.assign(x.lines[i]!, { id: it.id, name: it.name, hsn: it.hsn || '', unit: it.pack && packOn ? it.pack.unit : it.unit, rate: it.pack && !packOn ? r2((it.purch || 0) / it.pack.size) : it.purch || 0, gst: G ? it.gst || 0 : 0, batchNo: '', mfg: '', expiry: '', batchId: '', mrp: it.mrp ? String(it.mrp) : '' }); if (i === x.lines.length - 1) x.lines.push(peLine()); });
     c.hide();
     setTimeout(() => { const q = document.querySelector<HTMLInputElement>(`#peRows tr[data-ln="${i}"] [data-pf="qty"]`); q?.focus(); q?.select(); }, 0);
   };
   const mrpOn = useFeature('mrp');
   const packOn = useFeature('pack_loose');
   const show = useItemFields();
+  /** A line read from a bill, on the shop's own item (none yet: only the name). The unit is the item's; a different one on the bill is marked. */
+  const scanLine = (b: { name: string; hsn: string; unit: string; gstRate: string; check: ScanLineField[] }, it: EItem | undefined, v: Pick<PLine, 'qty' | 'rate' | 'disc'>): PLine => {
+    const chk = new Set(b.check);
+    const pack = it?.pack && packOn ? it.pack : null;
+    const said = unitCode(b.unit);
+    const unit = !it ? b.unit : pack && said !== unitCode(it.unit) ? pack.unit : it.unit;
+    if (it && said && said !== unitCode(unit)) chk.add('unit');
+    let gst = b.gstRate === '' ? (it?.gst ?? 0) : Number(b.gstRate);
+    if (G && (b.gstRate === '' || !d.gstRates.includes(gst))) { gst = it?.gst ?? 0; chk.add('gst'); }
+    if (!G) { gst = 0; chk.delete('gst'); }
+    return { ...peLine(), id: it?.id ?? '', name: it?.name ?? b.name, hsn: b.hsn || it?.hsn || '', unit, qty: v.qty, rate: v.rate, disc: v.disc, gst, batchNo: '', mfg: '', expiry: '', batchId: '', mrp: it?.mrp ? String(it.mrp) : '', scan: { unit: b.unit }, chk: [...chk] };
+  };
+  /** Fills this new bill from a reading. Nothing is saved: the person checks it and presses Save. */
+  const fillFromScan = (b: ScannedBill) => {
+    const sup = d.PT.find((x) => x.id === b.supplier.partyId) ?? null;
+    // the open supplier list is from before the reading
+    c.hide(); (document.activeElement as HTMLElement | null)?.blur();
+    setPtxt(sup?.name ?? b.supplier.name);
+    up((x) => {
+      x.party = sup; x.due = addDaysIso(x.date, sup?.days || 0);
+      x.ref = b.billNo; x.refDate = b.billDate; x.incl = G && b.ratesIncludeGst;
+      x.bdisc = n(b.discount); x.bdiscP = ''; x.chTr = n(b.transport); x.chLab = n(b.labour);
+      x.lines = [...b.lines.map((l) => scanLine(l, d.IT.find((q) => q.id === l.itemId), { qty: l.qty, rate: l.rate, disc: n(l.discPct) })), peLine()];
+      x.scan = { name: b.supplier.name, gstin: b.supplier.gstin, phone: b.supplier.phone, total: n(b.total) }; x.chk = b.check; x.err = '';
+    });
+  };
+  const scan = useBillScan(k === 'bill' && !s.editId, fillFromScan);
+  /** what still has to be checked: a box loses its mark once it is changed or found right */
+  const mark = (f: ScanLineField, l: PLine) => (l.chk?.includes(f) ? { style: { boxShadow: 'inset 0 0 0 1px var(--amber)' }, title: f === 'unit' ? `The bill says ${l.scan?.unit}` : 'Check this against the bill' } : {});
+  /** the total has no box of its own: the card compares it */
+  const marks = s.chk.filter((f) => f !== 'total').length + s.lines.reduce((a, l) => a + (l.chk?.length ?? 0), 0);
+  const headMark = (f: ScanHeadField) => (s.chk.includes(f) ? { style: { borderColor: 'var(--amber)' }, title: 'Check this against the bill' } : {});
+  const seen = (f: ScanHeadField) => up((x) => { x.chk = x.chk.filter((q) => q !== f); });
   // which columns are on: the colgroup widths and the Total row follow this list
   const bv = useBatchView();
   const batchCol = useFeature('batch_no') && k !== 'order';
@@ -280,7 +323,7 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
   const tracked = (l: PLine) => batchOn && k !== 'order' && !!l.id && !!d.IT.find((x) => x.id === l.id)?.track;
 
   /* ---------- save (prototype savePE) ---------- */
-  const save = async (sure = false) => {
+  const save = async (sure = false, checked = false) => {
     const err = (m: string, focus?: () => void) => { up((x) => { x.err = m; }); toastSaveFailed(m); focus?.(); };
     const lines = s.lines.filter((l) => l.id || l.name.trim());
     if (!p) return err('Choose the supplier.', () => document.getElementById('peParty')?.focus());
@@ -301,6 +344,16 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
       if (badExp) return err(`“${badExp.expiry}” isn’t a date. Type the expiry like 03/27.`, at(badExp, 'expiry'));
     }
     up((x) => { x.err = ''; });
+    // read from a photo or PDF: a box still marked was never looked at
+    const scanOff = s.scan?.total ? r2(total - s.scan.total) : 0;
+    if (s.scan && !checked && (marks || Math.abs(scanOff) > 1)) {
+      setModal({
+        title: 'Save without checking?', ok: 'Save anyway', cancel: 'Go back',
+        body: <ul className="slcl">{marks ? <li>{marks === 1 ? 'One box is' : `${marks} boxes are`} still marked to check against the bill.</li> : null}{Math.abs(scanOff) > 1 ? <li>The total here is ₹{inr2f(total)}, the bill says ₹{inr2f(s.scan.total)}.</li> : null}</ul>,
+        onOk: () => { setModal(null); void saveRef.current(sure, true); },
+      });
+      return;
+    }
     // editing a bill: goods already sold can take stock below zero, as cancelling it would; say so first
     const short = s.editId && k === 'bill' ? [...new Set(lines.map((l) => l.id))].flatMap((id) => {
       const it = d.IT.find((x) => x.id === id);
@@ -312,7 +365,7 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
       setModal({
         title: 'Stock will go below zero', sub: 'Some of these goods were already sold.', ok: 'Save anyway', cancel: 'Go back',
         body: <ul className="slcl">{short.map((x) => <li key={x.it.id}><b>{x.it.name}</b>: stock becomes {qfmt(x.after)} {x.it.unit}.</li>)}<li>Cancelling the bill would do the same. Check the quantities, or save and correct the stock later.</li></ul>,
-        onOk: () => { setModal(null); void saveRef.current(true); },
+        onOk: () => { setModal(null); void saveRef.current(true, true); },
       });
       return;
     }
@@ -393,18 +446,33 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
     const ins = [...document.querySelectorAll<HTMLInputElement>('#peRows input,#peRows select')], nx = ins[ins.indexOf(e.currentTarget) + 1];
     if (nx) { nx.focus(); nx.select?.(); }
   };
-  const setLine = (i: number, f: keyof PLine, v: string) => up((x) => { (x.lines[i] as unknown as Record<string, unknown>)[f] = v; x.err = ''; });
+  const setLine = (i: number, f: keyof PLine, v: string) => up((x) => { const l = x.lines[i]!; (l as unknown as Record<string, unknown>)[f] = v; l.chk = l.chk?.filter((q) => q !== f); x.err = ''; });
   const num = (v: string) => v.replace(/[^\d.]/g, '');
+
+  // "Add new item" on a line read from a bill starts with what the bill says
+  const from = addItem ? s.lines[addItem.i] : undefined;
+  const startItem = from?.scan && !from.id ? { name: from.name, hsn: /^\d{4,8}$/.test(from.hsn) ? from.hsn : '', ...(NEW_UNITS.includes(unitCode(from.scan.unit)) ? { unit: unitCode(from.scan.unit) } : {}), ...(G && !from.chk?.includes('gst') ? { gst: String(from.gst) } : {}) } : undefined;
 
   return (
     <section id="vPEd" ref={ref}>
       <div className="sitop"><button className="ib" type="button" id="peBack" aria-label="Back" title="Back" onClick={back}><RawIcon d={BACK} /></button><h1 id="peTitle">{PE_T[k]}</h1><span className={`st ${k === 'bill' ? 'g' : k === 'debit_note' ? 'r' : ''}`} id="peKindTag">{k === 'bill' ? 'Stock in' : k === 'debit_note' ? 'Stock out' : 'No stock change'}</span><div className="sp"></div>
+        {scan.on ? <ScanButton scan={scan} onFiles={(files) => {
+          if (!entered(s)) return void scan.read(files);
+          setModal({ title: 'Replace what is entered?', sub: 'The supplier, items and charges on this screen will be replaced by those on the bill.', ok: 'Replace', cancel: 'Go back', onOk: () => { setModal(null); void scan.read(files); } });
+        }} /> : null}
         <div className="tnd" id="peND"><label className="tndf"><span>{NO_LBL[k]}</span><input className="fi mono" id="peNo" value={s.no} autoComplete="off" aria-label={NO_LBL[k]} readOnly tabIndex={-1} title={s.editId ? 'The number of a saved document can’t be changed' : 'Numbers are given by the app'} /></label>
           <label className="tndf"><span>Date</span><input className="fi" type="date" id="peDate" value={s.date} aria-label="Date" onChange={(e) => up((x) => { x.date = e.target.value; if (x.party) x.due = addDaysIso(x.date, x.party.days || 0); })} /></label></div>
         <EntryClose onBack={back} onLeave={() => navigate(LIST[cur.current.kind])} dirty={entered(s)} label={`Cancel ${PE_T[k].toLowerCase()} entry`} /></div>
 
+      {scan.done && s.scan ? <ScanCard scan={scan} total={s.scan.total} now={total} notes={[
+        ...(!p && s.scan.name ? [`Supplier “${s.scan.name}” isn’t in your parties. Click the supplier box to pick or add them.`] : p && s.chk.includes('supplier') ? [`Is “${p.name}” the right supplier? The bill says “${s.scan.name || 'no name'}”.`] : []),
+        ...s.lines.flatMap((l, i) => (!l.scan ? [] : !l.id ? [`Row ${i + 1}: “${l.name || 'no name'}” isn’t in your items. Click it to pick or add the item.`] : [
+          ...(l.chk?.includes('name') ? [`Row ${i + 1}: is “${l.name}” the right item?`] : []),
+          ...(l.chk?.includes('unit') ? [`Row ${i + 1}: the bill says ${l.scan.unit}, this item is counted in ${l.unit}. Check the quantity and rate.`] : []),
+        ])),
+      ]} marked={marks} onChecked={() => up((x) => { x.chk = []; for (const l of x.lines) l.chk = l.id || !l.scan ? [] : ['name']; })} onShow={(m) => setModal(m)} /> : null}
       <div className="card dgh">
-        <div className="dgc" id="peParty_"><div className="ff"><div className="combo"><input className="fi" id="peParty" value={ptxt} placeholder=" " autoComplete="off" role="combobox" aria-expanded={c.cb?.key === 'party'} aria-label="Supplier"
+        <div className="dgc" id="peParty_"><div className="ff"><div className="combo"><input className="fi" id="peParty" value={ptxt} placeholder=" " autoComplete="off" role="combobox" aria-expanded={c.cb?.key === 'party'} aria-label="Supplier" {...headMark('supplier')}
           onChange={(e) => { setPtxt(e.target.value); up((x) => { x.party = null; }); c.show('party', supOpts(e.target.value), partyPick); }}
           onFocus={(e) => { if (!s.party) c.show('party', supOpts(e.target.value), partyPick); }}
           onKeyDown={(e) => { if (c.cb?.key === 'party') comboKey(c, e); }}
@@ -412,7 +480,7 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
           {p ? <div className="sipi"><div>{p.phone ? <span><Icon name="phone" />{fmtPhone(p.phone)}</span> : null}{p.gstin ? <span className="mono needs-gst">GSTIN {p.gstin}</span> : <span className="needs-gst">Unregistered</span>}{p.city ? <span>{p.city}</span> : null}</div>
             <div><span>Balance: <b className={p.balance < 0 ? 'neg' : p.balance > 0 ? 'pos' : ''}>{inr(Math.abs(p.balance))} {p.balance < 0 ? 'to pay' : p.balance > 0 ? 'advance' : ''}</b></span>{p.days ? <span>{p.days}-day credit</span> : null}</div></div> : null}</div>
         <div className="dgc" id="peMid">
-          {k === 'bill' ? <div className="dg2"><label className="ff"><input className="fi mono" id="peRef" value={s.ref} placeholder=" " autoComplete="off" onChange={(e) => up((x) => { x.ref = e.target.value; })} /><span>Supplier’s bill no.</span></label><label className="ff on"><input className="fi" id="peRefDate" type="date" value={s.refDate} placeholder=" " autoComplete="off" onChange={(e) => up((x) => { x.refDate = e.target.value; })} /><span>Supplier’s bill date</span></label>{gstOn ? <label className="ff"><input className="fi" id="peEwb" value={s.ewb} placeholder=" " autoComplete="off" onChange={(e) => up((x) => { x.ewb = e.target.value; })} /><span>E-way bill no.</span></label> : null}</div>
+          {k === 'bill' ? <div className="dg2"><label className="ff"><input className="fi mono" id="peRef" value={s.ref} placeholder=" " autoComplete="off" {...headMark('billNo')} onChange={(e) => { seen('billNo'); up((x) => { x.ref = e.target.value; }); }} /><span>Supplier’s bill no.</span></label><label className="ff on"><input className="fi" id="peRefDate" type="date" value={s.refDate} placeholder=" " autoComplete="off" {...headMark('billDate')} onChange={(e) => { seen('billDate'); up((x) => { x.refDate = e.target.value; }); }} /><span>Supplier’s bill date</span></label>{gstOn ? <label className="ff"><input className="fi" id="peEwb" value={s.ewb} placeholder=" " autoComplete="off" onChange={(e) => up((x) => { x.ewb = e.target.value; })} /><span>E-way bill no.</span></label> : null}</div>
             : k === 'order' ? <div className="dg2"><label className="ff"><input className="fi" id="peRef" value={s.ref} placeholder=" " autoComplete="off" onChange={(e) => up((x) => { x.ref = e.target.value; })} /><span>Supplier quotation ref. (optional)</span></label></div>
             : <div className="dg2"><label className="ff on"><select className="fi" id="peAgainst" value={s.against} onChange={(e) => up((x) => { x.against = e.target.value; })}><option value="">Not linked to a bill</option>{partyBills.map((b) => <option value={b.id} key={b.id}>{b.number} · {dmy(b.date)} · ₹{inr2f(b.total)}</option>)}</select><span>Against bill</span></label>
               <label className="ff on"><select className="fi" id="peReason" value={s.reason} onChange={(e) => up((x) => { x.reason = e.target.value; })}>{DN_REASONS.filter((r) => r !== 'Expired goods' || batchOn || s.reason === r).map((r) => <option key={r}>{r}</option>)}</select><span>Reason</span></label></div>}</div>
@@ -431,20 +499,20 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
           const it = item(l), r = t.rows[i]!, sk = `item${i}`, stx = stockTxt(l);
           return (
             <Fragment key={i}><tr data-ln={i} data-bx={tracked(l) ? i : undefined}><td className="c">{i + 1}</td>
-              <td><div className="gic"><div className="combo"><input className="gi pe-item" data-pf="name" value={it && it.grp && it.brand ? it.grp : l.name} title={l.name} placeholder="Search item, brand or code" autoComplete="off" aria-label={`Item ${i + 1}`}
+              <td {...mark('name', l)}><div className="gic"><div className="combo"><input className="gi pe-item" data-pf="name" value={it && it.grp && it.brand ? it.grp : l.name} title={l.name} placeholder="Search item, brand or code" autoComplete="off" aria-label={`Item ${i + 1}`}
                 onChange={(e) => { const v = e.target.value; up((x) => { Object.assign(x.lines[i]!, { name: v, id: '' }); }); c.show(sk, itemOpts(v), (o) => pickItem(i, o)); }}
                 onFocus={(e) => { if (!l.id) c.show(sk, itemOpts(e.target.value), (o) => pickItem(i, o)); }}
                 onKeyDown={(e) => { if (c.cb?.key === sk && comboKey(c, e)) return; enterNext(e); }}
                 onBlur={() => setTimeout(() => { const a = document.activeElement as HTMLElement | null; if (!a?.closest('.combo')) c.hide(); }, 120)} /><ComboList c={c} k={sk} grid /></div>{stx ? <small className="mu">{stx}</small> : null}</div></td>
               <td className="ro l mono dgc1">{it?.code ?? ''}</td>{show.brand ? <td className="ro l dgc2">{it?.brand ?? ''}</td> : null}{show.series ? <td className="ro l dgc2">{it?.series ?? ''}</td> : null}
-              {gstOn ? <td><input className="gi" data-pf="hsn" value={l.hsn} inputMode="numeric" aria-label="HSN" onChange={(e) => setLine(i, 'hsn', e.target.value)} onKeyDown={enterNext} /></td> : null}
+              {gstOn ? <td {...mark('hsn', l)}><input className="gi" data-pf="hsn" value={l.hsn} inputMode="numeric" aria-label="HSN" onChange={(e) => setLine(i, 'hsn', e.target.value)} onKeyDown={enterNext} /></td> : null}
               {co.batch ? <BatchCells i={i} tracked={tracked(l)} o={co} kind={k === 'order' ? 'bill' : k} itemId={l.id} against={!!s.against} packUnit={it?.pack?.unit} b={{ batchNo: l.batchNo ?? '', mfg: l.mfg ?? '', expiry: l.expiry ?? '', batchId: l.batchId ?? '', mrp: l.mrp ?? '' }} onChange={(f, v) => setLine(i, f, v)} onKeyDown={enterNext} /> : null}
-              <td><input className="gi n" data-pf="qty" value={l.qty} inputMode="decimal" aria-label="Quantity" onChange={(e) => setLine(i, 'qty', e.target.value)} onKeyDown={enterNext} /></td>{it?.pack && packOn ? <td><select className="gi" data-pf="unit" aria-label={`Unit for row ${i + 1}`} style={{ color: 'var(--ac)', fontWeight: 600 }} value={l.unit} onKeyDown={tracked(l) ? (e) => enterNext(e as unknown as React.KeyboardEvent<HTMLInputElement>) : undefined} onChange={(e) => { const v = e.target.value, size = money(it.pack!.size); up((x) => { const L = x.lines[i]!; if (L.unit === v) return; L.rate = (v === it.pack!.unit ? money(n(L.rate)).times(size) : money(n(L.rate)).div(size)).toDecimalPlaces(2).toNumber(); L.unit = v; }); }}><option value={it.pack.unit}>{it.pack.unit}</option><option value={it.unit}>{it.unit}</option></select></td> : <td className="ro l">{l.unit || '—'}</td>}{co.pack ? <td className="ro l" data-pk={i}>{it?.pack ? `1 ${it.pack.unit} = ${formatQty(it.pack.size)} ${it.unit}` : ''}</td> : null}
-              <td><input className="gi n" data-pf="rate" value={l.rate} inputMode="decimal" aria-label="Rate" onChange={(e) => setLine(i, 'rate', e.target.value)} onKeyDown={enterNext} /></td>
-              <td><input className="gi n" data-pf="disc" value={typeof l.disc === 'string' ? l.disc : l.disc ? r2(l.disc) : ''} placeholder="0" inputMode="decimal" aria-label="Discount percent" onChange={(e) => setLine(i, 'disc', e.target.value)} onKeyDown={enterNext} /></td>
-              <td><DiscAmt value={Number(r.disc)} onSet={(a) => up((x) => { const L = x.lines[i]!; const g = n(L.qty) * n(L.rate); L.disc = g > 0 ? Math.min(100, (a / g) * 100) : 0; })} onKeyDown={enterNext} /></td>
+              <td {...mark('qty', l)}><input className="gi n" data-pf="qty" value={l.qty} inputMode="decimal" aria-label="Quantity" onChange={(e) => setLine(i, 'qty', e.target.value)} onKeyDown={enterNext} /></td>{it?.pack && packOn ? <td {...mark('unit', l)}><select className="gi" data-pf="unit" aria-label={`Unit for row ${i + 1}`} style={{ color: 'var(--ac)', fontWeight: 600 }} value={l.unit} onKeyDown={tracked(l) ? (e) => enterNext(e as unknown as React.KeyboardEvent<HTMLInputElement>) : undefined} onChange={(e) => { const v = e.target.value, size = money(it.pack!.size); up((x) => { const L = x.lines[i]!; if (L.unit === v) return; L.rate = (v === it.pack!.unit ? money(n(L.rate)).times(size) : money(n(L.rate)).div(size)).toDecimalPlaces(2).toNumber(); L.unit = v; L.chk = L.chk?.filter((q) => q !== 'unit'); }); }}><option value={it.pack.unit}>{it.pack.unit}</option><option value={it.unit}>{it.unit}</option></select></td> : <td className="ro l" {...mark('unit', l)}>{l.unit || '—'}</td>}{co.pack ? <td className="ro l" data-pk={i}>{it?.pack ? `1 ${it.pack.unit} = ${formatQty(it.pack.size)} ${it.unit}` : ''}</td> : null}
+              <td {...mark('rate', l)}><input className="gi n" data-pf="rate" value={l.rate} inputMode="decimal" aria-label="Rate" onChange={(e) => setLine(i, 'rate', e.target.value)} onKeyDown={enterNext} /></td>
+              <td {...mark('disc', l)}><input className="gi n" data-pf="disc" value={typeof l.disc === 'string' ? l.disc : l.disc ? r2(l.disc) : ''} placeholder="0" inputMode="decimal" aria-label="Discount percent" onChange={(e) => setLine(i, 'disc', e.target.value)} onKeyDown={enterNext} /></td>
+              <td><DiscAmt value={Number(r.disc)} onSet={(a) => up((x) => { const L = x.lines[i]!; const g = n(L.qty) * n(L.rate); L.disc = g > 0 ? Math.min(100, (a / g) * 100) : 0; L.chk = L.chk?.filter((q) => q !== 'disc'); })} onKeyDown={enterNext} /></td>
               <td className="ro b" data-o="fr">{inr2f(r2(n(l.rate) * (1 - n(l.disc) / 100)))}</td>
-              {G ? <><td><select className="gi" data-pf="gst" aria-label="GST rate" value={String(l.gst)} onKeyDown={tracked(l) ? (e) => enterNext(e as unknown as React.KeyboardEvent<HTMLInputElement>) : undefined} onChange={(e) => up((x) => { x.lines[i]!.gst = Number(e.target.value); })}>{d.gstRates.map((g) => <option value={String(g)} key={g}>{pct(g)}</option>)}</select></td><td className="ro" data-o="tx">{inr2f(r.tx.toString())}</td></> : null}
+              {G ? <><td {...mark('gst', l)}><select className="gi" data-pf="gst" aria-label="GST rate" value={String(l.gst)} onKeyDown={tracked(l) ? (e) => enterNext(e as unknown as React.KeyboardEvent<HTMLInputElement>) : undefined} onChange={(e) => up((x) => { const L = x.lines[i]!; L.gst = Number(e.target.value); L.chk = L.chk?.filter((q) => q !== 'gst'); })}>{d.gstRates.map((g) => <option value={String(g)} key={g}>{pct(g)}</option>)}</select></td><td className="ro" data-o="tx">{inr2f(r.tx.toString())}</td></> : null}
               <td className="ro b" data-o="amt">{inr2f(r.amt.toString())}</td><td className="x"><button type="button" className="ix" data-pdel={i} aria-label={`Remove row ${i + 1}`} disabled={s.lines.length === 1} onClick={() => up((x) => { x.lines.splice(i, 1); if (!x.lines.length) x.lines.push(peLine()); })}><Icon name="x" /></button></td></tr>
             </Fragment>
           );
@@ -465,8 +533,8 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
           {st.at ? (() => { const phc = s.attach.filter((x) => DGIMG.test(x)).length, dc = s.attach.length - phc; return <button type="button" className="dgxc" data-dgt="pe:at" onClick={() => setPop('at')}><RawIcon d={TOOLS[3]![1]} /><span>{[phc ? `${phc} photo${phc > 1 ? 's' : ''}` : '', dc ? `${dc} document${dc > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')}</span></button>; })() : null}
         </div></div>
         <div className="card sitot dgtot"><div id="peAdj"><div className="adr"><span>Discount</span><span className="pre3"><input className="fi n" id="peBdP" value={s.bdiscP} placeholder="0" inputMode="decimal" aria-label="Discount percent" onChange={(e) => { let v = num(e.target.value); if (Number(v) > 100) v = '100'; up((x) => { x.bdiscP = v; x.bdisc = 0; }); }} /><i>%</i></span>
-          <span className="pre3"><i>₹</i><input className="fi n" id="peBd" value={s.bdiscP ? (Number(t.bdisc) ? String(Number(t.bdisc)) : '') : n(s.bdisc) || s.bdisc === '' ? String(s.bdisc) : ''} placeholder="0" inputMode="decimal" aria-label="Discount amount" onChange={(e) => { const v = num(e.target.value); up((x) => { x.bdisc = v; x.bdiscP = ''; }); }} /></span></div>
-          {([['Transport charge', 'ChTr', 'chTr'], ['Labour charge', 'ChLab', 'chLab']] as const).map(([lbl, id, f]) => <div className="adr" key={id}><span>{lbl}</span><span className="pre3 wide"><i>₹</i><input className="fi n" id={`pe${id}`} value={n(s[f]) || s[f] === '' ? String(s[f]) : ''} placeholder="0" inputMode="decimal" onChange={(e) => { const v = num(e.target.value); up((x) => { x[f] = v; }); }} /></span></div>)}</div>
+          <span className="pre3"><i>₹</i><input className="fi n" id="peBd" value={s.bdiscP ? (Number(t.bdisc) ? String(Number(t.bdisc)) : '') : n(s.bdisc) || s.bdisc === '' ? String(s.bdisc) : ''} placeholder="0" inputMode="decimal" aria-label="Discount amount" {...headMark('discount')} onChange={(e) => { const v = num(e.target.value); seen('discount'); up((x) => { x.bdisc = v; x.bdiscP = ''; }); }} /></span></div>
+          {([['Transport charge', 'ChTr', 'chTr', 'transport'], ['Labour charge', 'ChLab', 'chLab', 'labour']] as const).map(([lbl, id, f, hf]) => <div className="adr" key={id}><span>{lbl}</span><span className="pre3 wide"><i>₹</i><input className="fi n" id={`pe${id}`} value={n(s[f]) || s[f] === '' ? String(s[f]) : ''} placeholder="0" inputMode="decimal" {...headMark(hf)} onChange={(e) => { const v = num(e.target.value); seen(hf); up((x) => { x[f] = v; }); }} /></span></div>)}</div>
           <div id="peTot"><div className="tl"><span>Items total</span><b>{inr2f(t.items.toString())}</b></div>
             {Number(t.bdisc) ? <div className="tl"><span>Discount{s.bdiscP ? ` (${s.bdiscP}%)` : ''}</span><b className="neg">−{inr2f(t.bdisc.toString())}</b></div> : null}
             {G ? <><div className="tl"><span>Taxable value</span><b>{inr2f(t.taxable.toString())}</b></div>{t.inter ? <div className="tl"><span>IGST (input)</span><b>{inr2f(t.igst.toString())}</b></div> : <><div className="tl"><span>CGST (input)</span><b>{inr2f(r2(Number(t.tax) / 2))}</b></div><div className="tl"><span>SGST (input)</span><b>{inr2f(r2(Number(t.tax) / 2))}</b></div></>}</> : null}
@@ -475,6 +543,7 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
             {k === 'bill' && G && (d.rcmOn || s.rcm) ? <div className="tl"><label className="cb2" style={{ padding: 0 }}><input type="checkbox" id="peRcm" checked={s.rcm} onChange={(e) => up((x) => { x.rcm = e.target.checked; })} /> Reverse charge (you pay the GST)</label></div> : null}
             <div className="tl"><label className="cb2" style={{ padding: 0 }}><input type="checkbox" id="peRound" checked={s.roundOff} onChange={(e) => up((x) => { x.roundOff = e.target.checked; })} /> Round off</label><b>{Number(t.round) >= 0 ? '+' : '−'}{inr2f(Math.abs(Number(t.round)))}</b></div>
             <div className="tl tt"><span>Total</span><b>₹{inr2f(total)}</b></div><div className="siw">{amountInWords(String(total))}</div>
+            {scan.done && s.scan?.total ? <div className="tl" id="peScanTot"><span>Total on the bill</span><b className={Math.abs(total - s.scan.total) > 1 ? 'warn' : 'pos'}>₹{inr2f(s.scan.total)}</b></div> : null}
             {rcm && Number(t.tax) ? <p className="aphint" style={{ margin: ui.sp('8px 0 0') }}>GST of ₹{inr2f(t.tax.toString())} is not in the total: you pay it to the government, not to the supplier.</p> : null}
             {k === 'bill' ? <><label className="cb2 peupd"><input type="checkbox" id="peUpd" checked={s.updPrice} onChange={(e) => up((x) => { x.updPrice = e.target.checked; })} /> Update purchase price in Items{changes.length ? <> <b>({changes.length} change{changes.length > 1 ? 's' : ''})</b></> : null}</label>
               {changes.length && s.updPrice ? <div className="pechl">{changes.slice(0, 4).map((x) => <span key={x.it.id}>{x.it.name}: ₹{inr2f(x.ov)} → <b>₹{inr2f(x.nv)}</b></span>)}{changes.length > 4 ? <span>…and {changes.length - 4} more</span> : null}</div> : null}</> : null}
@@ -519,13 +588,13 @@ function Editor({ d, init }: { d: EditorData; init: PE }) {
         <button className="btn" type="button" onClick={back}>Cancel</button><button className="btn p" type="button" id="peSave" disabled={busy} onClick={() => void save()}>Save <kbd className="kh" style={KBD}>Ctrl+S</kbd></button></div>
 
       {ph ? <PhDrop st={ph} label="Purchase rates" onPick={(h) => { const i = ph.i; setPh(null); up((x) => { x.lines[i]!.rate = Number(h.price); x.lines[i]!.disc = Number(h.discPct) || 0; }); setTimeout(() => { const q = document.querySelector<HTMLInputElement>(`#peRows tr[data-ln="${i}"] [data-pf="rate"]`); q?.focus(); q?.select(); }, 0); }} /> : null}
-      <AddPartyDialog open={addParty !== null} onClose={() => setAddParty(null)} onSaved={async (id) => {
+      <AddPartyDialog open={addParty !== null} start={s.scan && addParty === s.scan.name ? { name: s.scan.name, gstin: s.scan.gstin, phone: s.scan.phone } : undefined} onClose={() => setAddParty(null)} onSaved={async (id) => {
         setAddParty(null);
         const L = await qc.fetchQuery({ queryKey: ['parties'], queryFn: () => api<Party[]>('/parties'), staleTime: 0 });
         const np = L.find((x) => x.id === id);
         if (np) pickParty({ id: np.id, name: np.name, phone: np.phone, gstin: np.gstin, city: np.billing?.city ?? '', state: np.state, group: np.group, days: np.creditDays ?? 0, limit: Number(np.creditLimit ?? 0), supplier: np.kind === 'supplier', balance: Number(np.balance), gstType: np.gstType });
       }} />
-      <AddItemDialog open={!!addItem} onClose={() => setAddItem(null)} onSaved={async (id) => {
+      <AddItemDialog open={!!addItem} start={startItem} onClose={() => setAddItem(null)} onSaved={async (id) => {
         const at = addItem?.i ?? 0; setAddItem(null);
         await qc.refetchQueries({ queryKey: ['items'] });
         setTimeout(() => { const it = latestItems.IT?.find((x) => x.id === id); if (it) pickItem(at, it); }, 50);

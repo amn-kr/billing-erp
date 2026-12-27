@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { ownerPlanSchema, ownerSetupSchema, type OwnerCustomer, type OwnerCustomerDetail, type OwnerCustomers, type OwnerMe, type OwnerPlanInput, type OwnerSetupInput } from '@billing/shared';
+import { ownerPlanSchema, ownerScanLimitSchema, ownerSetupSchema, type OwnerCustomer, type OwnerCustomerDetail, type OwnerCustomers, type OwnerMe, type OwnerPlanInput, type OwnerScanLimitInput, type OwnerSetupInput } from '@billing/shared';
 import type { Request, Response } from 'express';
 import { Public } from '../common/decorators';
 import { ZodPipe } from '../common/zod.pipe';
@@ -86,6 +86,13 @@ export class OwnerController {
   @Post('customers/:id/extend-trial')
   extendTrial(@Owner() o: OwnerContext, @Param('id', ParseUUIDPipe) id: string): Promise<OwnerCustomerDetail> {
     return this.customers.extendTrial(o, id);
+  }
+
+  /** Bills the shop may read from a photo or PDF in a month; null = the usual limit for its plan. */
+  @HttpCode(200)
+  @Post('customers/:id/bill-scan-limit')
+  scanLimit(@Owner() o: OwnerContext, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(ownerScanLimitSchema)) body: OwnerScanLimitInput): Promise<OwnerCustomerDetail> {
+    return this.customers.setScanLimit(o, id, body);
   }
 
   @HttpCode(200)

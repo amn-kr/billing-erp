@@ -127,8 +127,20 @@ export interface OwnerPayment {
   endsOn: string;
 }
 
-/** The drawer's details: the customer and their payments (newest first). */
+/** Bills a shop read from a photo or PDF: this month's count and limit; `own` is the limit set here, null = the usual one. */
+export interface OwnerScans {
+  used: number;
+  limit: number;
+  own: number | null;
+}
+
+/** The shop's own monthly limit for reading bills; null goes back to the usual one. */
+export const ownerScanLimitSchema = z.object({ limit: z.number({ invalid_type_error: 'Enter a number of bills.' }).int('Enter a whole number.').min(0, 'Enter 0 or more.').max(100_000, 'Enter 100000 or less.').nullable() }).strict();
+export type OwnerScanLimitInput = z.infer<typeof ownerScanLimitSchema>;
+
+/** The drawer's details: the customer, their payments (newest first) and the bills they read. */
 export interface OwnerCustomerDetail {
   customer: OwnerCustomer;
   payments: OwnerPayment[];
+  scans: OwnerScans;
 }

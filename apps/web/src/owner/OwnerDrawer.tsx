@@ -5,7 +5,7 @@
  * three priced plans; no "Yearly offer" line (there are no fixed prices).
  */
 import { useEffect, useState, type FormEvent, type RefObject } from 'react';
-import { addDays, firstError, formatInr0, formatInr2, money, ownerPlanSchema, PAID_BY, planEndsOn, PLAN_MONTHS, type OwnerCustomer, type OwnerCustomerDetail, type OwnerPayment, type PaidBy, type PlanMonths } from '@billing/shared';
+import { addDays, firstError, formatInr0, formatInr2, money, ownerPlanSchema, ownerScanLimitSchema, PAID_BY, planEndsOn, PLAN_MONTHS, type OwnerCustomer, type OwnerCustomerDetail, type OwnerPayment, type OwnerScans, type PaidBy, type PlanMonths } from '@billing/shared';
 import { ownerApi, OwnerApiError } from './api';
 import { OwnerIcon } from './Icon';
 import { daysLeft, fmt, mobileOf, PAID_PLAN, status, TRIAL_DAYS, VIA } from './format';
@@ -29,18 +29,42 @@ export function OwnerDrawer({ c, today, closeRef, onClose, onChanged, toast }: {
   onClose: () => void; onChanged: (c: OwnerCustomer) => void; toast: (m: string) => void;
 }) {
   const [payments, setPayments] = useState<OwnerPayment[] | null>(null);
+  const [scans, setScans] = useState<OwnerScans | null>(null);
+  /** the bills-per-month box; empty = the usual limit */
+  const [lim, setLim] = useState('');
   const [f, setF] = useState<Form>(() => fresh(c, today));
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
 
   useEffect(() => {
-    void ownerApi<OwnerCustomerDetail>(`/customers/${c.id}`).then((d) => setPayments(d.payments)).catch((e) => toast(msgOf(e)));
+    void ownerApi<OwnerCustomerDetail>(`/customers/${c.id}`).then(details).catch((e) => toast(msgOf(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c.id]);
 
+  function details(d: OwnerCustomerDetail) {
+    setPayments(d.payments);
+    setScans(d.scans);
+    setLim(d.scans.own === null ? '' : String(d.scans.own));
+  }
   function done(d: OwnerCustomerDetail) {
     onChanged(d.customer);
-    setPayments(d.payments);
+    details(d);
+  }
+
+  async function saveLimit(e: FormEvent) {
+    e.preventDefault();
+    const v = ownerScanLimitSchema.safeParse({ limit: lim.trim() === '' ? null : Number(lim) });
+    if (!v.success) return toast(firstError(v.error));
+    setBusy(true);
+    try {
+      const d = await ownerApi<OwnerCustomerDetail>(`/customers/${c.id}/bill-scan-limit`, { body: v.data });
+      done(d);
+      toast(`${c.code} can read ${d.scans.limit} bills a month`);
+    } catch (x) {
+      toast(msgOf(x));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function act(path: 'suspend' | 'reactivate' | 'extend-trial') {
@@ -146,6 +170,16 @@ export function OwnerDrawer({ c, today, closeRef, onClose, onChanged, toast }: {
           <div className="acts">{!paid ? <button className="btn" id="ext" disabled={busy} onClick={() => void act('extend-trial')}>Extend trial by 7 days</button> : <span></span>}<button className="btn dg" id="susp" disabled={busy} onClick={() => void act('suspend')}>Suspend account</button></div>
         </>
       )}
+      {scans ? (
+        <>
+          <div className="sec">Bill reading</div>
+          <div className="kv"><span>Read this month</span><b id="scUsed">{scans.used} of {scans.limit}</b></div>
+          <form className="two" noValidate onSubmit={saveLimit} style={{ alignItems: 'end' }}>
+            <label className="fl" htmlFor="scLim">Bills per month<input className="fi" id="scLim" inputMode="numeric" autoComplete="off" value={lim} placeholder="Usual limit" onChange={(e) => setLim(e.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
+            <button className="btn" id="scSave" type="submit" disabled={busy}>Save limit</button>
+          </form>
+        </>
+      ) : null}
       <div className="sec">Payment history</div>
       <div className="hist">
         {payments === null ? null : payments.length ? payments.map((p) => (
